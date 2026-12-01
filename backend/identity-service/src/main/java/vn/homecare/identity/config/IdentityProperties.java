@@ -35,7 +35,7 @@ public record IdentityProperties(
 
     /**
      * @param bucket private bucket of the S3-compatible storage
-     * @param linkValidity presigned download link validity (7 days)
+     * @param linkValidity how long a ready export file stays downloadable (7 days); each link itself lives 5 minutes
      */
     public record Export(String bucket, Duration linkValidity) {}
 

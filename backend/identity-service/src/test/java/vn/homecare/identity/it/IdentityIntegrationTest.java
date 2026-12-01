@@ -159,7 +159,7 @@ class IdentityIntegrationTest {
         assertThat(jdbc.queryForObject(
                         "select phone_enc from identity.accounts where keycloak_user_id = 'kc-tuan'", String.class))
                 .as("phone is encrypted at rest")
-                .startsWith("v1:")
+                .startsWith("v2:k1:")
                 .doesNotContain("0912345678");
         assertThat(jdbc.queryForObject("select count(*) from identity.consents", Integer.class))
                 .isGreaterThanOrEqualTo(2);

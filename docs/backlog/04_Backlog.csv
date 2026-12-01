@@ -570,14 +570,14 @@ US-14-003,EP14,"Bảo mật, quyền riêng tư & tuân thủ",Xóa tài khoản
 US-14-004,EP14,"Bảo mật, quyền riêng tư & tuân thủ",Mã hóa dữ liệu nhạy cảm,R09 Lập trình viên / DevOps,"mã hóa cột dữ liệu sức khỏe, số CCCD, số GPHN, số tài khoản, BHYT và file ảnh nhạy cảm",dữ liệu bị lộ DB cũng không đọc được,"• AES-256-GCM qua JPA AttributeConverter (EncryptedStringConverter), khóa từ biến môi trường, hỗ trợ xoay khóa (key id)
 • Cột cần tìm kiếm (CCCD) lưu thêm hash HMAC để tra trùng
 • File: bucket private + mã hóa phía server, chỉ truy cập qua presigned URL ≤ 5 phút
-• TLS cho mọi kết nối ngoài",,SC-029,,Biện pháp bảo vệ dữ liệu nhạy cảm,Must,,US-15-004,nhiều service,Không cần UI,Không cần UI,,,,In progress,TV1,2026-11-25,TV2,TV1 + AI: Claude Code,2026-11-25,
+• TLS cho mọi kết nối ngoài",,SC-029,,Biện pháp bảo vệ dữ liệu nhạy cảm,Must,,US-15-004,nhiều service,Không cần UI,Không cần UI,,,"TC-US-15-004-1 → 4, TC-US-14-004-1, 2",Review,TV1,2026-11-25,TV2,"TV1 + AI: Claude Code (01/12: xoay khóa key id, presigned ≤ 5 phút; TLS do hạ tầng triển khai)",2026-11-25,
 US-14-005,EP14,"Bảo mật, quyền riêng tư & tuân thủ",Kiểm soát truy cập theo quan hệ & thời gian,R08 Hệ thống (tác vụ tự động),"chỉ cho nhân viên xem hồ sơ sức khỏe/địa chỉ khi có ca được giao (24h trước → 24h sau ca), điều phối chỉ khi đang xử lý đơn/sự cố","dữ liệu chỉ được xem đúng người, đúng lúc, đúng mục đích","• Ngoài phân quyền theo role (13_RBAC) còn kiểm tra quan hệ: caregiverId có shift với careRecipientId trong cửa sổ thời gian
 • customer-service gọi dispatch-service (hoặc cache từ event dispatch.assigned) để kiểm tra
 • Mọi lượt xem dữ liệu nhạy cảm → audit event
 • Truy cập ngoài cửa sổ → 403 + audit",,SC-029,,Nguyên tắc tối thiểu hóa & giới hạn mục đích,Must,,US-06-002,customer-service,Không cần UI,Không cần UI,,,,Approved,TV2,,TV3,AI: Claude Code,2026-11-22,
 US-14-006,EP14,"Bảo mật, quyền riêng tư & tuân thủ",Che dữ liệu trong log & hiển thị,R09 Lập trình viên / DevOps,"tự động che SĐT, CCCD, địa chỉ, token trong log và các màn hình không cần xem đầy đủ",không rò rỉ dữ liệu qua log hay ảnh chụp màn hình,"• Logback masking pattern dùng chung (homecare-common)
 • DTO hiển thị trả dữ liệu đã che (0912***678)
-• Không log request body của endpoint nhạy cảm",,SC-029,,,Must,,US-15-004,nhiều service,Không cần UI,Không cần UI,,,,In progress,TV1,2026-11-25,TV2,TV1 + AI: Claude Code,2026-11-25,
+• Không log request body của endpoint nhạy cảm",,SC-029,,,Must,,US-15-004,nhiều service,Không cần UI,Không cần UI,,,"TC-US-14-006-1, 2",Review,TV1,2026-11-25,TV2,"TV1 + AI: Claude Code (01/12: che PII trong log mọi service, NM-0354)",2026-11-25,
 US-14-007,EP14,"Bảo mật, quyền riêng tư & tuân thủ",Quy trình khi rò rỉ dữ liệu,R06 Quản trị viên (Admin),"có quy trình và công cụ khi phát hiện rò rỉ: thu hồi token hàng loạt, khóa tài khoản, xuất danh sách người bị ảnh hưởng",xử lý đúng thời hạn thông báo theo luật,"• Runbook (tài liệu) trong repo
 • Nút 'Thu hồi toàn bộ phiên' theo nhóm (Keycloak)
 • Truy vấn audit để xác định phạm vi

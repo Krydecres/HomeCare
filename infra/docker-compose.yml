@@ -17,6 +17,9 @@ x-service-env: &service-env
   KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/homecare/protocol/openid-connect/certs
   HOMECARE_ENCRYPTION_KEY: ${HOMECARE_ENCRYPTION_KEY:?run scripts/init-dev-env.py}
   HOMECARE_LOOKUP_HASH_KEY: ${HOMECARE_LOOKUP_HASH_KEY:?run scripts/init-dev-env.py}
+  # US-14-004 key rotation: id of the current key + retired keys still needed to read old rows (id=base64,...)
+  HOMECARE_SECURITY_ENCRYPTION_KEY_ID: ${HOMECARE_SECURITY_ENCRYPTION_KEY_ID:-k1}
+  HOMECARE_SECURITY_PREVIOUS_ENCRYPTION_KEYS: ${HOMECARE_SECURITY_PREVIOUS_ENCRYPTION_KEYS:-}
   MANAGEMENT_TRACING_EXPORT_ZIPKIN_ENDPOINT: http://zipkin:9411/api/v2/spans
   LOGGING_STRUCTURED_FORMAT_CONSOLE: ecs
   SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: "5"
