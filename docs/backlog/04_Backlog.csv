@@ -5,44 +5,44 @@ US-01-001,EP01,Tài khoản & xác thực,Đăng ký tài khoản khách hàng,R
 • SĐT đã tồn tại → thông báo và gợi ý đăng nhập
 • Thành công → tạo account role CUSTOMER trên Keycloak + phát event account.registered","• Người đặt phải ≥ 18 tuổi
 • 1 SĐT = 1 tài khoản
-• SMS OTP dùng adapter mock, dự phòng OTP qua email",,"OQ-025, OQ-031","Nghị định 13/2023 + Luật BVDLCN: phải có sự đồng ý rõ ràng, lưu bằng chứng đồng ý",Must,,US-15-007,identity-service,"WF-S-02, WF-S-09",Đã duyệt,,,,In progress,TV1,2026-11-25,TV2,TV1 + AI: Claude Code,2026-11-25,
+• SMS OTP dùng adapter mock, dự phòng OTP qua email",,"OQ-025, OQ-031","Nghị định 13/2023 + Luật BVDLCN: phải có sự đồng ý rõ ràng, lưu bằng chứng đồng ý",Must,,US-15-007,identity-service,"WF-S-02, WF-S-09",Đã duyệt,,,,Review,TV1,2026-11-25,TV2,TV1 + AI: Claude Code (01/12: + trang React WF-S-02),2026-11-25,
 US-01-002,EP01,Tài khoản & xác thực,Đăng nhập / đăng xuất,R00 Mọi người dùng,"đăng nhập an toàn (OIDC qua Keycloak, Authorization Code + PKCE do api-gateway làm BFF), duy trì phiên và đăng xuất",dùng web liên tục mà tài khoản không bị chiếm đoạt,"• Trình duyệt KHÔNG giữ token: gateway (BFF) giữ access/refresh token trong Spring Session (Redis), trình duyệt chỉ có cookie phiên HttpOnly + Secure + SameSite=Lax; bật CSRF cho request ghi
 • Phiên: tối đa 30 ngày (Khách, Nhân viên – 'Ghi nhớ đăng nhập') / 8 giờ (nội bộ); hết hạn → về trang đăng nhập, giữ lại URL đang mở
 • Sai mật khẩu/OTP 5 lần → khóa tạm 15 phút
 • Đăng xuất → hủy phiên ở gateway + thu hồi refresh token trên Keycloak
-• Sau đăng nhập điều hướng theo role (khách / nhân viên / nội bộ)","• Tài khoản bị khóa hoặc nhân viên bị tạm ngưng → không đăng nhập được, hiển thị lý do + cách liên hệ",,,,Must,,US-15-007,identity-service,WF-S-03,Đã duyệt,,,,In progress,TV1,2026-11-25,TV2,TV1 + AI: Claude Code,2026-11-25,
+• Sau đăng nhập điều hướng theo role (khách / nhân viên / nội bộ)","• Tài khoản bị khóa hoặc nhân viên bị tạm ngưng → không đăng nhập được, hiển thị lý do + cách liên hệ",,,,Must,,US-15-007,identity-service,WF-S-03,Đã duyệt,,,,Review,TV1,2026-11-25,TV2,TV1 + AI: Claude Code (01/12: + LoginPage WF-S-03),2026-11-25,
 US-01-003,EP01,Tài khoản & xác thực,Quên mật khẩu,R00 Mọi người dùng,đặt lại mật khẩu qua OTP SĐT hoặc email,lấy lại quyền truy cập khi quên mật khẩu,"• OTP hết hạn 5 phút, dùng 1 lần
 • Mật khẩu mới ≥ 8 ký tự, có chữ + số, không trùng 3 mật khẩu gần nhất
-• Đặt lại thành công → đăng xuất mọi thiết bị + gửi thông báo bảo mật",• Không tiết lộ SĐT/email có tồn tại hay không (trả cùng 1 thông báo),,,,Must,,US-01-002,identity-service,WF-S-04,Đã duyệt,,,,In progress,TV1,2026-11-25,TV2,TV1 + AI: Claude Code,2026-11-25,
+• Đặt lại thành công → đăng xuất mọi thiết bị + gửi thông báo bảo mật",• Không tiết lộ SĐT/email có tồn tại hay không (trả cùng 1 thông báo),,,,Must,,US-01-002,identity-service,WF-S-04,Đã duyệt,,,,Review,TV1,2026-11-25,TV2,TV1 + AI: Claude Code (01/12: + ForgotPasswordPage WF-S-04),2026-11-25,
 US-01-004,EP01,Tài khoản & xác thực,Đăng ký tài khoản nhân viên,R11 Nhân viên (cả R03 và R04),"đăng ký làm nhân viên, chọn loại (Nhân viên y tế hoặc Người chăm sóc) và chọn bệnh viện / cơ sở đối tác nơi tôi đang công tác",bắt đầu quy trình xác minh; bệnh viện duyệt xong tôi mới được nhận ca,"• Tài khoản đã có (đã đăng ký khách) hoặc tạo mới → thêm role CAREGIVER_PENDING (chưa được nhận ca, chưa thấy dữ liệu khách)
 • Bắt buộc chọn 1 bệnh viện/cơ sở đối tác đang hoạt động trên nền tảng – áp dụng cho CẢ nhân viên y tế và người chăm sóc không chuyên (OQ-037, OQ-039). Nhân viên y tế khai khoa/vị trí; người chăm sóc khai nơi muốn đăng ký đánh giá
 • Chuyển ngay sang wizard hồ sơ (US-03-001)
 • Phải đồng ý Quy tắc ứng xử nhân viên + Chính sách không giao dịch ngoài nền tảng + đồng ý chia sẻ hồ sơ cho bệnh viện đã chọn để duyệt
 • Request đăng ký KHÔNG có trường role/trạng thái (chống mass assignment); server tự gán CAREGIVER_PENDING","• Nhân viên ≥ 18 tuổi
 • Chọn 'Nhân viên y tế' thì bắt buộc có giấy phép hành nghề ở bước sau
-• Chỉ role CAREGIVER (do bệnh viện duyệt, US-03-016) mới được nhận ca",SC-013,OQ-031,,Must,,US-01-001,identity-service,"WF-S-02, WF-N-01",Đã duyệt,,,,In progress,TV1,2026-11-25,TV2,TV1 + AI: Claude Code,2026-11-25,
+• Chỉ role CAREGIVER (do bệnh viện duyệt, US-03-016) mới được nhận ca",SC-013,OQ-031,,Must,,US-01-001,identity-service,"WF-S-02, WF-N-01",Đã duyệt,,,,Review,TV1,2026-11-25,TV2,TV1 + AI: Claude Code (01/12: đăng ký nhân viên tiếp tục ở WF-N-01 của TV4),2026-11-25,
 US-01-005,EP01,Tài khoản & xác thực,MFA cho tài khoản nội bộ,R06 Quản trị viên (Admin),"bắt buộc xác thực 2 lớp (TOTP) cho Admin, Kế toán, Điều phối viên",tài khoản có quyền xem dữ liệu sức khỏe và tiền không bị chiếm đoạt,"• Lần đăng nhập đầu phải cài đặt TOTP (Google Authenticator...)
 • Không có MFA → không vào được trang nội bộ
-• Có mã khôi phục 1 lần",• Cấu hình bằng Keycloak authentication flow theo role,SC-029,,Bảo vệ dữ liệu nhạy cảm,Must,,US-15-007,identity-service,WF-S-03,Đã duyệt,,,,In progress,TV1,2026-11-25,TV2,TV1 + AI: Claude Code,2026-11-25,
+• Có mã khôi phục 1 lần",• Cấu hình bằng Keycloak authentication flow theo role,SC-029,,Bảo vệ dữ liệu nhạy cảm,Must,,US-15-007,identity-service,WF-S-03,Đã duyệt,,,,Review,TV1,2026-11-25,TV2,"TV1 + AI: Claude Code (MFA ở Keycloak, ghi chú trên WF-S-03)",2026-11-25,
 US-01-006,EP01,Tài khoản & xác thực,Quản lý thiết bị & phiên,R00 Mọi người dùng,xem các thiết bị đang đăng nhập và đăng xuất thiết bị lạ,kiểm soát ai đang dùng tài khoản của mình,"• Danh sách phiên đăng nhập: trình duyệt, hệ điều hành, lần cuối hoạt động (lấy từ User-Agent)
 • Đăng xuất từng phiên / tất cả
 • Đăng ký Web Push subscription (VAPID) khi người dùng cho phép thông báo; xóa subscription khi đăng xuất hoặc bị từ chối quyền
-• Đăng nhập từ trình duyệt mới → thông báo cho các phiên cũ",,,,,Should,,US-01-002,identity-service,WF-S-05,Đã duyệt,,,,In progress,TV1,2026-11-25,TV2,TV1 + AI: Claude Code,2026-11-25,
+• Đăng nhập từ trình duyệt mới → thông báo cho các phiên cũ",,,,,Should,,US-01-002,identity-service,WF-S-05,Đã duyệt,,,,Review,TV1,2026-11-25,TV2,"TV1 + AI: Claude Code (01/12: + AccountSettingsPage WF-S-05, Web Push)",2026-11-25,
 US-01-007,EP01,Tài khoản & xác thực,Tạo tài khoản nội bộ,R06 Quản trị viên (Admin),"tạo tài khoản cho Điều phối viên, Kế toán, Admin và gán vai trò","nhân sự nội bộ có đúng quyền, không ai tự đăng ký được quyền nội bộ","• Chỉ Admin tạo được, gửi lời mời qua email để đặt mật khẩu + MFA
 • Một tài khoản nội bộ có thể có nhiều role
 • Ghi audit log ai tạo, gán role gì","• Không có trang tự đăng ký role nội bộ
-• Phải luôn còn ít nhất 1 Admin hoạt động",,,,Must,,US-01-005,identity-service,WF-A-06,Đã duyệt,,,,In progress,TV1,2026-11-25,TV2,TV1 + AI: Claude Code,2026-11-25,
+• Phải luôn còn ít nhất 1 Admin hoạt động",,,,Must,,US-01-005,identity-service,WF-A-06,Đã duyệt,,,,Review,TV1,2026-11-25,TV2,TV1 + AI: Claude Code (01/12: + UserAdminPage WF-A-06),2026-11-25,
 US-01-008,EP01,Tài khoản & xác thực,Khóa / mở khóa tài khoản,R06 Quản trị viên (Admin),khóa hoặc mở khóa tài khoản người dùng kèm lý do,ngăn người vi phạm tiếp tục sử dụng hệ thống,"• Bắt buộc nhập lý do
 • Khóa → thu hồi mọi token ngay, phát account.locked
 • Nếu là nhân viên có ca tương lai → dispatch-service tìm người thay (US-06-007)
 • Nếu là khách có đơn tương lai → hủy + hoàn tiền theo quyết định admin
-• Người bị khóa nhận thông báo lý do + kênh khiếu nại",• Không khóa khi đang có ca đang diễn ra (trừ sự cố an toàn) → cảnh báo admin,SC-014,,,Must,,US-01-007,identity-service,WF-A-06,Đã duyệt,,,,In progress,TV1,2026-11-25,TV2,TV1 + AI: Claude Code,2026-11-25,
+• Người bị khóa nhận thông báo lý do + kênh khiếu nại",• Không khóa khi đang có ca đang diễn ra (trừ sự cố an toàn) → cảnh báo admin,SC-014,,,Must,,US-01-007,identity-service,WF-A-06,Đã duyệt,,,,Review,TV1,2026-11-25,TV2,TV1 + AI: Claude Code (01/12: + UserAdminPage WF-A-06),2026-11-25,
 US-01-009,EP01,Tài khoản & xác thực,Một tài khoản nhiều vai trò,R00 Mọi người dùng,dùng cùng 1 tài khoản vừa là khách hàng vừa là nhân viên và chuyển chế độ,không phải tạo 2 tài khoản khác nhau,"• Nút chuyển chế độ Khách ↔ Nhân viên CHỈ hiện khi tài khoản đã có role CAREGIVER (đã được bệnh viện duyệt). Chuyển chế độ chỉ đổi menu/trang hiển thị, KHÔNG cấp thêm quyền
 • Server KHÔNG BAO GIỜ dùng 'chế độ' do trình duyệt gửi để phân quyền; quyền chỉ lấy từ role trong JWT do Keycloak ký. Gateway xóa mọi header X-User-* từ bên ngoài
 • Role bị gỡ (rời bệnh viện, bị tạm ngưng) → thu hồi phiên/refresh token ngay, lần tải trang sau chỉ còn chế độ Khách
 • Nhân viên KHÔNG được nhận ca của chính mình hoặc người được chăm sóc thuộc tài khoản mình; ngoài ra nếu đơn trùng SĐT, địa chỉ chăm sóc hoặc tài khoản ngân hàng với nhân viên → không tự ghép, chuyển điều phối xem tay
 • Test bắt buộc: mọi API của nhân viên gọi bằng tài khoản chỉ có CUSTOMER hoặc CAREGIVER_PENDING → 403","• Chống tự đặt tự nhận để gian lận khuyến mãi/đánh giá
-• Không cần duyệt khi chuyển chế độ vì quyền đã được duyệt lúc cấp role (US-03-016); đổi vai trò thật sự → US-03-017",SC-028,OQ-031,,Could,,US-01-004,identity-service,WF-S-05,Đã duyệt,,,,In progress,TV1,2026-11-25,TV2,TV1 + AI: Claude Code,2026-11-25,Đã chốt OQ-031 (2026-11-22)
+• Không cần duyệt khi chuyển chế độ vì quyền đã được duyệt lúc cấp role (US-03-016); đổi vai trò thật sự → US-03-017",SC-028,OQ-031,,Could,,US-01-004,identity-service,WF-S-05,Đã duyệt,,,,Review,TV1,2026-11-25,TV2,TV1 + AI: Claude Code (01/12: chuyển chế độ ở WF-S-05 + menu),2026-11-25,Đã chốt OQ-031 (2026-11-22)
 US-02-001,EP02,Hồ sơ khách hàng & người được chăm sóc,Tạo hồ sơ người được chăm sóc,R01 Khách hàng (người đặt/người thân),"tạo nhiều hồ sơ người được chăm sóc (bố, mẹ, chính mình...) với thông tin cơ bản",đặt lịch cho đúng người và nhân viên biết mình chăm sóc ai,"• Trường bắt buộc: họ tên, ngày sinh, giới tính, quan hệ với người đặt, mức độ vận động (tự đi / cần hỗ trợ / nằm tại giường), tình trạng nhận thức (tỉnh táo / suy giảm / sa sút trí tuệ)
 • Trường tùy chọn: cân nặng, chiều cao, ngôn ngữ/phương ngữ, sở thích, ảnh
 • 1 khách có thể có nhiều hồ sơ
@@ -486,26 +486,26 @@ US-11-001,EP11,Thông báo & liên lạc,Thông báo push & trung tâm thông b�
 • Chưa cho phép thông báo → banner nhắc bật; việc quan trọng (lời mời ca, SOS) có dự phòng SMS/email (mock)
 • Trung tâm thông báo: đã đọc/chưa đọc, bấm mở đúng trang (URL)
 • Người dùng tắt được loại không quan trọng; SOS và an toàn KHÔNG tắt được
-• Không đưa dữ liệu sức khỏe vào nội dung push (hiện trên màn hình khóa)",,,,Nội dung push không chứa dữ liệu nhạy cảm,Must,,US-01-006,notification-service,WF-S-06,Đã duyệt,,,,Chờ duyệt,TV1,,TV2,TV1 + AI: Claude Code (phân công 26/11),2026-11-26,
+• Không đưa dữ liệu sức khỏe vào nội dung push (hiện trên màn hình khóa)",,,,Nội dung push không chứa dữ liệu nhạy cảm,Must,,US-01-006,notification-service,WF-S-06,Đã duyệt,"API-SV12-001, 002, 003, 010, 012, 014, 017, 018, API-SV01-004, API-SV04-008","NM-0279 → 0284, NM-0337, NM-0342, NM-0351",TC-US-11-001-1 → 7,Review,TV1,2026-12-01,TV2,TV1 + AI: Claude Code,2026-11-26,
 US-11-002,EP11,Thông báo & liên lạc,Email giao dịch,R00 Mọi người dùng,"nhận email OTP dự phòng, biên nhận, báo cáo ca, tổng kết tuần",có bản lưu ngoài app,"• Template HTML tiếng Việt
 • Gửi qua Spring Mail + SMTP, hàng đợi riêng
-• Link hủy đăng ký cho email không bắt buộc",,,,,Should,,US-11-007,notification-service,Không cần UI,Không cần UI,,,,Chờ duyệt,TV1,,TV2,TV1 + AI: Claude Code (phân công 26/11),2026-11-26,
+• Link hủy đăng ký cho email không bắt buộc",,,,,Should,,US-11-007,notification-service,Không cần UI,Không cần UI,-,"NM-0280, NM-0334",TC-US-11-007-2 (email trong SOS/giao dịch),Review,TV1,2026-12-01,TV2,TV1 + AI: Claude Code,2026-11-26,
 US-11-003,EP11,Thông báo & liên lạc,Chat trong app (che thông tin liên lạc),R00 Mọi người dùng,nhắn tin giữa khách và nhân viên của 1 đơn ngay trong app,"trao đổi chi tiết mà không phải lộ số điện thoại, có lịch sử khi tranh chấp","• Mở từ lúc ghép đến 24h sau ca, sau đó chỉ đọc
 • Tự che SĐT, email, số tài khoản, link ngoài (regex) + cảnh báo 'không giao dịch ngoài nền tảng'
 • Gửi ảnh (lưu private)
 • Realtime qua WebSocket/STOMP, offline → push
-• CSKH được xem khi xử lý tranh chấp (có audit)",,"SC-013, SC-014",,Thông báo rõ tin nhắn có thể được xem khi tranh chấp,Must,,US-06-002,notification-service,WF-S-07,Đã duyệt,,,,Chờ duyệt,TV1,,TV2,TV1 + AI: Claude Code (phân công 26/11),2026-11-26,
+• CSKH được xem khi xử lý tranh chấp (có audit)",,"SC-013, SC-014",,Thông báo rõ tin nhắn có thể được xem khi tranh chấp,Must,,US-06-002,notification-service,WF-S-07,Đã duyệt,"API-SV12-004, 005, 011, 013","NM-0279 → 0284, NM-0342",TC-US-11-003-1 → 7,Review,TV1,2026-12-01,TV2,TV1 + AI: Claude Code,2026-11-26,
 US-11-004,EP11,Thông báo & liên lạc,Gọi điện ẩn số,R00 Mọi người dùng,gọi cho nhân viên/khách qua app mà không thấy số thật,liên lạc gấp (ví dụ không tìm thấy nhà) mà vẫn giữ riêng tư,"• Interface MaskedCallProvider, bản mock = gọi qua số tổng đài điều phối
-• Chỉ trong thời gian có ca (T−2h → T+2h)",,SC-013,,,Could,,US-11-003,notification-service,WF-S-07,Đã duyệt,,,,Chờ duyệt,TV1,,TV2,TV1 + AI: Claude Code (phân công 26/11),2026-11-26,
+• Chỉ trong thời gian có ca (T−2h → T+2h)",,SC-013,,,Could,,US-11-003,notification-service,WF-S-07,Đã duyệt,API-SV12-006,"NM-0116, NM-0334",TC-US-11-003-5 (gọi ẩn số),Review,TV1,2026-12-01,TV2,TV1 + AI: Claude Code,2026-11-26,
 US-11-005,EP11,Thông báo & liên lạc,Quản lý mẫu thông báo & đa ngôn ngữ,R06 Quản trị viên (Admin),sửa nội dung mẫu thông báo (vi/en) mà không cần deploy lại,thay đổi cách diễn đạt nhanh,"• Mẫu theo mã sự kiện + kênh + ngôn ngữ, có biến {{tên}}
-• Xem trước trước khi lưu, có version",,,OQ-026,,Could,,US-11-001,notification-service,WF-A-05,Đã duyệt,,,,Chờ duyệt,TV1,,TV2,TV1 + AI: Claude Code (phân công 26/11),2026-11-26,
+• Xem trước trước khi lưu, có version",,,OQ-026,,Could,,US-11-001,notification-service,WF-A-05,Đã duyệt,"API-SV12-007, 008","NM-0279, NM-0280, NM-0353",TC-US-11-005-1 → 3,Review,TV1,2026-12-01,TV2,"TV1 + AI: Claude Code (UI chờ TV2 nhúng vào WF-A-05, OQ-046)",2026-11-26,
 US-11-006,EP11,Thông báo & liên lạc,Thông báo cho liên hệ khẩn cấp không có app,R08 Hệ thống (tác vụ tự động),gửi SMS cho liên hệ khẩn cấp kèm link xem tình trạng có thời hạn,người thân không dùng app vẫn biết khi có chuyện,"• Gửi khi: SOS, no-show với người sống một mình, welfare check
 • Link dùng 1 lần, hết hạn 24h, chỉ hiện thông tin cần thiết
-• SmsSender mock trong đồ án",,"SC-006, SC-005",,Tối thiểu hóa dữ liệu,Should,,US-02-004,notification-service,WF-S-06,Đã duyệt,,,,Chờ duyệt,TV1,,TV2,TV1 + AI: Claude Code (phân công 26/11),2026-11-26,
+• SmsSender mock trong đồ án",,"SC-006, SC-005",,Tối thiểu hóa dữ liệu,Should,,US-02-004,notification-service,WF-S-06,Đã duyệt,API-SV12-016,"NM-0333, NM-0336, NM-0346","TC-US-11-006-1, 2",Review,TV1,2026-12-01,TV2,"TV1 + AI: Claude Code (stub API-SV05-017, OQ-046)",2026-11-26,
 US-11-007,EP11,Thông báo & liên lạc,Đảm bảo gửi thông báo tin cậy,R09 Lập trình viên / DevOps,"có retry, dead-letter queue, chống gửi trùng và theo dõi trạng thái gửi",thông báo quan trọng (SOS) không bao giờ bị mất và không spam người dùng,"• Consumer idempotent theo eventId (processed_events)
 • Retry 3 lần backoff → DLQ → cảnh báo
 • Lưu trạng thái: queued/sent/failed theo kênh
-• SOS gửi qua nhiều kênh song song (push + SMS + WebSocket)",,,,,Must,,US-15-004,notification-service,Không cần UI,Không cần UI,,,,Chờ duyệt,TV1,,TV2,TV1 + AI: Claude Code (phân công 26/11),2026-11-26,
+• SOS gửi qua nhiều kênh song song (push + SMS + WebSocket)",,,,,Must,,US-15-004,notification-service,Không cần UI,Không cần UI,-,"NM-0328, NM-0337, NM-0341","TC-US-11-007-1, 2",Review,TV1,2026-12-01,TV2,TV1 + AI: Claude Code,2026-11-26,
 US-12-001,EP12,"Đánh giá, chất lượng & tranh chấp",Khách đánh giá nhân viên,R01 Khách hàng (người đặt/người thân),"đánh giá 1–5 sao theo tiêu chí (đúng giờ, chuyên môn, thái độ, vệ sinh) và bình luận sau ca",người làm tốt được ưu tiên và khách khác có thông tin tham khảo,"• Chỉ đánh giá được ca COMPLETED của mình, trong 7 ngày, 1 lần/ca (sửa được trong 24h)
 • ≤ 3 sao → bắt buộc chọn lý do + gợi ý mở khiếu nại
 • Phát review.submitted
@@ -535,38 +535,38 @@ US-12-007,EP12,"Đánh giá, chất lượng & tranh chấp",Báo cáo giao dị
 • Thống kê cặp khách–nhân viên ngừng đặt qua app đột ngột sau nhiều ca (dấu hiệu bypass)",,SC-013,,,Should,,US-11-003,review-service,WF-C-13,Đã duyệt,,,,Approved,TV2,2026-11-25,TV3,AI: Claude Code,2026-11-22,
 US-13-001,EP13,"Quản trị, vận hành & báo cáo",Dashboard quản trị,R06 Quản trị viên (Admin),"xem số đơn, tỷ lệ ghép thành công, thời gian ghép trung bình, no-show, doanh thu, điểm đánh giá, sự cố theo ngày/khu vực",nắm sức khỏe vận hành của nền tảng,"• report-service xây read model từ event (không truy vấn DB service khác)
 • Lọc theo thời gian, tỉnh/thành, dịch vụ
-• Số liệu cập nhật trễ tối đa 5 phút",,,,,Must,,US-15-004,report-service,WF-A-01,Đã duyệt,,,,In progress,TV1,2026-11-25,TV2,TV1 + AI: Claude Code,2026-11-25,
+• Số liệu cập nhật trễ tối đa 5 phút",,,,,Must,,US-15-004,report-service,WF-A-01,Đã duyệt,API-SV15-001,"NM-0293, NM-0294, NM-0344, NM-0347",TC-US-13-001-1 → 6,Review,TV1,2026-11-25,TV2,TV1 + AI: Claude Code,2026-11-25,
 US-13-002,EP13,"Quản trị, vận hành & báo cáo",Báo cáo thiếu hụt nhân lực theo khu vực,R06 Quản trị viên (Admin),"xem nơi nào, dịch vụ nào, khung giờ nào đang thiếu nhân viên (từ đơn không ghép được, danh sách chờ, đăng ký khu vực sắp mở)","lên kế hoạch tuyển dụng, mở khu vực, điều chỉnh giá/thưởng","• Bản đồ nhiệt nhu cầu không đáp ứng vs số nhân viên hoạt động
 • Bảng: khu vực × dịch vụ × khung giờ → số đơn NO_MATCH, số người chờ
-• Gợi ý: tăng thưởng ca khó, broadcast tuyển dụng (US-13-007)",,"SC-001, SC-023",,,Must,,US-06-005,report-service,WF-A-08,Đã duyệt,,,,In progress,TV1,2026-11-25,TV2,TV1 + AI: Claude Code,2026-11-25,
+• Gợi ý: tăng thưởng ca khó, broadcast tuyển dụng (US-13-007)",,"SC-001, SC-023",,,Must,,US-06-005,report-service,WF-A-08,Đã duyệt,API-SV15-002,"NM-0293, NM-0294, NM-0349",TC-US-13-002-1 → 4,Review,TV1,2026-11-25,TV2,TV1 + AI: Claude Code,2026-11-25,
 US-13-003,EP13,"Quản trị, vận hành & báo cáo",Quản lý người dùng,R06 Quản trị viên (Admin),"tìm kiếm, xem tổng quan, khóa/mở người dùng",hỗ trợ và xử lý vi phạm nhanh,"• Tìm theo SĐT, tên, mã đơn
 • Xem tóm tắt (không xem hồ sơ sức khỏe nếu không có lý do + ghi audit)
-• Dùng chung chức năng khóa US-01-008",,,,,Must,,US-01-008,identity-service,WF-A-06,Đã duyệt,,,,In progress,TV1,2026-11-25,TV2,TV1 + AI: Claude Code,2026-11-25,
+• Dùng chung chức năng khóa US-01-008",,,,,Must,,US-01-008,identity-service,WF-A-06,Đã duyệt,,,,Review,TV1,2026-11-25,TV2,TV1 + AI: Claude Code (01/12: + UserAdminPage WF-A-06),2026-11-25,
 US-13-004,EP13,"Quản trị, vận hành & báo cáo",Nhật ký kiểm toán tập trung,R06 Quản trị viên (Admin),"xem ai đã xem/sửa hồ sơ sức khỏe, giấy tờ, giá, chính sách, tiền vào lúc nào",phát hiện truy cập trái phép và có bằng chứng khi cần,"• Mỗi service phát audit event (actor, action, resource, time, ip) → report-service lưu append-only
 • Lọc theo người, tài nguyên, thời gian; xuất CSV
-• Không ai xóa được audit log",,SC-029,,Nghị định 13/2023 & Luật BVDLCN: ghi nhật ký xử lý dữ liệu,Must,,US-15-004,report-service,WF-A-07,Đã duyệt,,,,In progress,TV1,2026-11-25,TV2,TV1 + AI: Claude Code,2026-11-25,
+• Không ai xóa được audit log",,SC-029,,Nghị định 13/2023 & Luật BVDLCN: ghi nhật ký xử lý dữ liệu,Must,,US-15-004,report-service,WF-A-07,Đã duyệt,"API-SV15-004, 005","NM-0293, NM-0294, NM-0306",TC-US-13-004-1 → 5,Review,TV1,2026-11-25,TV2,TV1 + AI: Claude Code,2026-11-25,
 US-13-005,EP13,"Quản trị, vận hành & báo cáo",Báo cáo hiệu suất nhân viên,R06 Quản trị viên (Admin),"xem số ca, giờ làm, điểm, tỷ lệ hủy/no-show, khiếu nại theo từng nhân viên",khen thưởng người tốt và hỗ trợ/xử lý người kém,"• Xếp hạng, lọc theo khu vực/cấp độ
-• Xuất CSV",,,,,Should,,US-12-003,report-service,WF-A-08,Đã duyệt,,,,In progress,TV1,2026-11-25,TV2,TV1 + AI: Claude Code,2026-11-25,
+• Xuất CSV",,,,,Should,,US-12-003,report-service,WF-A-08,Đã duyệt,"API-SV15-003, 006","NM-0293, NM-0347, NM-0348","TC-US-13-005-1, 2",Review,TV1,2026-11-25,TV2,TV1 + AI: Claude Code,2026-11-25,
 US-13-006,EP13,"Quản trị, vận hành & báo cáo",Cấu hình tham số vận hành,R06 Quản trị viên (Admin),"chỉnh tham số: ngưỡng chỉ số sinh tồn mặc định, thời gian chờ ghép, bán kính, giới hạn giờ làm, trọng số chấm điểm...",vận hành linh hoạt mà không cần sửa code,"• Mỗi service sở hữu tham số của mình (không tạo service cấu hình chung)
 • Có version + ai đổi + audit
 • Validate min/max cho từng tham số",,,,,Should,,,nhiều service,WF-A-05,Đã duyệt,,,,Chờ duyệt,TV2,,TV3,TV1 + AI: Claude Code (phân công 26/11),2026-11-26,
 US-13-007,EP13,"Quản trị, vận hành & báo cáo",Thông báo hàng loạt (broadcast),R06 Quản trị viên (Admin),"gửi thông báo tới nhóm người dùng theo khu vực/vai trò (ví dụ cần thêm người dịp Tết, tạm ngưng vì bão lũ)",huy động nhân lực và thông tin kịp thời,"• Chọn đối tượng: vai trò + tỉnh/phường + dịch vụ
 • Lên lịch gửi, xem trước số người nhận
-• Giới hạn tần suất chống spam",,"SC-023, SC-024",,Thông báo quảng cáo cần đồng ý nhận,Should,,US-11-001,notification-service,WF-A-05,Đã duyệt,,,,Chờ duyệt,TV1,,TV2,TV1 + AI: Claude Code (phân công 26/11),2026-11-26,
+• Giới hạn tần suất chống spam",,"SC-023, SC-024",,Thông báo quảng cáo cần đồng ý nhận,Should,,US-11-001,notification-service,WF-A-05,Đã duyệt,"API-SV12-009, 015","NM-0279, NM-0337, NM-0353","TC-US-13-007-1, 2",Review,TV1,2026-12-01,TV2,TV1 + AI: Claude Code,2026-11-26,
 US-13-008,EP13,"Quản trị, vận hành & báo cáo",Tạm ngưng dịch vụ khu vực khẩn cấp,R06 Quản trị viên (Admin),"tạm ngưng một khu vực (thiên tai, dịch bệnh, lệnh hạn chế đi lại) và xử lý hàng loạt đơn bị ảnh hưởng","bảo vệ nhân viên và khách, hoàn tiền đúng khi bất khả kháng","• Chọn khu vực + khoảng thời gian + lý do
 • Ca trong khoảng đó: hệ thống hỏi khách giữ (nếu nhân viên vẫn đến được, cùng phường) hoặc hủy miễn phí + hoàn 100%
 • Người phụ thuộc cao ở một mình → đưa vào danh sách ưu tiên điều phối liên hệ người thân",,SC-024,,,Should,,US-04-004,catalog-service,WF-A-04,Đã duyệt,,,,Approved,TV2,,TV3,AI: Claude Code,2026-11-22,
 US-14-001,EP14,"Bảo mật, quyền riêng tư & tuân thủ",Quản lý đồng ý xử lý dữ liệu,R00 Mọi người dùng,"đồng ý riêng từng mục đích (dữ liệu cơ bản, dữ liệu sức khỏe, vị trí, ảnh trong ca, marketing) và rút lại đồng ý bất kỳ lúc nào",kiểm soát dữ liệu của mình đúng quy định pháp luật,"• Mỗi mục đích 1 nút bật/tắt + giải thích ngắn gọn
 • Lưu bằng chứng: ai, mục đích, phiên bản văn bản, thời điểm, kênh
 • Rút đồng ý dữ liệu sức khỏe → cảnh báo không dùng được dịch vụ y tế
-• Chính sách đổi phiên bản → yêu cầu đồng ý lại",,SC-029,,Nghị định 13/2023/NĐ-CP + Luật Bảo vệ dữ liệu cá nhân (hiệu lực 01/01/2026),Must,,US-01-001,identity-service,"WF-S-08, WF-S-09",Đã duyệt,,,,In progress,TV1,2026-11-25,TV2,TV1 + AI: Claude Code,2026-11-25,
+• Chính sách đổi phiên bản → yêu cầu đồng ý lại",,SC-029,,Nghị định 13/2023/NĐ-CP + Luật Bảo vệ dữ liệu cá nhân (hiệu lực 01/01/2026),Must,,US-01-001,identity-service,"WF-S-08, WF-S-09",Đã duyệt,,,,Review,TV1,2026-11-25,TV2,"TV1 + AI: Claude Code (01/12: + PrivacyConsentPage, TermsAcceptancePage)",2026-11-25,
 US-14-002,EP14,"Bảo mật, quyền riêng tư & tuân thủ",Xem & tải dữ liệu của tôi,R00 Mọi người dùng,tải về toàn bộ dữ liệu cá nhân nền tảng đang giữ về tôi,biết nền tảng giữ gì và mang dữ liệu đi nơi khác,"• Yêu cầu → hệ thống tổng hợp từ các service (qua event) → file ZIP (JSON + PDF) → link tải 7 ngày
 • Xác thực lại (OTP) trước khi tải
-• Hoàn thành trong 72h",,,,Quyền truy cập dữ liệu của chủ thể dữ liệu,Should,,US-14-001,identity-service,WF-S-08,Đã duyệt,,,,In progress,TV1,2026-11-25,TV2,TV1 + AI: Claude Code,2026-11-25,
+• Hoàn thành trong 72h",,,,Quyền truy cập dữ liệu của chủ thể dữ liệu,Should,,US-14-001,identity-service,WF-S-08,Đã duyệt,,,,Review,TV1,2026-11-25,TV2,TV1 + AI: Claude Code (01/12: + PrivacyConsentPage),2026-11-25,
 US-14-003,EP14,"Bảo mật, quyền riêng tư & tuân thủ",Xóa tài khoản & dữ liệu,R00 Mọi người dùng,yêu cầu xóa tài khoản và dữ liệu cá nhân,thực hiện quyền xóa dữ liệu khi không dùng nữa,"• Chặn khi còn đơn sắp tới, tranh chấp, sự cố đang mở, số dư ví > 0 (nhân viên)
 • 30 ngày chờ (có thể hủy yêu cầu) → phát account.deleted
 • Mỗi service tự ẩn danh hóa dữ liệu của mình; giữ chứng từ kế toán và hồ sơ sự cố theo thời hạn luật định (OQ-030)
-• Xác nhận hoàn tất qua email/SMS",,SC-042,OQ-030,Quyền xóa dữ liệu; nghĩa vụ lưu trữ chứng từ kế toán theo Luật Kế toán,Must,,US-14-001,identity-service,WF-S-05,Đã duyệt,,,,In progress,TV1,2026-11-25,TV2,TV1 + AI: Claude Code,2026-11-25,
+• Xác nhận hoàn tất qua email/SMS",,SC-042,OQ-030,Quyền xóa dữ liệu; nghĩa vụ lưu trữ chứng từ kế toán theo Luật Kế toán,Must,,US-14-001,identity-service,WF-S-05,Đã duyệt,,,,Review,TV1,2026-11-25,TV2,TV1 + AI: Claude Code (01/12: + xóa tài khoản ở WF-S-05),2026-11-25,
 US-14-004,EP14,"Bảo mật, quyền riêng tư & tuân thủ",Mã hóa dữ liệu nhạy cảm,R09 Lập trình viên / DevOps,"mã hóa cột dữ liệu sức khỏe, số CCCD, số GPHN, số tài khoản, BHYT và file ảnh nhạy cảm",dữ liệu bị lộ DB cũng không đọc được,"• AES-256-GCM qua JPA AttributeConverter (EncryptedStringConverter), khóa từ biến môi trường, hỗ trợ xoay khóa (key id)
 • Cột cần tìm kiếm (CCCD) lưu thêm hash HMAC để tra trùng
 • File: bucket private + mã hóa phía server, chỉ truy cập qua presigned URL ≤ 5 phút
@@ -581,11 +581,11 @@ US-14-006,EP14,"Bảo mật, quyền riêng tư & tuân thủ",Che dữ liệu t
 US-14-007,EP14,"Bảo mật, quyền riêng tư & tuân thủ",Quy trình khi rò rỉ dữ liệu,R06 Quản trị viên (Admin),"có quy trình và công cụ khi phát hiện rò rỉ: thu hồi token hàng loạt, khóa tài khoản, xuất danh sách người bị ảnh hưởng",xử lý đúng thời hạn thông báo theo luật,"• Runbook (tài liệu) trong repo
 • Nút 'Thu hồi toàn bộ phiên' theo nhóm (Keycloak)
 • Truy vấn audit để xác định phạm vi
-• Mẫu thông báo cho người dùng bị ảnh hưởng",,SC-029,,Nghị định 13/2023: thông báo vi phạm cho cơ quan chuyên trách trong 72 giờ (cần xác minh theo luật mới),Could,,US-13-004,identity-service,WF-A-07,Đã duyệt,,,,In progress,TV1,2026-11-25,TV2,TV1 + AI: Claude Code,2026-11-25,
+• Mẫu thông báo cho người dùng bị ảnh hưởng",,SC-029,,Nghị định 13/2023: thông báo vi phạm cho cơ quan chuyên trách trong 72 giờ (cần xác minh theo luật mới),Could,,US-13-004,identity-service,WF-A-07,Đã duyệt,,,,Review,TV1,2026-11-25,TV2,TV1 + AI: Claude Code (01/12: AuditLogPage + runbook docs/runbooks/DATA_BREACH.md),2026-11-25,
 US-14-008,EP14,"Bảo mật, quyền riêng tư & tuân thủ",Chống lạm dụng & brute force,R09 Lập trình viên / DevOps,"giới hạn tần suất gọi API, OTP, đăng nhập và chặn đặt đơn ảo","hệ thống không bị spam, chiếm tài khoản hay quấy rối nhân viên bằng đơn giả","• Rate limit tại gateway (Bucket4j + Redis) theo IP + userId
 • OTP: 5 lần/giờ/SĐT, 20 lần/ngày/IP
 • Khách hủy > 5 đơn/tuần → cảnh báo, yêu cầu xác minh
-• Trả 429 theo ProblemDetail",,,,,Must,,US-15-003,api-gateway,Không cần UI,Không cần UI,,,,In progress,TV1,2026-11-25,TV2,TV1 + AI: Claude Code,2026-11-25,
+• Trả 429 theo ProblemDetail",,,,,Must,,US-15-003,api-gateway,Không cần UI,Không cần UI,,,,Review,TV1,2026-11-25,TV2,TV1 + AI: Claude Code (01/12: OTP 20/ngày/IP ở gateway; hủy > 5 đơn/tuần thuộc booking-service TV5),2026-11-25,
 US-15-001,EP15,Nền tảng kỹ thuật SOA (enabler),Khởi tạo repo multi-module,R09 Lập trình viên / DevOps,"có repo Maven multi-module với parent POM quản lý phiên bản theo 02_Tech_Stack, Spotless format, cấu trúc thư mục chuẩn",5 người + AI code cùng một chuẩn ngay từ đầu,"• Cấu trúc: /backend/{homecare-common, api-gateway, discovery-server, config-server, <12 service>}, /frontend (React + Vite, pnpm), /infra (docker, keycloak), /docs/backlog
 • Parent POM: Java 25, Spring Boot 4.1.x, Spring Cloud 2025.1.x, BOM các thư viện
 • AGENTS.md + CLAUDE.md + .github/copilot-instructions.md ở gốc trỏ về 01_AI_RULES

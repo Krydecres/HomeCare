@@ -1,0 +1,148 @@
+import { screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { http, HttpResponse } from 'msw';
+import { setupServer } from 'msw/node';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { renderRoute } from '@/test/renderRoute';
+
+const page = <T,>(content: T[]) => ({
+  content,
+  page: { size: 20, number: 0, totalElements: content.length, totalPages: 1 },
+});
+const server = setupServer(
+  http.get('*/api/v1/me/session', () =>
+    HttpResponse.json({ accountId: 'admin-1', fullName: 'Admin', roles: ['ADMIN'], csrfToken: 't' }),
+  ),
+);
+beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
+afterEach(() => server.resetHandlers());
+afterAll(() => server.close());
+
+describe('AdminDashboardPage (WF-A-01)', () => {
+  it('TC-US-13-001-5: hiện KPI từ read model, lọc theo phường gửi lên API', async () => {
+    const wards: (string | null)[] = [];
+    server.use(
+      http.get('*/api/v1/admin/dashboard', ({ request }) => {
+        wards.push(new URL(request.url).searchParams.get('wardCode'));
+        return HttpResponse.json({
+          from: '2026-11-02',
+          to: '2026-12-01',
+          bookingsCreated: 40,
+          shiftsCompleted: 31,
+          shiftsUnfilled: 4,
+          fillRate: 0.9,
+          cancellationRate: 0.05,
+          revenueVnd: 12500000,
+          sosRaised: 1,
+          accountsRegistered: 12,
+          activeCaregivers: 9,
+          series: [{ date: '2026-12-01', bookingsCreated: 3, shiftsCompleted: 2, revenueVnd: 900000 }],
+          byWard: [{ wardCode: 'QNN', bookingsCreated: 40, shiftsUnfilled: 4, activeCaregivers: 9 }],
+          generatedAt: '2026-12-01T03:00:00Z',
+        });
+      }),
+    );
+    const user = userEvent.setup();
+    renderRoute('/admin');
+    expect(await screen.findByText('12.500.000 ₫')).toBeInTheDocument();
+    expect(screen.getByText('90%')).toBeInTheDocument();
+    await user.type(screen.getByLabelText(/Mã phường/), 'QNN');
+    await waitFor(() => expect(wards).toContain('QNN'));
+  });
+});
+
+describe('UserAdminPage (WF-A-06)', () => {
+  it('TC-US-01-008-3: khóa tài khoản phải nhập lý do, gửi đúng API', async () => {
+    let lockBody: Record<string, unknown> | undefined;
+    server.use(
+      http.get('*/api/v1/admin/accounts', () =>
+        HttpResponse.json(
+          page([
+            {
+              id: 'u1',
+              displayName: 'Trần Thị Lan',
+              phoneMasked: '090*****11',
+              roles: ['CAREGIVER'],
+              status: 'ACTIVE',
+            },
+          ]),
+        ),
+      ),
+      http.post('*/api/v1/admin/accounts/u1/lock', async ({ request }) => {
+        lockBody = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json({ id: 'u1', status: 'LOCKED' });
+      }),
+    );
+    const user = userEvent.setup();
+    renderRoute('/admin/users');
+    await user.click((await screen.findAllByText('Trần Thị Lan'))[0]);
+    const lockButton = await screen.findByRole('button', { name: 'Khóa tài khoản' });
+    expect(lockButton).toBeDisabled();
+    await user.type(screen.getByLabelText(/Lý do khóa/), 'Vi phạm quy tắc ứng xử');
+    await user.click(lockButton);
+    await waitFor(() => expect(lockBody).toMatchObject({ reason: 'Vi phạm quy tắc ứng xử', safetyIncident: false }));
+  });
+});
+
+describe('AuditLogPage (WF-A-07)', () => {
+  it('TC-US-14-007-2: thu hồi phiên theo vai trò cần lý do và xác nhận', async () => {
+    let revokeBody: Record<string, unknown> | undefined;
+    server.use(
+      http.get('*/api/v1/admin/audit-logs', () =>
+        HttpResponse.json(
+          page([
+            {
+              id: 'a1',
+              occurredAt: '2026-12-01T01:00:00Z',
+              actorRef: 'system',
+              action: 'ACCOUNT_LOCKED',
+              resourceType: 'Account',
+              producer: 'identity-service',
+            },
+          ]),
+        ),
+      ),
+      http.post('*/api/v1/admin/sessions/revocations', async ({ request }) => {
+        revokeBody = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json({ revokedAccounts: 7 });
+      }),
+    );
+    const user = userEvent.setup();
+    renderRoute('/admin/audit-logs');
+    expect((await screen.findAllByText('ACCOUNT_LOCKED')).length).toBeGreaterThan(0);
+    await user.type(screen.getByRole('textbox', { name: /^Lý do/ }), 'Nghi lộ mật khẩu hàng loạt');
+    await user.click(screen.getByRole('button', { name: 'Thu hồi toàn bộ phiên' }));
+    await user.click(await screen.findByRole('button', { name: 'Xác nhận' }));
+    expect(await screen.findByText('Đã đăng xuất 7 tài khoản')).toBeInTheDocument();
+    expect(revokeBody).toEqual({ role: 'CUSTOMER', reason: 'Nghi lộ mật khẩu hàng loạt' });
+  });
+});
+
+describe('WorkforceReportPage (WF-A-08)', () => {
+  it('TC-US-13-002-4: gợi ý tuyển dụng mở form broadcast đúng phường', async () => {
+    server.use(
+      http.get('*/api/v1/admin/reports/staffing-gaps', () =>
+        HttpResponse.json({
+          heatmap: [{ wardCode: 'QNN', requestedShifts: 10, unfilledShifts: 4, activeCaregivers: 2, gapRate: 0.4 }],
+          rows: [
+            {
+              wardCode: 'QNN',
+              timeSlot: 'NIGHT',
+              requestedShifts: 10,
+              unfilledShifts: 4,
+              waitingCount: 1,
+              gapRate: 0.4,
+            },
+          ],
+          suggestions: [{ code: 'BROADCAST_RECRUITMENT', wardCode: 'QNN' }],
+        }),
+      ),
+      http.get('*/api/v1/admin/broadcasts', () => HttpResponse.json(page([]))),
+    );
+    const user = userEvent.setup();
+    renderRoute('/admin/reports');
+    expect(await screen.findByText('Gửi thông báo tuyển nhân viên khu vực QNN')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Gửi thông báo' }));
+    expect(await screen.findByDisplayValue('QNN')).toBeInTheDocument();
+  });
+});

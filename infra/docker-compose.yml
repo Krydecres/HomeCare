@@ -200,6 +200,7 @@ services:
       <<: *service-env
       REDIS_HOST: redis
       REDIS_PASSWORD: ${REDIS_PASSWORD}
+      WS_TICKET_SECRET: ${WS_TICKET_SECRET:?run scripts/init-dev-env.py}
       KEYCLOAK_PUBLIC_URL: http://localhost:8180
       KEYCLOAK_INTERNAL_URL: http://keycloak:8080
       KEYCLOAK_BFF_CLIENT_SECRET: ${KEYCLOAK_BFF_CLIENT_SECRET}
@@ -208,7 +209,12 @@ services:
   identity-service:
     <<: *service
     build: { context: ../backend, args: { MODULE: identity-service } }
-    environment: { <<: *service-env, DB_USERNAME: identity_svc, DB_PASSWORD: "${DB_PASSWORD_IDENTITY}" }
+    environment:
+      <<: *service-env
+      DB_USERNAME: identity_svc
+      DB_PASSWORD: "${DB_PASSWORD_IDENTITY}"
+      KEYCLOAK_INTERNAL_URL: http://keycloak:8080
+      KC_SECRET_IDENTITY_SERVICE: ${KC_SECRET_IDENTITY_SERVICE}
   customer-service:
     <<: *service
     build: { context: ../backend, args: { MODULE: customer-service } }
@@ -240,7 +246,19 @@ services:
   notification-service:
     <<: *service
     build: { context: ../backend, args: { MODULE: notification-service } }
-    environment: { <<: *service-env, DB_USERNAME: notification_svc, DB_PASSWORD: "${DB_PASSWORD_NOTIFICATION}" }
+    environment:
+      <<: *service-env
+      DB_USERNAME: notification_svc
+      DB_PASSWORD: "${DB_PASSWORD_NOTIFICATION}"
+      KEYCLOAK_INTERNAL_URL: http://keycloak:8080
+      KC_SECRET_NOTIFICATION_SERVICE: ${KC_SECRET_NOTIFICATION_SERVICE}
+      WS_TICKET_SECRET: ${WS_TICKET_SECRET:?run scripts/init-dev-env.py}
+      WEB_PUSH_VAPID_PUBLIC_KEY: ${WEB_PUSH_VAPID_PUBLIC_KEY:-}
+      WEB_PUSH_VAPID_PRIVATE_KEY: ${WEB_PUSH_VAPID_PRIVATE_KEY:-}
+      HOMECARE_WEB_URL: ${HOMECARE_WEB_URL:-http://localhost:5173}
+      STORAGE_ENDPOINT: http://garage:3900
+      GARAGE_ACCESS_KEY_ID: ${GARAGE_ACCESS_KEY_ID}
+      GARAGE_SECRET_ACCESS_KEY: ${GARAGE_SECRET_ACCESS_KEY}
   review-service:
     <<: *service
     build: { context: ../backend, args: { MODULE: review-service } }

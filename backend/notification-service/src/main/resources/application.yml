@@ -27,6 +27,32 @@ spring:
         default_schema: notification
         jdbc:
           time_zone: UTC
+  data:
+    web:
+      pageable:
+        serialization-mode: via-dto
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
+  security:
+    oauth2:
+      client:
+        registration:
+          notification-service:
+            provider: keycloak
+            client-id: notification-service
+            client-secret: ${KC_SECRET_NOTIFICATION_SERVICE:}
+            authorization-grant-type: client_credentials
+        provider:
+          keycloak:
+            token-uri: ${KEYCLOAK_INTERNAL_URL:http://localhost:8180}/realms/homecare/protocol/openid-connect/token
+  mail:
+    # Empty host = e-mails are only logged (dev/demo). Set SMTP_HOST (e.g. Mailpit) to send for real (US-11-002).
+    host: ${SMTP_HOST:}
+    port: ${SMTP_PORT:1025}
+    username: ${SMTP_USERNAME:}
+    password: ${SMTP_PASSWORD:}
   flyway:
     schemas: notification
     default-schema: notification
@@ -36,6 +62,15 @@ spring:
     port: ${RABBITMQ_PORT:5672}
     username: ${RABBITMQ_USERNAME:homecare}
     password: ${RABBITMQ_PASSWORD}
+    listener:
+      simple:
+        # US-11-007: 3 attempts with backoff, then <queue>.dlq.
+        default-requeue-rejected: false
+        retry:
+          enabled: true
+          max-attempts: 3
+          initial-interval: 1s
+          multiplier: 2
 
 eureka:
   client:
@@ -45,7 +80,42 @@ eureka:
     prefer-ip-address: true
 
 homecare:
+  notification:
+    web-url: ${HOMECARE_WEB_URL:http://localhost:5173}
+    mail-from: ${MAIL_FROM:HomeCare <no-reply@homecare.local>}
+    # Mock SMS (02_Tech_Stack): message is logged with the phone masked. MUST stay mock in the school project (OQ-043).
+    sms-mode: ${SMS_MODE:log}
+    # Dispatcher hotline used by the masked-call mock and emergency links (US-11-004, US-11-006).
+    hotline: ${HOMECARE_HOTLINE:19001234}
+    vapid:
+      public-key: ${WEB_PUSH_VAPID_PUBLIC_KEY:}
+      private-key: ${WEB_PUSH_VAPID_PRIVATE_KEY:}
+      subject: ${WEB_PUSH_VAPID_SUBJECT:mailto:admin@homecare.local}
+    chat:
+      open-after-shift: PT24H
+      call-window: PT2H
+      attachment-bucket: ${STORAGE_BUCKET:homecare-private}
+    broadcast:
+      max-per-day: 5
+      max-per-recipient-per-week: 2
+    emergency-link-validity: PT24H
+    jobs:
+      retry-delay: PT15S
+      broadcast-delay: PT30S
+  storage:
+    endpoint: ${STORAGE_ENDPOINT:http://localhost:3900}
+    public-endpoint: ${STORAGE_PUBLIC_ENDPOINT:http://localhost:3900}
+    region: ${STORAGE_REGION:garage}
+    access-key-id: ${GARAGE_ACCESS_KEY_ID:}
+    secret-access-key: ${GARAGE_SECRET_ACCESS_KEY:}
   security:
+    # STOMP handshake is authenticated by the ws-ticket inside CONNECT (OQ-042), not by a bearer token.
+    # GET /api/v1/emergency-links/{token}: one-time link for emergency contacts without an account (US-11-006).
+    public-endpoints:
+      - GET /ws/**
+      - GET /api/v1/emergency-links/*
+    ws-ticket-secret: ${WS_TICKET_SECRET:}
+    lookup-hash-key: ${HOMECARE_LOOKUP_HASH_KEY:}
     encryption-key: ${HOMECARE_ENCRYPTION_KEY:}
     jwt:
       issuer: ${KEYCLOAK_ISSUER:http://localhost:8180/realms/homecare}

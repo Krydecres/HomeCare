@@ -59,9 +59,16 @@ import vn.homecare.gateway.security.KeycloakLogoutHandler;
 @EnableWebSecurity
 public class GatewaySecurityConfig {
 
-    /** API-SV04-001..003, API-SV07-001/002/009, API-SV11-002/003: role "Khách vãng lai" in 10_API_Contract. */
+    /**
+     * API-SV04-001..003, API-SV07-001/002/009, API-SV11-002/003, API-SV12-016: role "Khách vãng lai" in 10_API_Contract.
+     * The emergency link (US-11-006) is protected by its one-time 192-bit token and the per-IP rate limit.
+     */
     static final String[] ANONYMOUS_GET = {
-        "/api/v1/services", "/api/v1/services/*", "/api/v1/service-areas", "/api/v1/payments/vnpay/ipn"
+        "/api/v1/services",
+        "/api/v1/services/*",
+        "/api/v1/service-areas",
+        "/api/v1/payments/vnpay/ipn",
+        "/api/v1/emergency-links/*"
     };
 
     static final String[] ANONYMOUS_POST = {
