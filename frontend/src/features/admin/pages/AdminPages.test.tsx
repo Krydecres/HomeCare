@@ -14,7 +14,7 @@ const server = setupServer(
     HttpResponse.json({ accountId: 'admin-1', fullName: 'Admin', roles: ['ADMIN'], csrfToken: 't' }),
   ),
 );
-beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
+beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
 afterEach(() => server.resetHandlers());
 afterAll(() => server.close());
 
@@ -75,7 +75,7 @@ describe('UserAdminPage (WF-A-06)', () => {
     );
     const user = userEvent.setup();
     renderRoute('/admin/users');
-    await user.click((await screen.findAllByText('Trần Thị Lan'))[0]);
+    await user.click((await screen.findAllByText('Trần Thị Lan'))[0] as HTMLElement);
     const lockButton = await screen.findByRole('button', { name: 'Khóa tài khoản' });
     expect(lockButton).toBeDisabled();
     await user.type(screen.getByLabelText(/Lý do khóa/), 'Vi phạm quy tắc ứng xử');

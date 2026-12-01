@@ -10,7 +10,7 @@ const anonymous = http.get('*/api/v1/me/session', () =>
 );
 const server = setupServer(anonymous);
 
-beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
+beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
 afterEach(() => server.resetHandlers());
 afterAll(() => server.close());
 
