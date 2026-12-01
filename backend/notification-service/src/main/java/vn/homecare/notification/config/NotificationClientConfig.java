@@ -4,7 +4,9 @@ import java.time.Clock;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
-import org.springframework.cloud.client.loadbalancer.LoadBalanced;
+import org.springframework.cloud.client.loadbalancer.LoadBalancerClient;
+import org.springframework.cloud.client.loadbalancer.LoadBalancerInterceptor;
+import org.springframework.cloud.client.loadbalancer.LoadBalancerRequestFactory;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.mail.javamail.JavaMailSender;
@@ -61,19 +63,20 @@ public class NotificationClientConfig {
         return interceptor;
     }
 
-    @Bean
-    @LoadBalanced
-    public RestClient.Builder loadBalancedRestClientBuilder() {
-        return RestClient.builder();
-    }
-
+    /**
+     * Eureka load balancing only for our own clients. Deliberately NOT a {@code @LoadBalanced RestClient.Builder} bean:
+     * the Eureka client would pick that builder up and try to resolve "discovery-server" as a service id, so the
+     * service never registers.
+     */
     private static <T> T client(
-            RestClient.Builder builder,
+            LoadBalancerClient loadBalancer,
+            LoadBalancerRequestFactory requestFactory,
             String service,
             AuthorizedClientServiceOAuth2AuthorizedClientManager manager,
             Class<T> type) {
-        RestClient restClient = builder.clone()
+        RestClient restClient = RestClient.builder()
                 .baseUrl("http://" + service)
+                .requestInterceptor(new LoadBalancerInterceptor(loadBalancer, requestFactory))
                 .requestInterceptor(serviceAccount(manager))
                 .build();
         return HttpServiceProxyFactory.builderFor(RestClientAdapter.create(restClient))
@@ -83,16 +86,18 @@ public class NotificationClientConfig {
 
     @Bean
     public IdentityAccountClient identityAccountClient(
-            RestClient.Builder loadBalancedRestClientBuilder,
+            LoadBalancerClient loadBalancer,
+            LoadBalancerRequestFactory requestFactory,
             AuthorizedClientServiceOAuth2AuthorizedClientManager manager) {
-        return client(loadBalancedRestClientBuilder, "identity-service", manager, IdentityAccountClient.class);
+        return client(loadBalancer, requestFactory, "identity-service", manager, IdentityAccountClient.class);
     }
 
     @Bean
     public CareContextClient careContextClient(
-            RestClient.Builder loadBalancedRestClientBuilder,
+            LoadBalancerClient loadBalancer,
+            LoadBalancerRequestFactory requestFactory,
             AuthorizedClientServiceOAuth2AuthorizedClientManager manager) {
-        return client(loadBalancedRestClientBuilder, "customer-service", manager, CareContextClient.class);
+        return client(loadBalancer, requestFactory, "customer-service", manager, CareContextClient.class);
     }
 
     @Bean

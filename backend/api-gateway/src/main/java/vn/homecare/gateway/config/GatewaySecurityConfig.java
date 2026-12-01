@@ -5,7 +5,10 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.nio.charset.StandardCharsets;
 import java.util.HashSet;
 import java.util.Set;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.cloud.client.loadbalancer.LoadBalancerClient;
+import org.springframework.cloud.client.loadbalancer.LoadBalancerRequestFactory;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -41,6 +44,7 @@ import org.springframework.security.web.savedrequest.NullRequestCache;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import vn.homecare.common.security.KeycloakRoleConverter;
 import vn.homecare.gateway.security.KeycloakLogoutHandler;
+import vn.homecare.gateway.security.PostLoginSessionHandler;
 
 /**
  * Security of the api-gateway acting as BFF (US-15-003, US-01-002, R-08, R-35). Security PR – TV1 must review.
@@ -94,6 +98,9 @@ public class GatewaySecurityConfig {
             ClientRegistrationRepository clientRegistrationRepository,
             CsrfTokenRepository csrfTokenRepository,
             KeycloakLogoutHandler keycloakLogoutHandler,
+            OAuth2AuthorizedClientRepository authorizedClientRepository,
+            ObjectProvider<LoadBalancerClient> loadBalancerClient,
+            ObjectProvider<LoadBalancerRequestFactory> loadBalancerRequestFactory,
             @Value("${springdoc.api-docs.enabled:false}") boolean swaggerEnabled)
             throws Exception {
         http.authorizeHttpRequests(auth -> {
@@ -121,7 +128,8 @@ public class GatewaySecurityConfig {
                 .oauth2Login(login -> login.authorizationEndpoint(endpoint ->
                                 endpoint.authorizationRequestResolver(pkceResolver(clientRegistrationRepository)))
                         .userInfoEndpoint(userInfo -> userInfo.userAuthoritiesMapper(keycloakRolesMapper()))
-                        .defaultSuccessUrl("/", true))
+                        .successHandler(new PostLoginSessionHandler(
+                                authorizedClientRepository, loadBalancerClient, loadBalancerRequestFactory)))
                 // Anonymous calls must not create Redis sessions; after login we always land on "/" anyway.
                 .requestCache(cache -> cache.requestCache(new NullRequestCache()))
                 .exceptionHandling(exceptions -> exceptions.defaultAuthenticationEntryPointFor(

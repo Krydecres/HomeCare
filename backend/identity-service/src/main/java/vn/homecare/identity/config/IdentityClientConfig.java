@@ -1,7 +1,9 @@
 package vn.homecare.identity.config;
 
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
-import org.springframework.cloud.client.loadbalancer.LoadBalanced;
+import org.springframework.cloud.client.loadbalancer.LoadBalancerClient;
+import org.springframework.cloud.client.loadbalancer.LoadBalancerInterceptor;
+import org.springframework.cloud.client.loadbalancer.LoadBalancerRequestFactory;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
@@ -61,19 +63,18 @@ public class IdentityClientConfig {
                 .createClient(KeycloakAdminClient.class);
     }
 
-    @Bean
-    @LoadBalanced
-    public RestClient.Builder loadBalancedRestClientBuilder() {
-        return RestClient.builder();
-    }
-
+    /**
+     * Eureka load balancing applied to this client only. Not a {@code @LoadBalanced RestClient.Builder} bean: the
+     * Eureka client would use it and resolve "discovery-server" as a service id, so the service would never register.
+     */
     @Bean
     public PartnerOrgClient partnerOrgClient(
-            RestClient.Builder loadBalancedRestClientBuilder,
+            LoadBalancerClient loadBalancer,
+            LoadBalancerRequestFactory requestFactory,
             AuthorizedClientServiceOAuth2AuthorizedClientManager manager) {
-        RestClient restClient = loadBalancedRestClientBuilder
-                .clone()
+        RestClient restClient = RestClient.builder()
                 .baseUrl("http://caregiver-service")
+                .requestInterceptor(new LoadBalancerInterceptor(loadBalancer, requestFactory))
                 .requestInterceptor(serviceAccountInterceptor(manager))
                 .build();
         return HttpServiceProxyFactory.builderFor(RestClientAdapter.create(restClient))
