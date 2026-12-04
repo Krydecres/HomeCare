@@ -66,12 +66,6 @@ eureka:
     prefer-ip-address: true
 
 homecare:
-  storage:
-    endpoint: ${STORAGE_ENDPOINT:}
-    public-endpoint: ${STORAGE_PUBLIC_ENDPOINT:http://localhost:3900}
-    region: ${STORAGE_REGION:garage}
-    access-key-id: ${GARAGE_ACCESS_KEY_ID:}
-    secret-access-key: ${GARAGE_SECRET_ACCESS_KEY:}
   security:
     lookup-hash-key: ${HOMECARE_LOOKUP_HASH_KEY:}
     encryption-key: ${HOMECARE_ENCRYPTION_KEY:}
