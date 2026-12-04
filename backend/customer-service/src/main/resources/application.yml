@@ -67,7 +67,7 @@ eureka:
 
 homecare:
   storage:
-    endpoint: ${STORAGE_ENDPOINT:http://localhost:3900}
+    endpoint: ${STORAGE_ENDPOINT:}
     public-endpoint: ${STORAGE_PUBLIC_ENDPOINT:http://localhost:3900}
     region: ${STORAGE_REGION:garage}
     access-key-id: ${GARAGE_ACCESS_KEY_ID:}
