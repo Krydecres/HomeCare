@@ -16,7 +16,6 @@ spring:
     username: ${DB_USERNAME:customer_svc}
     password: ${DB_PASSWORD}
     hikari:
-      # 12 services share one PostgreSQL (OQ-001): keep pools small.
       maximum-pool-size: ${DB_POOL_SIZE:5}
   jpa:
     open-in-view: false
@@ -31,11 +30,33 @@ spring:
     schemas: customer
     default-schema: customer
     create-schemas: false
+  data:
+    web:
+      pageable:
+        serialization-mode: via-dto
+  security:
+    oauth2:
+      client:
+        registration:
+          customer-service:
+            provider: keycloak
+            client-id: customer-service
+            client-secret: ${KC_SECRET_CUSTOMER_SERVICE:}
+            authorization-grant-type: client_credentials
+        provider:
+          keycloak:
+            token-uri: ${KEYCLOAK_INTERNAL_URL:http://localhost:8180}/realms/homecare/protocol/openid-connect/token
   rabbitmq:
     host: ${RABBITMQ_HOST:localhost}
     port: ${RABBITMQ_PORT:5672}
     username: ${RABBITMQ_USERNAME:homecare}
     password: ${RABBITMQ_PASSWORD}
+    listener:
+      simple:
+        default-requeue-rejected: false
+        retry:
+          enabled: true
+          max-attempts: 3
 
 eureka:
   client:
@@ -45,7 +66,14 @@ eureka:
     prefer-ip-address: true
 
 homecare:
+  storage:
+    endpoint: ${STORAGE_ENDPOINT:http://localhost:3900}
+    public-endpoint: ${STORAGE_PUBLIC_ENDPOINT:http://localhost:3900}
+    region: ${STORAGE_REGION:garage}
+    access-key-id: ${GARAGE_ACCESS_KEY_ID:}
+    secret-access-key: ${GARAGE_SECRET_ACCESS_KEY:}
   security:
+    lookup-hash-key: ${HOMECARE_LOOKUP_HASH_KEY:}
     encryption-key: ${HOMECARE_ENCRYPTION_KEY:}
     jwt:
       issuer: ${KEYCLOAK_ISSUER:http://localhost:8180/realms/homecare}

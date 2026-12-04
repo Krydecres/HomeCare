@@ -1,0 +1,19 @@
+{
+  "name": "HomeCare – Chăm sóc người thân tại nhà",
+  "short_name": "HomeCare",
+  "description": "Đặt lịch & điều phối chăm sóc người cao tuổi, người bệnh, mẹ và bé tại nhà",
+  "lang": "vi",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#FAF9F6",
+  "theme_color": "#0F766E",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

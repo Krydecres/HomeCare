@@ -55,9 +55,11 @@ export const apiClient = createClient<paths>({
 });
 apiClient.use(csrfMiddleware);
 
-/** POST /logout (API-SV01-002). Uses the same CSRF rule as every mutation. */
+/** POST /logout (API-SV01-002). Uses the same CSRF rule as every mutation, and clears PWA offline storage (US-15-014). */
 export async function logout(): Promise<void> {
   const token = readCookie(CSRF_COOKIE);
+  const { clearPwaStorageOnLogout } = await import('@/shared/pwa/useOfflineQueue');
+  await clearPwaStorageOnLogout();
   await fetch(new URL('/logout', window.location.origin), {
     method: 'POST',
     credentials: 'same-origin',
