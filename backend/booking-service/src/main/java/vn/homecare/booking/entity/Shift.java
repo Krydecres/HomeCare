@@ -117,4 +117,43 @@ public class Shift extends BaseEntity {
     public void markReminded2h(Instant at) {
         this.reminded2hAt = at;
     }
+
+    public void reschedule(
+            Instant newStartAt,
+            Instant newEndAt,
+            long newPriceVnd,
+            UUID retainedCaregiverId,
+            Instant newHoldExpiresAt,
+            UUID actorId) {
+        this.startAt = newStartAt;
+        this.endAt = newEndAt;
+        this.priceVnd = newPriceVnd;
+        this.rescheduleCount += 1;
+        if (retainedCaregiverId == null) {
+            this.caregiverId = null;
+            this.backupCaregiverId = null;
+            this.status = ShiftStatus.SCHEDULED;
+        }
+        this.holdExpiresAt = newHoldExpiresAt;
+        this.reminded24hAt = null;
+        this.reminded2hAt = null;
+        this.updatedBy = actorId;
+    }
+
+    public void extend(int additionalMinutes, long additionalPriceVnd, UUID actorId) {
+        this.endAt = this.endAt.plusSeconds(additionalMinutes * 60L);
+        this.extendedMinutes += additionalMinutes;
+        this.priceVnd += additionalPriceVnd;
+        this.updatedBy = actorId;
+    }
+
+    public void caregiverCancel(String reason, UUID actorId) {
+        this.status = ShiftStatus.REPLACED;
+        this.caregiverId = null;
+        this.backupCaregiverId = null;
+        this.cancelledBy = "CAREGIVER";
+        this.cancelReason = reason;
+        this.holdExpiresAt = null;
+        this.updatedBy = actorId;
+    }
 }

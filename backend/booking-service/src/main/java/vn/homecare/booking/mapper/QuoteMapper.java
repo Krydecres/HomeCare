@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Map;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
+import vn.homecare.booking.dto.response.PlannedShiftResponse;
 import vn.homecare.booking.dto.response.QuoteLineItemResponse;
 import vn.homecare.booking.dto.response.QuoteResponse;
 import vn.homecare.booking.entity.Quote;
@@ -30,5 +31,39 @@ public interface QuoteMapper {
             long discountAmountVnd,
             long platformFeeVnd,
             Map<String, Integer> cancelRules,
-            boolean requiresMedicalOrder);
+            boolean requiresMedicalOrder,
+            List<PlannedShiftResponse> plannedShifts,
+            int shiftCount,
+            String safetyNotice);
+
+    default QuoteResponse toResponse(
+            Quote quote,
+            java.time.Instant startAt,
+            java.time.Instant endAt,
+            String wardCode,
+            long unitPriceVnd,
+            long baseAmountVnd,
+            long surchargeAmountVnd,
+            List<QuoteLineItemResponse> lines,
+            long discountAmountVnd,
+            long platformFeeVnd,
+            Map<String, Integer> cancelRules,
+            boolean requiresMedicalOrder) {
+        return toResponse(
+                quote,
+                startAt,
+                endAt,
+                wardCode,
+                unitPriceVnd,
+                baseAmountVnd,
+                surchargeAmountVnd,
+                lines,
+                discountAmountVnd,
+                platformFeeVnd,
+                cancelRules,
+                requiresMedicalOrder,
+                List.of(new PlannedShiftResponse(startAt, endAt)),
+                1,
+                null);
+    }
 }

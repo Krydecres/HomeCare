@@ -15,4 +15,29 @@ public record CreateBookingRequest(
         @Size(max = 500) String prescriptionFileKey,
         @Size(max = 200) String prescriptionIssuedBy,
         LocalDate prescriptionValidUntil,
-        UUID customerAccountId) {}
+        UUID customerAccountId,
+        Boolean nightRestAvailable) {
+
+    public CreateBookingRequest(
+            UUID quoteId,
+            UUID selectedCaregiverId,
+            String notes,
+            Boolean acceptedCancellationPolicy,
+            Boolean allowConcurrentDifferentService,
+            String prescriptionFileKey,
+            String prescriptionIssuedBy,
+            LocalDate prescriptionValidUntil,
+            UUID customerAccountId) {
+        this(
+                quoteId,
+                selectedCaregiverId,
+                notes,
+                acceptedCancellationPolicy,
+                allowConcurrentDifferentService,
+                prescriptionFileKey,
+                prescriptionIssuedBy,
+                prescriptionValidUntil,
+                customerAccountId,
+                null);
+    }
+}

@@ -76,6 +76,9 @@ public class Booking extends BaseEntity {
     @Column(name = "requires_medical_order", nullable = false)
     private boolean requiresMedicalOrder;
 
+    @Column(name = "night_rest_available", nullable = false)
+    private boolean nightRestAvailable;
+
     @Column(name = "payment_expires_at")
     private Instant paymentExpiresAt;
 
@@ -140,5 +143,14 @@ public class Booking extends BaseEntity {
     public void anonymizeNotes() {
         this.notes = null;
         this.locationSnapshot = "[deleted]";
+    }
+
+    public void setNightRestAvailable(boolean nightRestAvailable) {
+        this.nightRestAvailable = nightRestAvailable;
+    }
+
+    public void adjustTotalVnd(long newTotalVnd, UUID actorId) {
+        this.totalVnd = Math.max(0L, newTotalVnd);
+        this.updatedBy = actorId;
     }
 }

@@ -5,10 +5,12 @@ import org.springframework.data.domain.Page;
 import org.springframework.security.oauth2.jwt.Jwt;
 import vn.homecare.booking.dto.request.BookingSearchRequest;
 import vn.homecare.booking.dto.request.CreateBookingRequest;
+import vn.homecare.booking.dto.request.RebookRequest;
 import vn.homecare.booking.dto.response.BookingDetailResponse;
 import vn.homecare.booking.dto.response.BookingResponse;
 import vn.homecare.booking.dto.response.BookingSummaryResponse;
 import vn.homecare.booking.dto.response.InternalBookingResponse;
+import vn.homecare.booking.dto.response.QuoteResponse;
 
 /** Core booking lifecycle, expiration cleanup, and cross-service event handling (EP05). */
 public interface BookingService {
@@ -18,6 +20,8 @@ public interface BookingService {
     Page<BookingSummaryResponse> searchBookings(Jwt jwt, BookingSearchRequest request);
 
     BookingDetailResponse getBookingDetail(Jwt jwt, UUID bookingId);
+
+    QuoteResponse rebook(Jwt jwt, UUID bookingId, RebookRequest request);
 
     InternalBookingResponse getInternalBooking(UUID bookingId);
 

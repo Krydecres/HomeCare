@@ -26,13 +26,16 @@ import vn.homecare.booking.config.BookingProperties;
 import vn.homecare.booking.dto.request.BookingSearchRequest;
 import vn.homecare.booking.dto.request.CreateBookingRequest;
 import vn.homecare.booking.dto.request.CreateQuoteRequest;
+import vn.homecare.booking.dto.request.RebookRequest;
 import vn.homecare.booking.dto.response.BookingDetailResponse;
 import vn.homecare.booking.dto.response.BookingResponse;
 import vn.homecare.booking.dto.response.BookingSummaryResponse;
 import vn.homecare.booking.dto.response.BookingTimelineItemResponse;
 import vn.homecare.booking.dto.response.InternalBookingResponse;
+import vn.homecare.booking.dto.response.PlannedShiftResponse;
 import vn.homecare.booking.dto.response.QuoteLineItemResponse;
 import vn.homecare.booking.dto.response.QuoteResponse;
+import vn.homecare.booking.dto.response.ShiftPlanResponse;
 import vn.homecare.booking.dto.response.ShiftSummaryResponse;
 import vn.homecare.booking.entity.Booking;
 import vn.homecare.booking.entity.BookingChannel;
@@ -41,6 +44,7 @@ import vn.homecare.booking.entity.BookingStatusHistory;
 import vn.homecare.booking.entity.BookingType;
 import vn.homecare.booking.entity.Prescription;
 import vn.homecare.booking.entity.Quote;
+import vn.homecare.booking.entity.RecurrenceRule;
 import vn.homecare.booking.entity.Shift;
 import vn.homecare.booking.entity.ShiftStatus;
 import vn.homecare.booking.event.BookingCancelledEvent;
@@ -53,10 +57,13 @@ import vn.homecare.booking.repository.BookingRepository;
 import vn.homecare.booking.repository.BookingStatusHistoryRepository;
 import vn.homecare.booking.repository.PrescriptionRepository;
 import vn.homecare.booking.repository.QuoteRepository;
+import vn.homecare.booking.repository.RecurrenceRuleRepository;
 import vn.homecare.booking.repository.ShiftRepository;
 import vn.homecare.booking.security.BookingActor;
 import vn.homecare.booking.service.BookingContextService;
 import vn.homecare.booking.service.BookingService;
+import vn.homecare.booking.service.QuoteService;
+import vn.homecare.booking.service.ShiftPlanningService;
 import vn.homecare.booking.service.SlotHoldService;
 import vn.homecare.common.audit.AuditEventRecorder;
 import vn.homecare.common.exception.BusinessException;
@@ -80,7 +87,10 @@ public class BookingServiceImpl implements BookingService {
     private final QuoteRepository quoteRepository;
     private final BookingStatusHistoryRepository historyRepository;
     private final PrescriptionRepository prescriptionRepository;
+    private final RecurrenceRuleRepository recurrenceRuleRepository;
     private final BookingContextService bookingContextService;
+    private final ShiftPlanningService shiftPlanningService;
+    private final QuoteService quoteService;
     private final SlotHoldService slotHoldService;
     private final BookingMapper bookingMapper;
     private final ShiftMapper shiftMapper;
@@ -96,7 +106,10 @@ public class BookingServiceImpl implements BookingService {
             QuoteRepository quoteRepository,
             BookingStatusHistoryRepository historyRepository,
             PrescriptionRepository prescriptionRepository,
+            RecurrenceRuleRepository recurrenceRuleRepository,
             BookingContextService bookingContextService,
+            ShiftPlanningService shiftPlanningService,
+            QuoteService quoteService,
             SlotHoldService slotHoldService,
             BookingMapper bookingMapper,
             ShiftMapper shiftMapper,
@@ -110,7 +123,10 @@ public class BookingServiceImpl implements BookingService {
         this.quoteRepository = quoteRepository;
         this.historyRepository = historyRepository;
         this.prescriptionRepository = prescriptionRepository;
+        this.recurrenceRuleRepository = recurrenceRuleRepository;
         this.bookingContextService = bookingContextService;
+        this.shiftPlanningService = shiftPlanningService;
+        this.quoteService = quoteService;
         this.slotHoldService = slotHoldService;
         this.bookingMapper = bookingMapper;
         this.shiftMapper = shiftMapper;
@@ -173,16 +189,29 @@ public class BookingServiceImpl implements BookingService {
                     "Dịch vụ y tế này bắt buộc tải lên y lệnh / đơn thuốc.");
         }
 
-        UUID excludeServiceId =
-                Boolean.TRUE.equals(request.allowConcurrentDifferentService()) ? quote.getCareServiceId() : null;
-        if (shiftRepository.existsOverlappingRecipientShift(
-                quote.getCareRecipientId(),
+        ShiftPlanResponse plan = shiftPlanningService.planShifts(
+                quote.getBookingType(),
                 quoteReq.startAt(),
                 quoteReq.endAt(),
-                INACTIVE_SHIFT_STATUSES,
-                excludeServiceId)) {
-            throw new BusinessException(
-                    HttpStatus.CONFLICT, "SLOT_CONFLICT", "Người được chăm sóc đã có ca khác trùng thời gian này.");
+                quoteReq.recurrenceDays(),
+                quoteReq.untilDate());
+        List<PlannedShiftResponse> plannedSlots =
+                (quoteView.plannedShifts() != null && !quoteView.plannedShifts().isEmpty())
+                        ? quoteView.plannedShifts()
+                        : plan.shifts();
+
+        UUID excludeServiceId =
+                Boolean.TRUE.equals(request.allowConcurrentDifferentService()) ? quote.getCareServiceId() : null;
+        for (PlannedShiftResponse slot : plannedSlots) {
+            if (shiftRepository.existsOverlappingRecipientShift(
+                    quote.getCareRecipientId(),
+                    slot.startAt(),
+                    slot.endAt(),
+                    INACTIVE_SHIFT_STATUSES,
+                    excludeServiceId)) {
+                throw new BusinessException(
+                        HttpStatus.CONFLICT, "SLOT_CONFLICT", "Người được chăm sóc đã có ca khác trùng thời gian này.");
+            }
         }
 
         UUID selectedCaregiverId =
@@ -190,16 +219,22 @@ public class BookingServiceImpl implements BookingService {
         UUID bookingId = UuidV7.next(now);
         Instant holdExpiresAt = null;
         if (selectedCaregiverId != null) {
-            Instant bufferedStart = quoteReq.startAt().minus(properties.travelBufferMinutes(), ChronoUnit.MINUTES);
-            Instant bufferedEnd = quoteReq.endAt().plus(properties.travelBufferMinutes(), ChronoUnit.MINUTES);
-            if (shiftRepository.existsCaregiverConflict(
-                            selectedCaregiverId, bufferedStart, bufferedEnd, INACTIVE_SHIFT_STATUSES, now)
-                    || !slotHoldService.acquireHold(
-                            selectedCaregiverId, quoteReq.startAt(), quoteReq.endAt(), bookingId)) {
-                throw new BusinessException(
-                        HttpStatus.CONFLICT,
-                        "SLOT_CONFLICT",
-                        "Nhân viên bạn chọn đang bận hoặc đang được giữ chỗ trong khung giờ này.");
+            List<PlannedShiftResponse> acquiredHolds = new ArrayList<>();
+            for (PlannedShiftResponse slot : plannedSlots) {
+                Instant bufferedStart = slot.startAt().minus(properties.travelBufferMinutes(), ChronoUnit.MINUTES);
+                Instant bufferedEnd = slot.endAt().plus(properties.travelBufferMinutes(), ChronoUnit.MINUTES);
+                if (shiftRepository.existsCaregiverConflict(
+                                selectedCaregiverId, bufferedStart, bufferedEnd, INACTIVE_SHIFT_STATUSES, now)
+                        || !slotHoldService.acquireHold(selectedCaregiverId, slot.startAt(), slot.endAt(), bookingId)) {
+                    for (PlannedShiftResponse held : acquiredHolds) {
+                        slotHoldService.releaseHold(selectedCaregiverId, held.startAt(), held.endAt());
+                    }
+                    throw new BusinessException(
+                            HttpStatus.CONFLICT,
+                            "SLOT_CONFLICT",
+                            "Nhân viên bạn chọn đang bận hoặc đang được giữ chỗ trong khung giờ này.");
+                }
+                acquiredHolds.add(slot);
             }
             holdExpiresAt = now.plus(properties.slotHoldTtl());
         }
@@ -236,19 +271,34 @@ public class BookingServiceImpl implements BookingService {
                 requirements.requiresPrescription(),
                 paymentExpiresAt,
                 actorId);
+        booking.setNightRestAvailable(
+                Boolean.TRUE.equals(request.nightRestAvailable()) || quoteReq.isNightRestAvailable());
         bookingRepository.save(booking);
 
-        String shiftCode = String.format("SH-%06d", shiftRepository.nextShiftCodeSequence());
-        Shift shift = new Shift(
-                UuidV7.next(now),
-                bookingId,
-                shiftCode,
-                quoteReq.startAt(),
-                quoteReq.endAt(),
-                quote.getTotalVnd(),
-                holdExpiresAt,
-                actorId);
-        shiftRepository.save(shift);
+        if (quote.getBookingType() == BookingType.RECURRING && plan.rrule() != null && plan.untilDate() != null) {
+            recurrenceRuleRepository.save(
+                    new RecurrenceRule(UuidV7.next(now), bookingId, plan.rrule(), plan.untilDate()));
+        }
+
+        List<Shift> createdShifts = new ArrayList<>();
+        long perShiftBase = quote.getTotalVnd() / plannedSlots.size();
+        long remainder = quote.getTotalVnd() % plannedSlots.size();
+        for (int i = 0; i < plannedSlots.size(); i++) {
+            PlannedShiftResponse slot = plannedSlots.get(i);
+            long shiftPrice = perShiftBase + (i == plannedSlots.size() - 1 ? remainder : 0L);
+            String shiftCode = String.format("SH-%06d", shiftRepository.nextShiftCodeSequence());
+            Shift shift = new Shift(
+                    UuidV7.next(now),
+                    bookingId,
+                    shiftCode,
+                    slot.startAt(),
+                    slot.endAt(),
+                    shiftPrice,
+                    holdExpiresAt,
+                    actorId);
+            shiftRepository.save(shift);
+            createdShifts.add(shift);
+        }
 
         if (request.prescriptionFileKey() != null
                 && !request.prescriptionFileKey().isBlank()) {
@@ -277,15 +327,69 @@ public class BookingServiceImpl implements BookingService {
                         booking.getCareServiceId(),
                         booking.getBookingType().name(),
                         booking.getWardCode(),
-                        shift.getStartAt(),
-                        1,
+                        createdShifts.getFirst().getStartAt(),
+                        createdShifts.size(),
                         booking.getTotalVnd(),
                         booking.getPolicyVersion(),
                         channel.name(),
                         paymentExpiresAt));
         audit.record("BOOKING_CREATED", AGGREGATE, bookingId, null);
 
-        return bookingMapper.toResponse(booking, List.of(shiftMapper.toSummary(shift, booking)));
+        List<ShiftSummaryResponse> shiftSummaries = createdShifts.stream()
+                .map(s -> shiftMapper.toSummary(s, booking))
+                .toList();
+        return bookingMapper.toResponse(booking, shiftSummaries, plan.rrule(), plan.untilDate(), plan.safetyNotice());
+    }
+
+    @Override
+    @Transactional
+    public QuoteResponse rebook(Jwt jwt, UUID bookingId, RebookRequest request) {
+        Booking previous = findBooking(bookingId);
+        UUID actorId = BookingActor.accountId(jwt);
+        boolean isDispatcher = BookingActor.hasRole(jwt, "DISPATCHER") || BookingActor.hasRole(jwt, "ADMIN");
+        if (!isDispatcher && !previous.getCustomerId().equals(actorId)) {
+            throw new BusinessException(
+                    HttpStatus.FORBIDDEN, "ACCESS_DENIED", "Bạn không có quyền đặt lại từ đơn này.");
+        }
+
+        Instant now = Instant.now(clock);
+        BookingType targetType = previous.getBookingType() == BookingType.HOSPITAL_SITTING
+                ? BookingType.HOSPITAL_SITTING
+                : (request.startAt().isBefore(now.plus(properties.minLeadTimeHours(), ChronoUnit.HOURS))
+                        ? BookingType.URGENT
+                        : BookingType.ONE_TIME);
+
+        UUID preferredCaregiverId = null;
+        if (request.keepSameCaregiverOrDefault()) {
+            List<Shift> prevShifts = shiftRepository.findByBookingIdOrderByStartAtAsc(bookingId);
+            UUID candidate = prevShifts.stream()
+                    .map(Shift::getCaregiverId)
+                    .filter(java.util.Objects::nonNull)
+                    .findFirst()
+                    .orElse(previous.getSelectedCaregiverId());
+            if (candidate != null) {
+                Instant bufferedStart = request.startAt().minus(properties.travelBufferMinutes(), ChronoUnit.MINUTES);
+                Instant bufferedEnd = request.endAt().plus(properties.travelBufferMinutes(), ChronoUnit.MINUTES);
+                boolean busy = shiftRepository.existsCaregiverConflict(
+                        candidate, bufferedStart, bufferedEnd, INACTIVE_SHIFT_STATUSES, now);
+                if (!busy) {
+                    preferredCaregiverId = candidate;
+                }
+            }
+        }
+
+        return quoteService.createQuote(
+                jwt,
+                new CreateQuoteRequest(
+                        previous.getCareRecipientId(),
+                        previous.getCareServiceId(),
+                        targetType.name(),
+                        request.startAt(),
+                        request.endAt(),
+                        "HOUR",
+                        null,
+                        null,
+                        preferredCaregiverId));
     }
 
     @Override

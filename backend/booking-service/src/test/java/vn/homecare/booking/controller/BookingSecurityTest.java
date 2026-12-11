@@ -3,6 +3,7 @@ package vn.homecare.booking.controller;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -23,18 +24,31 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
+import vn.homecare.booking.dto.response.CalendarFeedTokenResponse;
 import vn.homecare.booking.dto.response.InternalBookingResponse;
 import vn.homecare.booking.dto.response.InternalShiftResponse;
 import vn.homecare.booking.service.BookingService;
+import vn.homecare.booking.service.CalendarFeedService;
+import vn.homecare.booking.service.CancellationService;
+import vn.homecare.booking.service.PrescriptionService;
 import vn.homecare.booking.service.QuoteService;
+import vn.homecare.booking.service.RescheduleService;
 import vn.homecare.booking.service.ShiftService;
+import vn.homecare.booking.service.WaitlistService;
 import vn.homecare.common.config.CommonSecurityAutoConfiguration;
 import vn.homecare.common.config.CommonWebAutoConfiguration;
 
 /**
  * RBAC enforcement tests for booking-service (13_RBAC, US-15-005, R-35): every disallowed role receives 403.
  */
-@WebMvcTest({QuoteController.class, BookingController.class, ShiftController.class, InternalBookingController.class})
+@WebMvcTest({
+    QuoteController.class,
+    BookingController.class,
+    ShiftController.class,
+    CalendarFeedController.class,
+    WaitlistController.class,
+    InternalBookingController.class
+})
 @ImportAutoConfiguration({CommonSecurityAutoConfiguration.class, CommonWebAutoConfiguration.class})
 class BookingSecurityTest {
 
@@ -52,6 +66,21 @@ class BookingSecurityTest {
 
     @MockitoBean
     ShiftService shiftService;
+
+    @MockitoBean
+    CancellationService cancellationService;
+
+    @MockitoBean
+    RescheduleService rescheduleService;
+
+    @MockitoBean
+    PrescriptionService prescriptionService;
+
+    @MockitoBean
+    CalendarFeedService calendarFeedService;
+
+    @MockitoBean
+    WaitlistService waitlistService;
 
     private static MockHttpServletRequestBuilder json(MockHttpServletRequestBuilder builder, String body) {
         return builder.contentType(MediaType.APPLICATION_JSON).content(body);
@@ -152,5 +181,51 @@ class BookingSecurityTest {
         mvc.perform(json(post("/api/v1/bookings"), "{}").with(as("CUSTOMER")))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errorCode").value("VALIDATION_FAILED"));
+    }
+
+    @Test
+    @DisplayName("Batch 2 RBAC: hủy/dời/đặt lại/y lệnh/gia hạn/hủy ca/waitlist/calendar-feeds")
+    void batch2EndpointsEnforceRbacAndPublicCalendarFeed() throws Exception {
+        UUID id = UUID.randomUUID();
+        String cancelBody = "{\"reason\":\"Bận việc\"}";
+        String rescheduleBody = "{\"newStartAt\":\"2026-12-20T08:00:00Z\",\"newEndAt\":\"2026-12-20T12:00:00Z\"}";
+        String rebookBody = "{\"startAt\":\"2026-12-22T08:00:00Z\",\"endAt\":\"2026-12-22T12:00:00Z\"}";
+        String extendBody = "{\"additionalMinutes\":30,\"caregiverAccepted\":true}";
+        String caregiverCancelBody = "{\"reason\":\"Ốm đột xuất\",\"emergency\":false}";
+        String waitlistBody = "{\"careRecipientId\":\"" + id + "\",\"careServiceId\":\"" + id
+                + "\",\"desiredFrom\":\"2026-12-20T08:00:00Z\",\"desiredTo\":\"2026-12-20T12:00:00Z\"}";
+
+        for (String role : new String[] {"CAREGIVER", "CAREGIVER_PENDING", "ELDER", "ACCOUNTANT", "ADMIN"}) {
+            mvc.perform(json(post("/api/v1/bookings/" + id + "/cancellation"), cancelBody)
+                            .with(as(role)))
+                    .andExpect(status().isForbidden());
+            mvc.perform(json(post("/api/v1/bookings/" + id + "/reschedule"), rescheduleBody)
+                            .with(as(role)))
+                    .andExpect(status().isForbidden());
+            mvc.perform(json(post("/api/v1/bookings/" + id + "/rebook"), rebookBody)
+                            .with(as(role)))
+                    .andExpect(status().isForbidden());
+            mvc.perform(json(post("/api/v1/waitlist-entries"), waitlistBody).with(as(role)))
+                    .andExpect(status().isForbidden());
+        }
+
+        for (String role : new String[] {"CUSTOMER", "CAREGIVER_PENDING", "ELDER", "DISPATCHER", "ADMIN"}) {
+            mvc.perform(json(post("/api/v1/shifts/" + id + "/caregiver-cancellation"), caregiverCancelBody)
+                            .with(as(role)))
+                    .andExpect(status().isForbidden());
+            mvc.perform(post("/api/v1/calendar-feeds/tokens").with(as(role))).andExpect(status().isForbidden());
+            mvc.perform(delete("/api/v1/calendar-feeds/tokens").with(as(role))).andExpect(status().isForbidden());
+        }
+
+        mvc.perform(json(post("/api/v1/shifts/" + id + "/extension"), extendBody)
+                        .with(as("CAREGIVER_PENDING")))
+                .andExpect(status().isForbidden());
+
+        when(calendarFeedService.renderIcsFeed("abc123")).thenReturn("BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n");
+        mvc.perform(get("/api/v1/calendar-feeds/abc123.ics")).andExpect(status().isOk());
+
+        when(calendarFeedService.createOrRotateToken(any()))
+                .thenReturn(new CalendarFeedTokenResponse(id, "/api/v1/calendar-feeds/tok.ics", Instant.now(), null));
+        mvc.perform(post("/api/v1/calendar-feeds/tokens").with(as("CAREGIVER"))).andExpect(status().isCreated());
     }
 }

@@ -22,8 +22,8 @@ public interface ShiftRepository extends JpaRepository<Shift, UUID> {
     @Query("""
             SELECT s FROM Shift s
             WHERE s.caregiverId = :caregiverId
-              AND (:from IS NULL OR s.endAt >= :from)
-              AND (:to IS NULL OR s.startAt <= :to)
+              AND s.endAt >= :from
+              AND s.startAt <= :to
               AND (:statusesEmpty = true OR s.status IN :statuses)
             ORDER BY s.startAt ASC
             """)
@@ -89,4 +89,40 @@ public interface ShiftRepository extends JpaRepository<Shift, UUID> {
     List<Shift> findShiftsNeeding2hReminder(@Param("now") Instant now, @Param("cutoff") Instant cutoff);
 
     boolean existsByCaregiverIdAndStatusIn(UUID caregiverId, Collection<ShiftStatus> statuses);
+
+    @Query("""
+            SELECT CASE WHEN COUNT(s) > 0 THEN true ELSE false END
+            FROM Shift s
+            JOIN Booking b ON s.bookingId = b.id
+            WHERE b.careRecipientId = :careRecipientId
+              AND s.id <> :excludeShiftId
+              AND s.status NOT IN :inactiveStatuses
+              AND s.startAt < :endAt
+              AND s.endAt > :startAt
+            """)
+    boolean existsOverlappingRecipientShiftExcludingShift(
+            @Param("careRecipientId") UUID careRecipientId,
+            @Param("excludeShiftId") UUID excludeShiftId,
+            @Param("startAt") Instant startAt,
+            @Param("endAt") Instant endAt,
+            @Param("inactiveStatuses") Collection<ShiftStatus> inactiveStatuses);
+
+    @Query("""
+            SELECT CASE WHEN COUNT(s) > 0 THEN true ELSE false END
+            FROM Shift s
+            JOIN Booking b ON s.bookingId = b.id
+            WHERE s.id <> :excludeShiftId
+              AND (s.caregiverId = :caregiverId
+                   OR (b.selectedCaregiverId = :caregiverId AND s.holdExpiresAt IS NOT NULL AND s.holdExpiresAt > :now))
+              AND s.status NOT IN :inactiveStatuses
+              AND s.startAt < :bufferedEnd
+              AND s.endAt > :bufferedStart
+            """)
+    boolean existsCaregiverConflictExcludingShift(
+            @Param("caregiverId") UUID caregiverId,
+            @Param("excludeShiftId") UUID excludeShiftId,
+            @Param("bufferedStart") Instant bufferedStart,
+            @Param("bufferedEnd") Instant bufferedEnd,
+            @Param("inactiveStatuses") Collection<ShiftStatus> inactiveStatuses,
+            @Param("now") Instant now);
 }

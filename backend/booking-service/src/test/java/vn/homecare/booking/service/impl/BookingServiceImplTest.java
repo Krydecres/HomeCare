@@ -30,13 +30,16 @@ import vn.homecare.booking.client.ServiceRequirementView;
 import vn.homecare.booking.config.BookingProperties;
 import vn.homecare.booking.dto.request.CreateBookingRequest;
 import vn.homecare.booking.dto.request.CreateQuoteRequest;
+import vn.homecare.booking.dto.request.RebookRequest;
 import vn.homecare.booking.dto.response.BookingResponse;
+import vn.homecare.booking.dto.response.PlannedShiftResponse;
 import vn.homecare.booking.dto.response.QuoteLineItemResponse;
 import vn.homecare.booking.dto.response.QuoteResponse;
 import vn.homecare.booking.entity.Booking;
 import vn.homecare.booking.entity.BookingStatus;
 import vn.homecare.booking.entity.BookingType;
 import vn.homecare.booking.entity.Quote;
+import vn.homecare.booking.entity.RecurrenceRule;
 import vn.homecare.booking.entity.Shift;
 import vn.homecare.booking.mapper.BookingMapperImpl;
 import vn.homecare.booking.mapper.ShiftMapperImpl;
@@ -44,8 +47,10 @@ import vn.homecare.booking.repository.BookingRepository;
 import vn.homecare.booking.repository.BookingStatusHistoryRepository;
 import vn.homecare.booking.repository.PrescriptionRepository;
 import vn.homecare.booking.repository.QuoteRepository;
+import vn.homecare.booking.repository.RecurrenceRuleRepository;
 import vn.homecare.booking.repository.ShiftRepository;
 import vn.homecare.booking.service.BookingContextService;
+import vn.homecare.booking.service.QuoteService;
 import vn.homecare.booking.service.SlotHoldService;
 import vn.homecare.common.audit.AuditEventRecorder;
 import vn.homecare.common.exception.BusinessException;
@@ -72,7 +77,13 @@ class BookingServiceImplTest {
     PrescriptionRepository prescriptionRepository;
 
     @Mock
+    RecurrenceRuleRepository recurrenceRuleRepository;
+
+    @Mock
     BookingContextService bookingContextService;
+
+    @Mock
+    QuoteService quoteService;
 
     @Mock
     SlotHoldService slotHoldService;
@@ -95,21 +106,26 @@ class BookingServiceImplTest {
     @BeforeEach
     void setUp() {
         jsonMapper = JsonMapper.builder().build();
+        BookingProperties props = new BookingProperties(null, null, null, 30, 4, 60, 12);
+        Clock fixedClock = Clock.fixed(NOW, ZoneOffset.UTC);
         service = new BookingServiceImpl(
                 bookingRepository,
                 shiftRepository,
                 quoteRepository,
                 historyRepository,
                 prescriptionRepository,
+                recurrenceRuleRepository,
                 bookingContextService,
+                new ShiftPlanningServiceImpl(props, fixedClock),
+                quoteService,
                 slotHoldService,
                 new BookingMapperImpl(),
                 new ShiftMapperImpl(),
                 outbox,
                 audit,
-                new BookingProperties(null, null, null, 30, 4, 60, 12),
+                props,
                 jsonMapper,
-                Clock.fixed(NOW, ZoneOffset.UTC));
+                fixedClock);
         customerId = UUID.randomUUID();
         recipientId = UUID.randomUUID();
         serviceId = UUID.randomUUID();
@@ -353,6 +369,145 @@ class BookingServiceImplTest {
         verify(bookingRepository).save(savedBookingCaptor.capture());
         assertThat(savedBookingCaptor.getValue().getCustomerId()).isEqualTo(customerId);
         assertThat(savedBookingCaptor.getValue().getCreatedBy()).isEqualTo(dispatcherId);
+    }
+
+    @Test
+    @DisplayName("US-05-003: tạo đơn RECURRING sinh nhiều ca + RecurrenceRule + chia tổng tiền chuẩn xác")
+    void createRecurringBookingPersistsMultipleShiftsAndRule() {
+        Instant start = Instant.parse("2026-12-14T01:00:00Z"); // Monday 08:00 VN
+        Instant end = start.plus(4, ChronoUnit.HOURS);
+        CreateQuoteRequest req = new CreateQuoteRequest(
+                recipientId,
+                serviceId,
+                "RECURRING",
+                start,
+                end,
+                "HOUR",
+                null,
+                null,
+                null,
+                List.of("MONDAY", "WEDNESDAY", "FRIDAY"),
+                java.time.LocalDate.of(2026, 12, 20),
+                false);
+        List<PlannedShiftResponse> slots = List.of(
+                new PlannedShiftResponse(start, end),
+                new PlannedShiftResponse(start.plus(2, ChronoUnit.DAYS), end.plus(2, ChronoUnit.DAYS)),
+                new PlannedShiftResponse(start.plus(4, ChronoUnit.DAYS), end.plus(4, ChronoUnit.DAYS)));
+        QuoteResponse resp = new QuoteResponse(
+                quoteId,
+                recipientId,
+                serviceId,
+                "RECURRING",
+                start,
+                end.plus(4, ChronoUnit.DAYS),
+                "21550",
+                100_000L,
+                1_000_000L,
+                0L,
+                List.of(new QuoteLineItemResponse("BASE", "Giá cơ bản", 1_000_000L, null)),
+                0L,
+                0L,
+                1_000_000L,
+                2,
+                Map.of("gt24hRefundPct", 100),
+                false,
+                NOW.plus(10, ChronoUnit.MINUTES),
+                slots,
+                3,
+                null);
+        Quote recurringQuote = new Quote(
+                quoteId,
+                customerId,
+                recipientId,
+                serviceId,
+                BookingType.RECURRING,
+                2,
+                jsonMapper.writeValueAsString(req),
+                jsonMapper.writeValueAsString(resp),
+                1_000_000L,
+                NOW.plus(10, ChronoUnit.MINUTES));
+
+        when(quoteRepository.findById(quoteId)).thenReturn(Optional.of(recurringQuote));
+        when(bookingContextService.requireAccessibleCareContext(customerJwt, recipientId))
+                .thenReturn(sampleContext());
+        when(bookingContextService.requireServiceRequirements(serviceId))
+                .thenReturn(new ServiceRequirementView(
+                        serviceId, "CARE", "ELDERLY", false, false, "CAREGIVER", "C1", 2, 1, List.of()));
+        when(shiftRepository.existsOverlappingRecipientShift(any(), any(), any(), any(), any()))
+                .thenReturn(false);
+        when(bookingRepository.nextBookingCodeSequence()).thenReturn(500L);
+        when(shiftRepository.nextShiftCodeSequence()).thenReturn(501L, 502L, 503L);
+        when(bookingRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(shiftRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        BookingResponse res = service.createBooking(
+                customerJwt,
+                new CreateBookingRequest(quoteId, null, "Lịch T2-T4-T6", true, false, null, null, null, null));
+
+        assertThat(res.shifts()).hasSize(3);
+        assertThat(res.rrule()).isEqualTo("FREQ=WEEKLY;BYDAY=MO,WE,FR");
+        assertThat(res.shifts().stream().mapToLong(s -> s.priceVnd()).sum()).isEqualTo(1_000_000L);
+        verify(recurrenceRuleRepository).save(any(RecurrenceRule.class));
+    }
+
+    @Test
+    @DisplayName("US-05-014: đặt lại nhanh kiểm tra nhân viên cũ còn rảnh hay bận")
+    void rebookClearsBusyCaregiverAndDelegatesToQuote() {
+        UUID bookingId = UUID.randomUUID();
+        UUID oldCaregiver = UUID.randomUUID();
+        Booking old = new Booking(
+                bookingId,
+                "BK-000088",
+                customerId,
+                recipientId,
+                serviceId,
+                BookingType.ONE_TIME,
+                2,
+                quoteId,
+                "[]",
+                300_000L,
+                null,
+                "21550",
+                "Nhà riêng",
+                null,
+                vn.homecare.booking.entity.BookingChannel.WEB,
+                oldCaregiver,
+                false,
+                null,
+                customerId);
+        Instant start = NOW.plus(24, ChronoUnit.HOURS);
+        Instant end = start.plus(3, ChronoUnit.HOURS);
+        when(bookingRepository.findById(bookingId)).thenReturn(Optional.of(old));
+        when(shiftRepository.findByBookingIdOrderByStartAtAsc(bookingId)).thenReturn(List.of());
+        when(shiftRepository.existsCaregiverConflict(eq(oldCaregiver), any(), any(), any(), any()))
+                .thenReturn(true);
+        QuoteResponse stubQuote = new QuoteResponse(
+                UUID.randomUUID(),
+                recipientId,
+                serviceId,
+                "ONE_TIME",
+                start,
+                end,
+                "21550",
+                100_000L,
+                300_000L,
+                0L,
+                List.of(),
+                0L,
+                0L,
+                300_000L,
+                2,
+                Map.of(),
+                false,
+                NOW.plus(15, ChronoUnit.MINUTES));
+        when(quoteService.createQuote(eq(customerJwt), any())).thenReturn(stubQuote);
+
+        QuoteResponse result = service.rebook(customerJwt, bookingId, new RebookRequest(start, end, true));
+
+        assertThat(result.quoteId()).isEqualTo(stubQuote.quoteId());
+        ArgumentCaptor<CreateQuoteRequest> captor = ArgumentCaptor.forClass(CreateQuoteRequest.class);
+        verify(quoteService).createQuote(eq(customerJwt), captor.capture());
+        assertThat(captor.getValue().selectedCaregiverId()).isNull();
     }
 
     private Quote validQuote(Instant start, Instant end, Instant expiresAt, boolean medicalOrder) {

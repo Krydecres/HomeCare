@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
@@ -55,13 +56,16 @@ class QuoteServiceImplTest {
     @BeforeEach
     void setUp() {
         QuoteMapper mapper = new QuoteMapperImpl();
+        BookingProperties props = new BookingProperties(null, null, null, 30, 4, 60, 12);
+        Clock fixedClock = Clock.fixed(NOW, ZoneOffset.UTC);
         service = new QuoteServiceImpl(
                 quoteRepository,
                 bookingContextService,
+                new ShiftPlanningServiceImpl(props, fixedClock),
                 mapper,
-                new BookingProperties(null, null, null, 30, 4, 60, 12),
+                props,
                 JsonMapper.builder().build(),
-                Clock.fixed(NOW, ZoneOffset.UTC));
+                fixedClock);
         customerId = UUID.randomUUID();
         recipientId = UUID.randomUUID();
         serviceId = UUID.randomUUID();
@@ -168,6 +172,121 @@ class QuoteServiceImplTest {
                 .isEqualTo("DURATION_BELOW_MINIMUM");
     }
 
+    @Test
+    @DisplayName("US-05-003: báo giá đặt lịch định kỳ T2-T4-T6 sinh nhiều ca và tính tổng tiền")
+    void recurringQuotePlansMultipleShiftsAndSumsTotal() {
+        Instant start = Instant.parse("2026-12-14T01:00:00Z"); // 08:00 VN Monday
+        Instant end = start.plus(4, ChronoUnit.HOURS);
+        CareContextView ctx = sampleContext("HOME", true, true);
+        ServiceRequirementView req = new ServiceRequirementView(
+                serviceId, "ELDERLY_CARE", "ELDERLY", false, false, "CAREGIVER", "C1", 2, 1, List.of());
+        PriceQuoteView singlePrice = new PriceQuoteView(
+                serviceId, "HOUR", 4, 1, 120_000L, 480_000L, 0L, List.of(), 0L, 10_000L, 490_000L, 2);
+        PolicyVersionView policy = samplePolicy();
+
+        when(bookingContextService.requireAccessibleCareContext(jwt, recipientId))
+                .thenReturn(ctx);
+        when(bookingContextService.requireServiceRequirements(serviceId)).thenReturn(req);
+        when(bookingContextService.calculatePriceQuote(any())).thenReturn(singlePrice);
+        when(bookingContextService.getActivePolicy()).thenReturn(policy);
+
+        QuoteResponse res = service.createQuote(
+                jwt,
+                new CreateQuoteRequest(
+                        recipientId,
+                        serviceId,
+                        "RECURRING",
+                        start,
+                        end,
+                        "HOUR",
+                        null,
+                        null,
+                        null,
+                        List.of("MONDAY", "WEDNESDAY", "FRIDAY"),
+                        LocalDate.of(2026, 12, 20),
+                        false));
+
+        assertThat(res.shiftCount()).isEqualTo(3);
+        assertThat(res.plannedShifts()).hasSize(3);
+        assertThat(res.totalVnd()).isEqualTo(490_000L * 3);
+    }
+
+    @Test
+    @DisplayName("US-05-004 / US-05-016: đặt dài ngày 24h hoặc trông bệnh tách ca <=12h và kèm lưu ý an toàn")
+    void hospitalSitting24hSplitsInto12hShiftsWithNotice() {
+        Instant start = NOW.plus(6, ChronoUnit.HOURS);
+        Instant end = start.plus(24, ChronoUnit.HOURS);
+        CareContextView ctx = sampleContext("HOSPITAL", true, true);
+        ServiceRequirementView req = new ServiceRequirementView(
+                serviceId, "HOSPITAL_SITTING", "ELDERLY", false, true, "CAREGIVER", "C1", 2, 1, List.of());
+        PriceQuoteView chunkPrice = new PriceQuoteView(
+                serviceId, "HOUR", 12, 1, 100_000L, 1_200_000L, 0L, List.of(), 0L, 20_000L, 1_220_000L, 2);
+        PolicyVersionView policy = samplePolicy();
+
+        when(bookingContextService.requireAccessibleCareContext(jwt, recipientId))
+                .thenReturn(ctx);
+        when(bookingContextService.requireServiceRequirements(serviceId)).thenReturn(req);
+        when(bookingContextService.calculatePriceQuote(any())).thenReturn(chunkPrice);
+        when(bookingContextService.getActivePolicy()).thenReturn(policy);
+
+        QuoteResponse res = service.createQuote(
+                jwt,
+                new CreateQuoteRequest(
+                        recipientId,
+                        serviceId,
+                        "HOSPITAL_SITTING",
+                        start,
+                        end,
+                        "HOUR",
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        true));
+
+        assertThat(res.shiftCount()).isEqualTo(2);
+        assertThat(res.totalVnd()).isEqualTo(2_440_000L);
+        assertThat(res.safetyNotice()).contains("không thay thế điều dưỡng");
+    }
+
+    @Test
+    @DisplayName("US-05-005: đặt gấp trong vòng 4h kèm banner gọi 115")
+    void urgentQuoteAllowsWithinFourHoursAndReturnsSafetyNotice() {
+        Instant start = NOW.plus(2, ChronoUnit.HOURS);
+        Instant end = start.plus(3, ChronoUnit.HOURS);
+        CareContextView ctx = sampleContext("HOME", true, true);
+        ServiceRequirementView req = new ServiceRequirementView(
+                serviceId, "ELDERLY_CARE", "ELDERLY", false, false, "CAREGIVER", "C1", 2, 1, List.of());
+        PriceQuoteView urgentPrice = new PriceQuoteView(
+                serviceId,
+                "HOUR",
+                3,
+                1,
+                120_000L,
+                360_000L,
+                72_000L,
+                List.of(new PriceQuoteView.AppliedSurchargeView("URGENT", 2000, 72_000L)),
+                0L,
+                10_000L,
+                442_000L,
+                2);
+        PolicyVersionView policy = samplePolicy();
+
+        when(bookingContextService.requireAccessibleCareContext(jwt, recipientId))
+                .thenReturn(ctx);
+        when(bookingContextService.requireServiceRequirements(serviceId)).thenReturn(req);
+        when(bookingContextService.calculatePriceQuote(any())).thenReturn(urgentPrice);
+        when(bookingContextService.getActivePolicy()).thenReturn(policy);
+
+        QuoteResponse res = service.createQuote(
+                jwt, new CreateQuoteRequest(recipientId, serviceId, "URGENT", start, end, "HOUR", null, null, null));
+
+        assertThat(res.bookingType()).isEqualTo("URGENT");
+        assertThat(res.safetyNotice()).contains("115");
+        assertThat(res.surchargeAmountVnd()).isEqualTo(72_000L);
+    }
+
     private CareContextView sampleContext(String locationType, boolean consent, boolean hasEmergency) {
         return new CareContextView(
                 recipientId,
@@ -199,5 +318,23 @@ class QuoteServiceImplTest {
                         ? List.of(new CareContextView.CareContextEmergencyContactView(
                                 "Anh Tuấn", "0912345678", "Con", (short) 1, true))
                         : List.of());
+    }
+
+    private static PolicyVersionView samplePolicy() {
+        return new PolicyVersionView(
+                UUID.randomUUID(),
+                2,
+                Map.of("gt24hRefundPct", 100),
+                Map.of("C1", 2500),
+                500,
+                10_000L,
+                50_000L,
+                24,
+                Map.of(),
+                NOW,
+                "ACTIVE",
+                "admin",
+                null,
+                NOW);
     }
 }

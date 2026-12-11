@@ -4,6 +4,7 @@ import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 import vn.homecare.booking.dto.response.InternalShiftResponse;
 import vn.homecare.booking.dto.response.ShiftDetailResponse;
+import vn.homecare.booking.dto.response.ShiftResponse;
 import vn.homecare.booking.dto.response.ShiftSummaryResponse;
 import vn.homecare.booking.entity.Booking;
 import vn.homecare.booking.entity.Shift;
@@ -65,4 +66,7 @@ public interface ShiftMapper {
     @Mapping(target = "wardCode", source = "booking.wardCode")
     @Mapping(target = "locationSnapshot", source = "booking.locationSnapshot")
     InternalShiftResponse toInternal(Shift shift, Booking booking);
+
+    @Mapping(target = "status", expression = "java(shift.getStatus().name())")
+    ShiftResponse toShiftResponse(Shift shift);
 }

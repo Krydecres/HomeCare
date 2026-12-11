@@ -76,6 +76,8 @@ homecare:
     expiry-poll-delay: PT1M
     reminder-poll-delay: PT5M
   security:
+    public-endpoints:
+      - GET /api/v1/calendar-feeds/**
     lookup-hash-key: ${HOMECARE_LOOKUP_HASH_KEY:}
     encryption-key: ${HOMECARE_ENCRYPTION_KEY:}
     jwt:

@@ -264,5 +264,105 @@ class BookingIntegrationTest {
                         .content("{\"quoteId\":\"" + quote2Id + "\",\"acceptedCancellationPolicy\":true}"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.errorCode").value("SLOT_CONFLICT"));
+
+        // Batch 2 IT: LONG_TERM 24h splits into 2x12h shifts, upload encrypted prescription, reschedule, cancel,
+        // waitlist & .ics calendar feed
+        Instant ltStart = Instant.now().plus(72, ChronoUnit.HOURS).truncatedTo(ChronoUnit.SECONDS);
+        Instant ltEnd = ltStart.plus(24, ChronoUnit.HOURS);
+        String ltQuoteReq = """
+                {
+                  "careRecipientId": "%s",
+                  "careServiceId": "%s",
+                  "bookingType": "LONG_TERM",
+                  "startAt": "%s",
+                  "endAt": "%s",
+                  "priceUnit": "HOUR",
+                  "nightRestAvailable": true
+                }
+                """.formatted(recipientId, serviceId, ltStart, ltEnd);
+
+        MvcResult ltQuoteRes = mvc.perform(post("/api/v1/quotes")
+                        .with(customerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(ltQuoteReq))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.shiftCount").value(2))
+                .andReturn();
+        String ltQuoteId = jsonMapper
+                .readTree(ltQuoteRes.getResponse().getContentAsString())
+                .get("quoteId")
+                .asString();
+
+        MvcResult ltBookingRes = mvc.perform(post("/api/v1/bookings")
+                        .with(customerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"quoteId\":\"" + ltQuoteId + "\",\"acceptedCancellationPolicy\":true}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.nightRestAvailable").value(true))
+                .andExpect(jsonPath("$.shifts.length()").value(2))
+                .andReturn();
+        JsonNode ltBookingNode = jsonMapper.readTree(ltBookingRes.getResponse().getContentAsString());
+        String ltBookingId = ltBookingNode.get("id").asString();
+        String firstShiftId = ltBookingNode.get("shifts").get(0).get("id").asString();
+
+        String rxReq = """
+                {
+                  "fileKey": "rx/order-2026.pdf",
+                  "contentType": "application/pdf",
+                  "issuedBy": "BS Tran Van Hung",
+                  "facilityName": "BV Da khoa Gia Lai",
+                  "issuedDate": "%s",
+                  "validUntil": "%s",
+                  "summary": "Thay bang vet mo 1 lan/ngay"
+                }
+                """.formatted(
+                        java.time.LocalDate.now(), java.time.LocalDate.now().plusDays(7));
+        mvc.perform(post("/api/v1/bookings/" + ltBookingId + "/prescriptions")
+                        .with(customerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(rxReq))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.issuedBy").value("BS Tran Van Hung"));
+
+        String rawFileKeyInDb = jdbc.queryForObject(
+                "SELECT file_key_enc FROM booking.prescriptions WHERE booking_id = ?::uuid", String.class, ltBookingId);
+        assertThat(rawFileKeyInDb).startsWith("v1:");
+
+        mvc.perform(post("/api/v1/bookings/" + ltBookingId + "/reschedule")
+                        .with(customerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"shiftId\":\"" + firstShiftId + "\",\"newStartAt\":\""
+                                + ltStart.plus(48, ChronoUnit.HOURS) + "\",\"newEndAt\":\""
+                                + ltStart.plus(52, ChronoUnit.HOURS) + "\",\"reason\":\"Doi lich\"}"))
+                .andExpect(status().isOk());
+
+        mvc.perform(post("/api/v1/bookings/" + ltBookingId + "/cancellation")
+                        .with(customerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reason\":\"Huy don dai ngay\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CANCELLED"));
+
+        mvc.perform(post("/api/v1/waitlist-entries")
+                        .with(customerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"careRecipientId\":\"" + recipientId + "\",\"careServiceId\":\"" + serviceId
+                                + "\",\"desiredFrom\":\"" + start + "\",\"desiredTo\":\"" + end + "\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.suggestedWindows.length()").value(3));
+
+        var caregiverToken = jwt().jwt(j -> j.subject("kc-cg")
+                        .claim("accountId", caregiverId.toString())
+                        .claim("roles", List.of("CAREGIVER")))
+                .authorities(new SimpleGrantedAuthority("ROLE_CAREGIVER"));
+        MvcResult feedTokenRes = mvc.perform(
+                        post("/api/v1/calendar-feeds/tokens").with(caregiverToken))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String feedPath = jsonMapper
+                .readTree(feedTokenRes.getResponse().getContentAsString())
+                .get("feedPath")
+                .asString();
+        mvc.perform(get(feedPath)).andExpect(status().isOk());
     }
 }
