@@ -11,4 +11,13 @@ Người điều khiển AI chuyển từng mục lên Sheet, sau đó xóa mụ
 
 ## Thay đổi đang chờ
 
-(trống)
+| Sheet | ID / dòng | Cột | Giá trị cũ | Giá trị mới | Lý do | Người/AI | Ngày |
+|---|---|---|---|---|---|---|---|
+| 04_Backlog | US-05-001, US-05-002, US-05-007, US-05-012, US-05-013 | Trạng thái story, Ngày nhận, API ID, Class/Method chính, Test case ID | Chờ duyệt | In progress (đã code xong backend Đợt 1), Ngày nhận 2026-12-11, API-SV08-001→004,009,010,015,016, NM-0243→0251,0357→0365, TC-US-05-001/002/007/012/013 | Bắt đầu code gói C5 Đợt 1 (R-22, R-14) | TV5 + AI: Antigravity | 2026-12-11 |
+| 09_Service_Catalog | SV08 (booking-service) | Event phát / Event nhận | - | Thêm `shift.reminder-due` (phát) và `account.deletion-requested` (nhận, OQ-044) | Đồng bộ hợp đồng event | TV5 + AI: Antigravity | 2026-12-11 |
+| 10_API_Contract | API-SV08-001→004, 009, 010 | Trạng thái | Proposed | Approved | Đã cài đặt trong booking-service (R-14) | TV5 + AI: Antigravity | 2026-12-11 |
+| 10_API_Contract | API-SV08-015 (mới) | Toàn dòng | - | `booking-service \| Internal \| GET \| /internal/v1/bookings/{id} \| Lấy thông tin đơn nội bộ \| - \| InternalBookingResponse \| SYSTEM \| US-05-001, US-10-001 \| BOOKING_NOT_FOUND \| Approved` | Cho payment-service và service khác gọi (R-14) | TV5 + AI: Antigravity | 2026-12-11 |
+| 10_API_Contract | API-SV08-016 (mới) | Toàn dòng | - | `booking-service \| Internal \| GET \| /internal/v1/shifts/{id} \| Lấy thông tin ca nội bộ \| - \| InternalShiftResponse \| SYSTEM \| US-05-007, US-08-002 \| SHIFT_NOT_FOUND \| Approved` | Cho care-record-service, dispatch-service, payment-service gọi (R-14) | TV5 + AI: Antigravity | 2026-12-11 |
+| 11_Naming_Registry | NM-0357 → NM-0365 (mới) | Toàn dòng | - | Xem 9 dòng cuối trong `docs/backlog/11_Naming_Registry.csv` (trạng thái `Approved`) | Đăng ký toàn bộ tên mới của booking-service (R-10) | TV5 + AI: Antigravity | 2026-12-11 |
+| 12_Data_Dictionary | DD-0077 → DD-0089 | Trạng thái | Proposed | Approved (bổ sung cột `quote_id`, `ward_code`, `selected_caregiver_id`, `requires_medical_order`, `payment_expires_at` ở `bookings`; `reschedule_count`, `reminded_24h_at`, `reminded_2h_at` ở `shifts`) | Khớp migration `V202612110001__create_booking_tables.sql` | TV5 + AI: Antigravity | 2026-12-11 |
+| 15_Change_Log | CL-0038 (mới) | Toàn dòng | - | `2026-12-11 \| AI \| Antigravity (TV5 điều khiển) \| Repo (booking-service, infra), 04, 09, 10, 11, 12 \| Cài đặt Đợt 1 booking-service (US-05-001, 002, 007, 012, 013) + stub R-37 + unit/security/IT tests \| Bắt đầu code gói C5` | Nhật ký thay đổi backlog (R-24) | TV5 + AI: Antigravity | 2026-12-11 |

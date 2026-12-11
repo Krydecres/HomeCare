@@ -31,6 +31,26 @@ spring:
     schemas: booking
     default-schema: booking
     create-schemas: false
+  data:
+    web:
+      pageable:
+        serialization-mode: via-dto
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+  security:
+    oauth2:
+      client:
+        registration:
+          booking-service:
+            provider: keycloak
+            client-id: booking-service
+            client-secret: ${KC_SECRET_BOOKING_SERVICE:}
+            authorization-grant-type: client_credentials
+        provider:
+          keycloak:
+            token-uri: ${KEYCLOAK_INTERNAL_URL:http://localhost:8180}/realms/homecare/protocol/openid-connect/token
   rabbitmq:
     host: ${RABBITMQ_HOST:localhost}
     port: ${RABBITMQ_PORT:5672}
@@ -45,7 +65,18 @@ eureka:
     prefer-ip-address: true
 
 homecare:
+  booking:
+    quote-ttl: PT15M
+    slot-hold-ttl: PT10M
+    pending-payment-ttl: PT15M
+    travel-buffer-minutes: 30
+    min-lead-time-hours: 4
+    max-advance-days: 60
+    max-shift-hours: 12
+    expiry-poll-delay: PT1M
+    reminder-poll-delay: PT5M
   security:
+    lookup-hash-key: ${HOMECARE_LOOKUP_HASH_KEY:}
     encryption-key: ${HOMECARE_ENCRYPTION_KEY:}
     jwt:
       issuer: ${KEYCLOAK_ISSUER:http://localhost:8180/realms/homecare}
