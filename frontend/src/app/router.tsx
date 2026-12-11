@@ -2,6 +2,21 @@ import { lazy, Suspense } from 'react';
 import { useTranslation } from 'react-i18next';
 import { createBrowserRouter, Link, type RouteObject } from 'react-router';
 import { SplashPage } from '@/features/auth/pages/SplashPage';
+import { ManualRefundPage } from '@/features/accounting/pages/ManualRefundPage';
+import { PayoutApprovalPage } from '@/features/accounting/pages/PayoutApprovalPage';
+import { ReconciliationPage } from '@/features/accounting/pages/ReconciliationPage';
+import { RevenueReportPage } from '@/features/accounting/pages/RevenueReportPage';
+import { AssistedBookingPage } from '@/features/booking/pages/AssistedBookingPage';
+import { BookingCancelPage } from '@/features/booking/pages/BookingCancelPage';
+import { BookingDetailPage } from '@/features/booking/pages/BookingDetailPage';
+import { BookingListPage } from '@/features/booking/pages/BookingListPage';
+import { BookingQuotePage } from '@/features/booking/pages/BookingQuotePage';
+import { BookingReschedulePage } from '@/features/booking/pages/BookingReschedulePage';
+import { BookingWizardPage } from '@/features/booking/pages/BookingWizardPage';
+import { PartnerRevenuePage } from '@/features/partner/pages/PartnerRevenuePage';
+import { PaymentHistoryPage } from '@/features/payment/pages/PaymentHistoryPage';
+import { PaymentPage } from '@/features/payment/pages/PaymentPage';
+import { WalletPage } from '@/features/wallet/pages/WalletPage';
 import { HcEmptyState } from '@/shared/ui/states/HcEmptyState';
 import { HcLoading } from '@/shared/ui/states/HcLoading';
 import { RequireRole } from './RequireRole';
@@ -57,7 +72,15 @@ export const routes: RouteObject[] = [
     element: <RequireRole anyOf={['CUSTOMER', 'CAREGIVER_PENDING', 'CAREGIVER']} variant="customer" />,
     children: [
       { index: true, element: <RoutePlaceholder wf="WF-C-01" /> },
-      placeholder('bookings', 'WF-C-08'),
+      { path: 'bookings', element: <BookingListPage /> },
+      { path: 'bookings/new', element: <BookingWizardPage /> },
+      { path: 'bookings/quote', element: <BookingQuotePage /> },
+      { path: 'bookings/:id', element: <BookingDetailPage /> },
+      { path: 'bookings/:id/pay', element: <PaymentPage /> },
+      { path: 'bookings/:id/cancel', element: <BookingCancelPage /> },
+      { path: 'bookings/:id/reschedule', element: <BookingReschedulePage /> },
+      { path: 'payments', element: <PaymentHistoryPage /> },
+      { path: 'payments/callback', element: <PaymentPage /> },
       placeholder('care-recipients', 'WF-C-03'),
       placeholder('notifications', 'WF-S-06'),
     ],
@@ -68,7 +91,7 @@ export const routes: RouteObject[] = [
     children: [
       { index: true, element: <RoutePlaceholder wf="WF-N-05" /> },
       placeholder('schedule', 'WF-N-06'),
-      placeholder('earnings', 'WF-N-12'),
+      { path: 'earnings', element: <WalletPage /> },
       placeholder('notifications', 'WF-S-06'),
     ],
   },
@@ -84,7 +107,7 @@ export const routes: RouteObject[] = [
       { index: true, element: <RoutePlaceholder wf="WF-D-01" /> },
       placeholder('incidents', 'WF-D-03'),
       placeholder('complaints', 'WF-D-06'),
-      placeholder('assisted-booking', 'WF-D-05'),
+      { path: 'assisted-booking', element: <AssistedBookingPage /> },
     ],
   },
   {
@@ -107,10 +130,10 @@ export const routes: RouteObject[] = [
     path: '/accounting',
     element: <RequireRole anyOf={['ACCOUNTANT']} variant="accountant" />,
     children: [
-      { index: true, element: <RoutePlaceholder wf="WF-K-01" /> },
-      placeholder('payouts', 'WF-K-02'),
-      placeholder('refunds', 'WF-K-03'),
-      placeholder('revenue', 'WF-K-04'),
+      { index: true, element: <ReconciliationPage /> },
+      { path: 'payouts', element: <PayoutApprovalPage /> },
+      { path: 'refunds', element: <ManualRefundPage /> },
+      { path: 'revenue', element: <RevenueReportPage /> },
     ],
   },
   {
@@ -120,7 +143,7 @@ export const routes: RouteObject[] = [
       { index: true, element: <RoutePlaceholder wf="WF-P-01" /> },
       placeholder('role-change-requests', 'WF-P-01'),
       placeholder('staff', 'WF-P-01'),
-      placeholder('revenue', 'WF-P-02'),
+      { path: 'revenue', element: <PartnerRevenuePage /> },
     ],
   },
   { path: '*', element: <StatusPage kind="notFound" /> },

@@ -81,3 +81,50 @@ export const policyStatusMeta = {
   ACTIVE: { label: 'Đang áp dụng', tone: 'success', icon: 'check_circle' },
   EXPIRED: { label: 'Hết hiệu lực', tone: 'neutral', icon: 'history' },
 } as const satisfies Record<string, HcStatusMeta>;
+
+/** C5 payment, payout, refund, settlement and reconciliation statuses (DD-0109..0120). */
+export const paymentStatusMeta = {
+  PENDING: { label: 'Chờ thanh toán', tone: 'warning', icon: 'schedule' },
+  SUCCEEDED: { label: 'Thành công', tone: 'success', icon: 'check_circle' },
+  FAILED: { label: 'Thất bại', tone: 'danger', icon: 'error' },
+  REFUNDED: { label: 'Đã hoàn tiền', tone: 'neutral', icon: 'currency_exchange' },
+  PARTIALLY_REFUNDED: { label: 'Hoàn một phần', tone: 'info', icon: 'currency_exchange' },
+} as const satisfies Record<string, HcStatusMeta>;
+
+export const payoutStatusMeta = {
+  REQUESTED: { label: 'Chờ tạo lô', tone: 'warning', icon: 'hourglass_top' },
+  IN_BATCH: { label: 'Đã gom lô', tone: 'info', icon: 'inventory_2' },
+  APPROVED: { label: 'Đã duyệt', tone: 'primary', icon: 'verified' },
+  PAID: { label: 'Đã chuyển', tone: 'success', icon: 'check_circle' },
+  REJECTED: { label: 'Từ chối', tone: 'danger', icon: 'cancel' },
+} as const satisfies Record<string, HcStatusMeta>;
+
+export const batchStatusMeta = {
+  CREATED: { label: 'Chờ duyệt 1', tone: 'warning', icon: 'pending_actions' },
+  PENDING_SECOND_APPROVAL: { label: 'Chờ duyệt lần 2', tone: 'info', icon: 'group' },
+  APPROVED: { label: 'Đã duyệt chi', tone: 'primary', icon: 'verified' },
+  PAID: { label: 'Đã chuyển khoản', tone: 'success', icon: 'check_circle' },
+  REJECTED: { label: 'Đã hủy', tone: 'danger', icon: 'cancel' },
+} as const satisfies Record<string, HcStatusMeta>;
+
+export const refundStatusMeta = {
+  PENDING: { label: 'Chờ duyệt', tone: 'warning', icon: 'hourglass_top' },
+  PENDING_SECOND_APPROVAL: { label: 'Chờ duyệt lần 2', tone: 'info', icon: 'group' },
+  APPROVED: { label: 'Đã duyệt', tone: 'primary', icon: 'verified' },
+  SUCCEEDED: { label: 'Đã hoàn tiền', tone: 'success', icon: 'check_circle' },
+  FAILED: { label: 'Hoàn lỗi', tone: 'danger', icon: 'error' },
+  REJECTED: { label: 'Từ chối', tone: 'neutral', icon: 'cancel' },
+} as const satisfies Record<string, HcStatusMeta>;
+
+export const exceptionStatusMeta = {
+  OPEN: { label: 'Chưa xử lý', tone: 'danger', icon: 'error' },
+  IN_PROGRESS: { label: 'Đang kiểm tra', tone: 'warning', icon: 'pending' },
+  RESOLVED: { label: 'Đã xử lý', tone: 'success', icon: 'check_circle' },
+} as const satisfies Record<string, HcStatusMeta>;
+
+export const settlementStatusMeta = {
+  OPEN: { label: 'Đang mở', tone: 'info', icon: 'calendar_today' },
+  CONFIRMED: { label: 'Đã xác nhận', tone: 'primary', icon: 'verified' },
+  DISPUTED: { label: 'Có sai lệch', tone: 'danger', icon: 'report_problem' },
+  PAID: { label: 'Đã thanh toán', tone: 'success', icon: 'check_circle' },
+} as const satisfies Record<string, HcStatusMeta>;
