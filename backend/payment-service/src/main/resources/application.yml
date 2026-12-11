@@ -36,6 +36,22 @@ spring:
     port: ${RABBITMQ_PORT:5672}
     username: ${RABBITMQ_USERNAME:homecare}
     password: ${RABBITMQ_PASSWORD}
+  security:
+    oauth2:
+      client:
+        registration:
+          payment-service:
+            provider: keycloak
+            client-id: payment-service
+            client-secret: ${KC_SECRET_PAYMENT_SERVICE:}
+            authorization-grant-type: client_credentials
+        provider:
+          keycloak:
+            token-uri: ${KEYCLOAK_INTERNAL_URL:${KEYCLOAK_ISSUER:http://localhost:8180}/realms/homecare/protocol/openid-connect/token}
+  data:
+    web:
+      pageable:
+        serialization-mode: via-dto
 
 eureka:
   client:
@@ -45,7 +61,30 @@ eureka:
     prefer-ip-address: true
 
 homecare:
+  payment:
+    vnpay-tmn-code: ${VNPAY_TMN_CODE:HOMECARE_DEV}
+    vnpay-hash-secret: ${VNPAY_HASH_SECRET:dev-vnpay-hmac-secret-key-change-me}
+    vnpay-pay-url: ${VNPAY_PAY_URL:https://sandbox.vnpayment.vn/paymentv2/vpcpay.html}
+    vnpay-return-url: ${VNPAY_RETURN_URL:http://localhost:5173/payment/callback/vnpay}
+    vnpay-allowed-ips: ${VNPAY_ALLOWED_IPS:}
+    momo-partner-code: ${MOMO_PARTNER_CODE:HOMECARE_MOMO}
+    momo-access-key: ${MOMO_ACCESS_KEY:dev-momo-access}
+    momo-secret-key: ${MOMO_SECRET_KEY:dev-momo-secret-change-me}
+    momo-pay-url: ${MOMO_PAY_URL:https://test-payment.momo.vn/v2/gateway/api/create}
+    momo-return-url: ${MOMO_RETURN_URL:http://localhost:5173/payment/callback/momo}
+    min-payout-vnd: 100000
+    dual-approval-threshold-vnd: 2000000
+    earning-release-hours: 24
+    tip-window-days: 7
+    bank-change-lock-hours: 24
+    tax-withholding-enabled: true
+    tax-withholding-bps: 150
+    default-partner-share-bps: 500
+    release-poll-delay: PT5M
   security:
+    public-endpoints:
+      - GET /api/v1/payments/vnpay/ipn
+      - POST /api/v1/payments/momo/ipn
     encryption-key: ${HOMECARE_ENCRYPTION_KEY:}
     jwt:
       issuer: ${KEYCLOAK_ISSUER:http://localhost:8180/realms/homecare}
