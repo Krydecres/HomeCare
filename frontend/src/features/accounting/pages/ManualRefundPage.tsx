@@ -54,7 +54,9 @@ export function ManualRefundPage() {
       setRefundList((prev) => [created, ...prev]);
       setNotice(
         `Đã tạo lệnh hoàn tiền ${created.id} (${AppFormatters.money(created.amountVnd)}).${
-          created.amountVnd > DUAL_APPROVAL_THRESHOLD_VND ? ' Khoản hoàn > 2.000.000 ₫ yêu cầu duyệt kép 2 kế toán.' : ''
+          created.amountVnd > DUAL_APPROVAL_THRESHOLD_VND
+            ? ' Khoản hoàn > 2.000.000 ₫ yêu cầu duyệt kép 2 kế toán.'
+            : ''
         }`,
       );
     } catch (err) {

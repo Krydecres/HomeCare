@@ -51,9 +51,7 @@ export function BookingReschedulePage() {
     <div className="flex flex-col gap-hc-lg">
       <HcPageHeader
         title="Đổi thời gian lịch đặt"
-        subtitle={
-          detailQuery.data ? `Mã đơn: ${detailQuery.data.bookingCode}` : 'Chọn khung giờ chăm sóc mới'
-        }
+        subtitle={detailQuery.data ? `Mã đơn: ${detailQuery.data.bookingCode}` : 'Chọn khung giờ chăm sóc mới'}
         backTo={`/customer/bookings/${bookingId}`}
       />
 
@@ -104,9 +102,7 @@ export function BookingReschedulePage() {
             onChange={(e) => setReason(e.target.value)}
           />
           <div className="flex flex-wrap justify-between gap-hc-sm">
-            <HcSecondaryButton onClick={() => navigate(`/customer/bookings/${bookingId}`)}>
-              Quay lại
-            </HcSecondaryButton>
+            <HcSecondaryButton onClick={() => navigate(`/customer/bookings/${bookingId}`)}>Quay lại</HcSecondaryButton>
             <HcPrimaryButton type="submit" loading={reschedule.isPending} icon="event_repeat">
               Xác nhận đổi giờ
             </HcPrimaryButton>

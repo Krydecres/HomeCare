@@ -10,12 +10,7 @@ import { HcDropdown } from '@/shared/ui/inputs/HcDropdown';
 import { HcPhoneField } from '@/shared/ui/inputs/HcPhoneField';
 import { HcTextField } from '@/shared/ui/inputs/HcTextField';
 import { HcPageHeader } from '@/shared/ui/navigation/HcPageHeader';
-import {
-  useCareServices,
-  useCreateBooking,
-  useCreateQuote,
-  useCustomerLookup,
-} from '../api/useBookingApi';
+import { useCareServices, useCreateBooking, useCreateQuote, useCustomerLookup } from '../api/useBookingApi';
 
 function toIsoUtc(localDatetime: string): string {
   const parsed = new Date(localDatetime);
@@ -59,9 +54,7 @@ export function AssistedBookingPage() {
       setCustomerName(result.fullName);
       const firstRecipient = result.recipients[0];
       if (firstRecipient) {
-        setRecipientOptions(
-          result.recipients.map((r) => ({ value: r.id, label: `${r.fullName} · ${r.wardName}` })),
-        );
+        setRecipientOptions(result.recipients.map((r) => ({ value: r.id, label: `${r.fullName} · ${r.wardName}` })));
         setRecipientId(firstRecipient.id);
       }
     } catch (err) {

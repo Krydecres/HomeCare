@@ -54,12 +54,8 @@ export function PaymentPage() {
               : 'Giao dịch chưa được xác nhận thành công. Bạn có thể quay lại danh sách đặt lịch để thử thanh toán lại.'}
           </p>
           <div className="flex flex-wrap gap-hc-sm">
-            <HcPrimaryButton onClick={() => navigate('/customer/bookings')}>
-              Xem danh sách lịch đặt
-            </HcPrimaryButton>
-            <HcSecondaryButton onClick={() => navigate('/customer/payments')}>
-              Xem lịch sử thanh toán
-            </HcSecondaryButton>
+            <HcPrimaryButton onClick={() => navigate('/customer/bookings')}>Xem danh sách lịch đặt</HcPrimaryButton>
+            <HcSecondaryButton onClick={() => navigate('/customer/payments')}>Xem lịch sử thanh toán</HcSecondaryButton>
           </div>
         </section>
       </div>
@@ -117,9 +113,7 @@ export function PaymentPage() {
         className="flex flex-col gap-hc-md rounded-hc-sm border border-hc-border bg-hc-surface p-hc-lg shadow-hc-card"
       >
         <fieldset className="m-0 flex flex-col gap-hc-sm border-0 p-0">
-          <legend className="mb-hc-xs text-hc-title font-bold text-hc-text-primary">
-            Chọn cổng thanh toán
-          </legend>
+          <legend className="mb-hc-xs text-hc-title font-bold text-hc-text-primary">Chọn cổng thanh toán</legend>
           <HcRadioOption
             name="gateway"
             value="VNPAY"
@@ -168,9 +162,7 @@ export function PaymentPage() {
             >
               Mở cổng {redirectResult.gateway}
             </a>
-            <HcSecondaryButton
-              onClick={() => navigate('/customer/payments/callback?vnp_ResponseCode=00')}
-            >
+            <HcSecondaryButton onClick={() => navigate('/customer/payments/callback?vnp_ResponseCode=00')}>
               Giả lập callback thành công
             </HcSecondaryButton>
           </div>

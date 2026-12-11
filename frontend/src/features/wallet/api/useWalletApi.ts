@@ -39,12 +39,7 @@ export function useBankAccount() {
 export function useUpdateBankAccount() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (payload: {
-      bankCode: string;
-      accountNumber: string;
-      holderName: string;
-      otpCode: string;
-    }) =>
+    mutationFn: (payload: { bankCode: string; accountNumber: string; holderName: string; otpCode: string }) =>
       c5Request<BankAccountItem>('/api/v1/bank-accounts/me', {
         method: 'PUT',
         body: JSON.stringify(payload),

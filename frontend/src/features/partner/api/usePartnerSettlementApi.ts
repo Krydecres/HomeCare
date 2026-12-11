@@ -34,10 +34,9 @@ export function useConfirmPartnerSettlement() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (period: string) =>
-      c5Request<PartnerSettlementItem>(
-        `/api/v1/partner/settlements/${encodeURIComponent(period)}/confirmation`,
-        { method: 'POST' },
-      ),
+      c5Request<PartnerSettlementItem>(`/api/v1/partner/settlements/${encodeURIComponent(period)}/confirmation`, {
+        method: 'POST',
+      }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: partnerSettlementQueryKeys.list });
     },

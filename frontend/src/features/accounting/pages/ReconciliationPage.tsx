@@ -90,8 +90,7 @@ export function ReconciliationPage() {
       key: 'status',
       header: 'Trạng thái',
       renderCell: (row) => {
-        const meta =
-          exceptionStatusMeta[row.status as keyof typeof exceptionStatusMeta] ?? exceptionStatusMeta.OPEN;
+        const meta = exceptionStatusMeta[row.status as keyof typeof exceptionStatusMeta] ?? exceptionStatusMeta.OPEN;
         return <HcStatusBadge label={meta.label} tone={meta.tone} icon={meta.icon} />;
       },
     },
@@ -137,7 +136,12 @@ export function ReconciliationPage() {
         onSubmit={handleRunReconciliation}
         className="flex flex-wrap items-end gap-hc-md rounded-hc-sm border border-hc-border bg-hc-surface p-hc-md shadow-hc-card"
       >
-        <HcDateTimePicker label="Ngày đối soát" mode="date" value={runDate} onChange={(e) => setRunDate(e.target.value)} />
+        <HcDateTimePicker
+          label="Ngày đối soát"
+          mode="date"
+          value={runDate}
+          onChange={(e) => setRunDate(e.target.value)}
+        />
         <HcDropdown
           label="Cổng thanh toán"
           value={source}
@@ -175,8 +179,7 @@ export function ReconciliationPage() {
         empty={{ icon: 'verified', title: 'Không có sai lệch đối soát nào' }}
         mobileTitle={(row) => `${row.source} · ${row.externalRef}`}
         mobileStatus={(row) => {
-          const meta =
-            exceptionStatusMeta[row.status as keyof typeof exceptionStatusMeta] ?? exceptionStatusMeta.OPEN;
+          const meta = exceptionStatusMeta[row.status as keyof typeof exceptionStatusMeta] ?? exceptionStatusMeta.OPEN;
           return <HcStatusBadge label={meta.label} tone={meta.tone} icon={meta.icon} />;
         }}
       />

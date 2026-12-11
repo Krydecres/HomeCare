@@ -45,9 +45,7 @@ export function BookingQuotePage() {
           title="Chưa có báo giá đang hoạt động"
           hint="Báo giá có hiệu lực trong 15 phút. Vui lòng tạo yêu cầu đặt lịch mới để hệ thống tính giá."
           action={
-            <HcPrimaryButton onClick={() => navigate('/customer/bookings/new')}>
-              Tạo lịch đặt mới
-            </HcPrimaryButton>
+            <HcPrimaryButton onClick={() => navigate('/customer/bookings/new')}>Tạo lịch đặt mới</HcPrimaryButton>
           }
         />
       </div>
@@ -114,7 +112,8 @@ export function BookingQuotePage() {
             >
               <span>Ca #{idx + 1}</span>
               <span>
-                {AppFormatters.date(slot.startAt)} · {AppFormatters.time(slot.startAt)} – {AppFormatters.time(slot.endAt)}
+                {AppFormatters.date(slot.startAt)} · {AppFormatters.time(slot.startAt)} –{' '}
+                {AppFormatters.time(slot.endAt)}
               </span>
             </li>
           ))}
@@ -180,9 +179,7 @@ export function BookingQuotePage() {
         />
 
         <div className="flex flex-wrap justify-between gap-hc-sm">
-          <HcSecondaryButton onClick={() => navigate('/customer/bookings/new')}>
-            Chỉnh sửa lịch
-          </HcSecondaryButton>
+          <HcSecondaryButton onClick={() => navigate('/customer/bookings/new')}>Chỉnh sửa lịch</HcSecondaryButton>
           <HcPrimaryButton type="submit" loading={createBooking.isPending} icon="payments">
             Xác nhận đặt lịch & Thanh toán
           </HcPrimaryButton>

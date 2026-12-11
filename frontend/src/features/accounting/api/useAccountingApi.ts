@@ -88,9 +88,7 @@ export function useReconciliationExceptions(status?: string) {
     queryKey: accountingQueryKeys.exceptions(status),
     queryFn: () => {
       const qs = status ? `?status=${encodeURIComponent(status)}` : '';
-      return c5Request<PageResponse<ReconciliationExceptionItem>>(
-        `/api/v1/admin/reconciliation-exceptions${qs}`,
-      );
+      return c5Request<PageResponse<ReconciliationExceptionItem>>(`/api/v1/admin/reconciliation-exceptions${qs}`);
     },
   });
 }

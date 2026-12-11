@@ -50,17 +50,14 @@ export function PaymentHistoryPage() {
       key: 'status',
       header: 'Trạng thái',
       renderCell: (row) => {
-        const meta =
-          paymentStatusMeta[row.status as keyof typeof paymentStatusMeta] ?? paymentStatusMeta.SUCCEEDED;
+        const meta = paymentStatusMeta[row.status as keyof typeof paymentStatusMeta] ?? paymentStatusMeta.SUCCEEDED;
         return <HcStatusBadge label={meta.label} tone={meta.tone} icon={meta.icon} />;
       },
     },
     {
       key: 'time',
       header: 'Thời gian',
-      renderCell: (row) => (
-        <span className="hc-tabular">{AppFormatters.dateTime(row.paidAt ?? row.createdAt)}</span>
-      ),
+      renderCell: (row) => <span className="hc-tabular">{AppFormatters.dateTime(row.paidAt ?? row.createdAt)}</span>,
     },
     {
       key: 'action',
@@ -90,11 +87,7 @@ export function PaymentHistoryPage() {
         rows={rows}
         getRowKey={(row) => row.id}
         loading={historyQuery.isLoading}
-        error={
-          historyQuery.isError
-            ? { onRetry: () => void historyQuery.refetch() }
-            : undefined
-        }
+        error={historyQuery.isError ? { onRetry: () => void historyQuery.refetch() } : undefined}
         empty={{
           icon: 'receipt_long',
           title: 'Chưa có giao dịch thanh toán nào',
@@ -102,8 +95,7 @@ export function PaymentHistoryPage() {
         }}
         mobileTitle={(row) => `${row.gateway} · ${row.gatewayTxnRef}`}
         mobileStatus={(row) => {
-          const meta =
-            paymentStatusMeta[row.status as keyof typeof paymentStatusMeta] ?? paymentStatusMeta.SUCCEEDED;
+          const meta = paymentStatusMeta[row.status as keyof typeof paymentStatusMeta] ?? paymentStatusMeta.SUCCEEDED;
           return <HcStatusBadge label={meta.label} tone={meta.tone} icon={meta.icon} />;
         }}
       />
@@ -131,7 +123,10 @@ export function PaymentHistoryPage() {
               </p>
               <p className="m-0 mt-hc-xs text-hc-body">
                 Đơn liên quan:{' '}
-                <Link className="font-semibold text-hc-primary underline" to={`/customer/bookings/${selectedPayment.bookingId}`}>
+                <Link
+                  className="font-semibold text-hc-primary underline"
+                  to={`/customer/bookings/${selectedPayment.bookingId}`}
+                >
                   {selectedPayment.bookingId}
                 </Link>
               </p>
@@ -151,9 +146,7 @@ export function PaymentHistoryPage() {
                 <p className="hc-tabular m-0 text-hc-body font-semibold text-hc-primary">
                   Tổng hóa đơn: {AppFormatters.money(invoiceQuery.data.totalVnd)}
                 </p>
-                <p className="m-0 text-hc-caption text-hc-text-secondary">
-                  Tệp PDF: {invoiceQuery.data.fileKey}
-                </p>
+                <p className="m-0 text-hc-caption text-hc-text-secondary">Tệp PDF: {invoiceQuery.data.fileKey}</p>
               </section>
             )}
           </div>

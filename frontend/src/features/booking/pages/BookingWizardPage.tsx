@@ -16,12 +16,7 @@ import { HcPageHeader } from '@/shared/ui/navigation/HcPageHeader';
 import { HcStepper } from '@/shared/ui/navigation/HcStepper';
 import { HcErrorState } from '@/shared/ui/states/HcErrorState';
 import { HcLoading } from '@/shared/ui/states/HcLoading';
-import {
-  useCareRecipients,
-  useCareServices,
-  useCreateQuote,
-  useSuggestedCaregivers,
-} from '../api/useBookingApi';
+import { useCareRecipients, useCareServices, useCreateQuote, useSuggestedCaregivers } from '../api/useBookingApi';
 
 const WIZARD_STEPS = ['Người được chăm sóc', 'Dịch vụ & Thời gian', 'Nhân viên & Báo giá'];
 
@@ -30,7 +25,11 @@ const BOOKING_TYPES: Array<{ value: BookingTypeValue; title: string; description
   { value: 'RECURRING', title: 'Lịch định kỳ theo tuần', description: 'Tự động sinh chuỗi ca cố định hàng tuần.' },
   { value: 'LONG_TERM', title: 'Gói dài hạn', description: 'Theo dõi liên tục nhiều ngày tại nhà.' },
   { value: 'URGENT', title: 'Đặt gấp (< 4 giờ)', description: 'Ưu tiên ghép người nhanh trong khu vực.' },
-  { value: 'HOSPITAL_SITTING', title: 'Trông bệnh tại bệnh viện', description: 'Ca 12h/24h hỗ trợ sinh hoạt tại buồng bệnh.' },
+  {
+    value: 'HOSPITAL_SITTING',
+    title: 'Trông bệnh tại bệnh viện',
+    description: 'Ca 12h/24h hỗ trợ sinh hoạt tại buồng bệnh.',
+  },
 ];
 
 function toIsoUtc(localDatetime: string): string {
@@ -77,7 +76,9 @@ export function BookingWizardPage() {
   const caregivers = caregiversQuery.data ?? [];
   const activeRecipient = recipients.find((r) => r.id === recipientId) ?? recipients[0];
   const activeService = services.find((s) => s.id === serviceId) ?? services[0];
-  const recipientBlocked = Boolean(activeRecipient && (!activeRecipient.hasEmergencyContact || !activeRecipient.consentSigned));
+  const recipientBlocked = Boolean(
+    activeRecipient && (!activeRecipient.hasEmergencyContact || !activeRecipient.consentSigned),
+  );
 
   const goNext = () => {
     setFormError(null);
@@ -190,7 +191,8 @@ export function BookingWizardPage() {
                     {activeRecipient.fullName}
                   </span>
                   <span className="text-hc-body text-hc-text-secondary">
-                    Khu vực: {activeRecipient.wardName} ({activeRecipient.locationType === 'HOSPITAL' ? 'Bệnh viện' : 'Tại nhà'})
+                    Khu vực: {activeRecipient.wardName} (
+                    {activeRecipient.locationType === 'HOSPITAL' ? 'Bệnh viện' : 'Tại nhà'})
                   </span>
                 </div>
                 <HcStatusBadge
@@ -226,9 +228,7 @@ export function BookingWizardPage() {
             />
 
             <fieldset className="m-0 flex flex-col gap-hc-sm border-0 p-0">
-              <legend className="mb-hc-xs text-hc-body font-semibold text-hc-text-primary">
-                Hình thức đặt lịch
-              </legend>
+              <legend className="mb-hc-xs text-hc-body font-semibold text-hc-text-primary">Hình thức đặt lịch</legend>
               <div className="grid grid-cols-1 gap-hc-sm md:grid-cols-2">
                 {BOOKING_TYPES.map((opt) => (
                   <HcRadioOption
@@ -305,10 +305,7 @@ export function BookingWizardPage() {
                     reviewCount={cg.completedShifts}
                     yearsExperience={4}
                     actions={
-                      <HcSecondaryButton
-                        dense
-                        onClick={() => setSelectedCaregiverId(isSelected ? '' : cg.id)}
-                      >
+                      <HcSecondaryButton dense onClick={() => setSelectedCaregiverId(isSelected ? '' : cg.id)}>
                         {isSelected ? 'Bỏ chọn nhân viên này' : 'Chọn ưu tiên'}
                       </HcSecondaryButton>
                     }

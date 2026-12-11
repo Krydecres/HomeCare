@@ -116,11 +116,7 @@ export function BookingCancelPage() {
             <HcSecondaryButton type="submit" loading={cancelMutation.isPending}>
               Xem mức hoàn tiền dự kiến
             </HcSecondaryButton>
-            {preview && (
-              <HcDangerButton onClick={() => setConfirmOpen(true)}>
-                Xác nhận hủy đơn ngay
-              </HcDangerButton>
-            )}
+            {preview && <HcDangerButton onClick={() => setConfirmOpen(true)}>Xác nhận hủy đơn ngay</HcDangerButton>}
           </div>
         </form>
       )}

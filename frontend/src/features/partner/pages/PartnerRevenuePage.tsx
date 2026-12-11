@@ -86,14 +86,15 @@ export function PartnerRevenuePage() {
       key: 'share',
       header: 'Phần chia sẻ bệnh viện',
       align: 'right',
-      renderCell: (row) => <span className="hc-tabular font-bold text-hc-primary">{AppFormatters.money(row.shareVnd)}</span>,
+      renderCell: (row) => (
+        <span className="hc-tabular font-bold text-hc-primary">{AppFormatters.money(row.shareVnd)}</span>
+      ),
     },
     {
       key: 'status',
       header: 'Trạng thái',
       renderCell: (row) => {
-        const meta =
-          settlementStatusMeta[row.status as keyof typeof settlementStatusMeta] ?? settlementStatusMeta.OPEN;
+        const meta = settlementStatusMeta[row.status as keyof typeof settlementStatusMeta] ?? settlementStatusMeta.OPEN;
         return <HcStatusBadge label={meta.label} tone={meta.tone} icon={meta.icon} />;
       },
     },
@@ -194,9 +195,7 @@ export function PartnerRevenuePage() {
       />
 
       <section className="flex flex-col gap-hc-md">
-        <h2 className="m-0 text-hc-title font-bold text-hc-text-primary">
-          Chi tiết từng ca kỳ {activePeriod}
-        </h2>
+        <h2 className="m-0 text-hc-title font-bold text-hc-text-primary">Chi tiết từng ca kỳ {activePeriod}</h2>
         <HcDataTable
           caption={`Chi tiết đối soát kỳ ${activePeriod}`}
           columns={lineColumns}

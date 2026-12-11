@@ -46,8 +46,7 @@ export function BookingDetailPage() {
   }
 
   const booking = detailQuery.data;
-  const statusInfo =
-    bookingStatusMeta[booking.status as keyof typeof bookingStatusMeta] ?? bookingStatusMeta.CONFIRMED;
+  const statusInfo = bookingStatusMeta[booking.status as keyof typeof bookingStatusMeta] ?? bookingStatusMeta.CONFIRMED;
 
   const handleAttachRx = async (e: FormEvent) => {
     e.preventDefault();
@@ -178,9 +177,7 @@ export function BookingDetailPage() {
         </section>
 
         <section className="flex flex-col gap-hc-md rounded-hc-sm border border-hc-border bg-hc-surface p-hc-md shadow-hc-card">
-          <h2 className="m-0 text-hc-subtitle font-bold text-hc-text-primary">
-            Y lệnh bác sĩ & Thao tác bổ sung
-          </h2>
+          <h2 className="m-0 text-hc-subtitle font-bold text-hc-text-primary">Y lệnh bác sĩ & Thao tác bổ sung</h2>
           {(rxQuery.data?.length ?? 0) > 0 && (
             <ul className="m-0 flex list-none flex-col gap-hc-xs p-0">
               {rxQuery.data!.map((rx) => (

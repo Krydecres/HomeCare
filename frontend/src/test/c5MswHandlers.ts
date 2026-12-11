@@ -438,7 +438,11 @@ export function createC5MswHandlers() {
     }),
 
     http.post('/api/v1/bookings', async ({ request }) => {
-      const body = (await request.json()) as { quoteId: string; acceptedCancellationPolicy: boolean; customerAccountId?: string };
+      const body = (await request.json()) as {
+        quoteId: string;
+        acceptedCancellationPolicy: boolean;
+        customerAccountId?: string;
+      };
       if (!body.acceptedCancellationPolicy) {
         return HttpResponse.json(
           { errorCode: 'CANCELLATION_POLICY_NOT_ACCEPTED', detail: 'Bạn cần đồng ý chính sách hủy.' },
@@ -566,7 +570,10 @@ export function createC5MswHandlers() {
 
     http.get('/api/v1/bookings/:id/prescriptions', () => HttpResponse.json([])),
     http.post('/api/v1/bookings/:id/prescriptions', async ({ params }) =>
-      HttpResponse.json({ id: 'rx-01', bookingId: String(params.id), fileKey: 'rx/demo.pdf', createdAt: new Date().toISOString() }, { status: 201 }),
+      HttpResponse.json(
+        { id: 'rx-01', bookingId: String(params.id), fileKey: 'rx/demo.pdf', createdAt: new Date().toISOString() },
+        { status: 201 },
+      ),
     ),
 
     http.post('/api/v1/waitlist-entries', () =>
@@ -745,7 +752,10 @@ export function createC5MswHandlers() {
 
     http.post('/api/v1/admin/reconciliation-runs', async ({ request }) => {
       const body = (await request.json()) as { runDate: string; source: string };
-      return HttpResponse.json({ runDate: body.runDate, source: body.source, matchedCount: 12, exceptionCount: 1 }, { status: 201 });
+      return HttpResponse.json(
+        { runDate: body.runDate, source: body.source, matchedCount: 12, exceptionCount: 1 },
+        { status: 201 },
+      );
     }),
     http.get('/api/v1/admin/reconciliation-exceptions', () => HttpResponse.json(page(c5SeedData.exceptions))),
     http.post('/api/v1/admin/reconciliation-exceptions/:id/resolution', async ({ params, request }) => {
@@ -760,10 +770,12 @@ export function createC5MswHandlers() {
     }),
 
     http.get('/api/v1/admin/reports/revenue', () => HttpResponse.json(c5SeedData.revenueReport)),
-    http.get('/api/v1/admin/reports/revenue/export', () =>
-      new HttpResponse(new Uint8Array([80, 75, 3, 4]), {
-        headers: { 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' },
-      }),
+    http.get(
+      '/api/v1/admin/reports/revenue/export',
+      () =>
+        new HttpResponse(new Uint8Array([80, 75, 3, 4]), {
+          headers: { 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' },
+        }),
     ),
 
     // Partner hospital endpoints

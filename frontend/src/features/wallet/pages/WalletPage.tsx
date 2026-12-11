@@ -152,8 +152,7 @@ export function WalletPage() {
       key: 'status',
       header: 'Trạng thái',
       renderCell: (row) => {
-        const meta =
-          earningStatusMeta[row.status as keyof typeof earningStatusMeta] ?? earningStatusMeta.PENDING;
+        const meta = earningStatusMeta[row.status as keyof typeof earningStatusMeta] ?? earningStatusMeta.PENDING;
         return <HcStatusBadge label={meta.label} tone={meta.tone} icon={meta.icon} />;
       },
     },
@@ -171,7 +170,8 @@ export function WalletPage() {
           role="alert"
           className="rounded-hc-sm border border-hc-warning bg-hc-warning-subtle px-hc-md py-hc-sm text-hc-body font-semibold text-hc-text-primary"
         >
-          Tài khoản ngân hàng vừa thay đổi — tính năng rút tiền tạm khóa đến {AppFormatters.dateTime(wallet.payoutLockedUntil)}.
+          Tài khoản ngân hàng vừa thay đổi — tính năng rút tiền tạm khóa đến{' '}
+          {AppFormatters.dateTime(wallet.payoutLockedUntil)}.
         </aside>
       )}
 
@@ -226,7 +226,9 @@ export function WalletPage() {
             <h2 className="m-0 text-hc-title font-bold text-hc-text-primary">Yêu cầu rút tiền</h2>
             {latestPayoutStatus && (
               <HcStatusBadge
-                label={payoutStatusMeta[latestPayoutStatus as keyof typeof payoutStatusMeta]?.label ?? latestPayoutStatus}
+                label={
+                  payoutStatusMeta[latestPayoutStatus as keyof typeof payoutStatusMeta]?.label ?? latestPayoutStatus
+                }
                 tone="warning"
               />
             )}
@@ -248,9 +250,7 @@ export function WalletPage() {
           onSubmit={handleBankUpdate}
           className="flex flex-col gap-hc-md rounded-hc-sm border border-hc-border bg-hc-surface p-hc-lg shadow-hc-card"
         >
-          <h2 className="m-0 text-hc-title font-bold text-hc-text-primary">
-            Cập nhật tài khoản ngân hàng
-          </h2>
+          <h2 className="m-0 text-hc-title font-bold text-hc-text-primary">Cập nhật tài khoản ngân hàng</h2>
           <HcDropdown label="Ngân hàng" required value={bankCode} onValueChange={setBankCode} options={BANKS} />
           <HcTextField
             label="Số tài khoản"
@@ -289,8 +289,7 @@ export function WalletPage() {
           empty={{ icon: 'payments', title: 'Chưa có dữ liệu thu nhập ca nào' }}
           mobileTitle={(row) => `${row.shiftCode} · ${AppFormatters.money(row.netVnd)}`}
           mobileStatus={(row) => {
-            const meta =
-              earningStatusMeta[row.status as keyof typeof earningStatusMeta] ?? earningStatusMeta.PENDING;
+            const meta = earningStatusMeta[row.status as keyof typeof earningStatusMeta] ?? earningStatusMeta.PENDING;
             return <HcStatusBadge label={meta.label} tone={meta.tone} icon={meta.icon} />;
           }}
         />

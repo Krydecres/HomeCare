@@ -10,12 +10,7 @@ import { HcTabs } from '@/shared/ui/navigation/HcTabs';
 import { HcEmptyState } from '@/shared/ui/states/HcEmptyState';
 import { HcErrorState } from '@/shared/ui/states/HcErrorState';
 import { HcLoading } from '@/shared/ui/states/HcLoading';
-import {
-  useBookings,
-  useCareRecipients,
-  useCareServices,
-  useRebookBooking,
-} from '../api/useBookingApi';
+import { useBookings, useCareRecipients, useCareServices, useRebookBooking } from '../api/useBookingApi';
 
 type TabKey = 'UPCOMING' | 'PAST' | 'CANCELLED' | 'ALL';
 
@@ -62,9 +57,7 @@ export function BookingListPage() {
           title="Chưa có lịch đặt nào trong mục này"
           hint="Bạn có thể đặt lịch chăm sóc mới chỉ trong vài bước."
           action={
-            <HcPrimaryButton onClick={() => navigate('/customer/bookings/new')}>
-              Đặt lịch chăm sóc mới
-            </HcPrimaryButton>
+            <HcPrimaryButton onClick={() => navigate('/customer/bookings/new')}>Đặt lịch chăm sóc mới</HcPrimaryButton>
           }
         />
       );
@@ -77,18 +70,20 @@ export function BookingListPage() {
             60,
             Math.round((new Date(b.lastEndAt).getTime() - new Date(b.firstStartAt).getTime()) / 60_000),
           );
-          const status = (b.status in
-          {
-            PENDING_PAYMENT: 1,
-            SEARCHING: 1,
-            CONFIRMED: 1,
-            IN_PROGRESS: 1,
-            COMPLETED: 1,
-            CANCELLED: 1,
-            NO_MATCH: 1,
-          }
-            ? b.status
-            : 'CONFIRMED') as keyof typeof bookingStatusMeta;
+          const status = (
+            b.status in
+            {
+              PENDING_PAYMENT: 1,
+              SEARCHING: 1,
+              CONFIRMED: 1,
+              IN_PROGRESS: 1,
+              COMPLETED: 1,
+              CANCELLED: 1,
+              NO_MATCH: 1,
+            }
+              ? b.status
+              : 'CONFIRMED'
+          ) as keyof typeof bookingStatusMeta;
 
           return (
             <BookingCard
@@ -133,9 +128,7 @@ export function BookingListPage() {
         subtitle="Theo dõi trạng thái đơn, chi tiết từng ca và thực hiện đổi lịch hoặc đặt lại."
         actions={
           <div className="flex flex-wrap gap-hc-sm">
-            <HcSecondaryButton onClick={() => navigate('/customer/payments')}>
-              Lịch sử thanh toán
-            </HcSecondaryButton>
+            <HcSecondaryButton onClick={() => navigate('/customer/payments')}>Lịch sử thanh toán</HcSecondaryButton>
             <HcPrimaryButton icon="add" onClick={() => navigate('/customer/bookings/new')}>
               Đặt lịch mới
             </HcPrimaryButton>

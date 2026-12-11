@@ -204,7 +204,10 @@ export function PayoutApprovalPage() {
                       </HcDangerButton>
                     </>
                   )}
-                  <form onSubmit={(e) => void handleMarkPaid(e, batch.id)} className="flex flex-wrap items-end gap-hc-sm">
+                  <form
+                    onSubmit={(e) => void handleMarkPaid(e, batch.id)}
+                    className="flex flex-wrap items-end gap-hc-sm"
+                  >
                     <HcTextField
                       label="Mã tham chiếu UNC ngân hàng"
                       value={externalBankRef}
