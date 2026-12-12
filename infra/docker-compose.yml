@@ -17,6 +17,9 @@ x-service-env: &service-env
   KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/homecare/protocol/openid-connect/certs
   HOMECARE_ENCRYPTION_KEY: ${HOMECARE_ENCRYPTION_KEY:?run scripts/init-dev-env.py}
   HOMECARE_LOOKUP_HASH_KEY: ${HOMECARE_LOOKUP_HASH_KEY:?run scripts/init-dev-env.py}
+  # US-14-004 key rotation: id of the current key + retired keys still needed to read old rows (id=base64,...)
+  HOMECARE_SECURITY_ENCRYPTION_KEY_ID: ${HOMECARE_SECURITY_ENCRYPTION_KEY_ID:-k1}
+  HOMECARE_SECURITY_PREVIOUS_ENCRYPTION_KEYS: ${HOMECARE_SECURITY_PREVIOUS_ENCRYPTION_KEYS:-}
   MANAGEMENT_TRACING_EXPORT_ZIPKIN_ENDPOINT: http://zipkin:9411/api/v2/spans
   LOGGING_STRUCTURED_FORMAT_CONSOLE: ecs
   SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: "5"
@@ -127,6 +130,9 @@ services:
       HOMECARE_DEV_USER_PASSWORD: ${HOMECARE_DEV_USER_PASSWORD}
       KEYCLOAK_BFF_CLIENT_SECRET: ${KEYCLOAK_BFF_CLIENT_SECRET}
       KC_SECRET_IDENTITY_SERVICE: ${KC_SECRET_IDENTITY_SERVICE}
+      STORAGE_ENDPOINT: http://garage:3900
+      GARAGE_ACCESS_KEY_ID: ${GARAGE_ACCESS_KEY_ID}
+      GARAGE_SECRET_ACCESS_KEY: ${GARAGE_SECRET_ACCESS_KEY}
       KC_SECRET_CUSTOMER_SERVICE: ${KC_SECRET_CUSTOMER_SERVICE}
       KC_SECRET_CAREGIVER_SERVICE: ${KC_SECRET_CAREGIVER_SERVICE}
       KC_SECRET_CATALOG_SERVICE: ${KC_SECRET_CATALOG_SERVICE}
@@ -200,6 +206,7 @@ services:
       <<: *service-env
       REDIS_HOST: redis
       REDIS_PASSWORD: ${REDIS_PASSWORD}
+      WS_TICKET_SECRET: ${WS_TICKET_SECRET:?run scripts/init-dev-env.py}
       KEYCLOAK_PUBLIC_URL: http://localhost:8180
       KEYCLOAK_INTERNAL_URL: http://keycloak:8080
       KEYCLOAK_BFF_CLIENT_SECRET: ${KEYCLOAK_BFF_CLIENT_SECRET}
@@ -208,7 +215,16 @@ services:
   identity-service:
     <<: *service
     build: { context: ../backend, args: { MODULE: identity-service } }
-    environment: { <<: *service-env, DB_USERNAME: identity_svc, DB_PASSWORD: "${DB_PASSWORD_IDENTITY}" }
+    environment:
+      <<: *service-env
+      DB_USERNAME: identity_svc
+      DB_PASSWORD: "${DB_PASSWORD_IDENTITY}"
+      KEYCLOAK_INTERNAL_URL: http://keycloak:8080
+      KC_SECRET_IDENTITY_SERVICE: ${KC_SECRET_IDENTITY_SERVICE}
+      # US-14-002 data exports in the private bucket
+      STORAGE_ENDPOINT: http://garage:3900
+      GARAGE_ACCESS_KEY_ID: ${GARAGE_ACCESS_KEY_ID}
+      GARAGE_SECRET_ACCESS_KEY: ${GARAGE_SECRET_ACCESS_KEY}
   customer-service:
     <<: *service
     build: { context: ../backend, args: { MODULE: customer-service } }
@@ -252,7 +268,19 @@ services:
   notification-service:
     <<: *service
     build: { context: ../backend, args: { MODULE: notification-service } }
-    environment: { <<: *service-env, DB_USERNAME: notification_svc, DB_PASSWORD: "${DB_PASSWORD_NOTIFICATION}" }
+    environment:
+      <<: *service-env
+      DB_USERNAME: notification_svc
+      DB_PASSWORD: "${DB_PASSWORD_NOTIFICATION}"
+      KEYCLOAK_INTERNAL_URL: http://keycloak:8080
+      KC_SECRET_NOTIFICATION_SERVICE: ${KC_SECRET_NOTIFICATION_SERVICE}
+      WS_TICKET_SECRET: ${WS_TICKET_SECRET:?run scripts/init-dev-env.py}
+      WEB_PUSH_VAPID_PUBLIC_KEY: ${WEB_PUSH_VAPID_PUBLIC_KEY:-}
+      WEB_PUSH_VAPID_PRIVATE_KEY: ${WEB_PUSH_VAPID_PRIVATE_KEY:-}
+      HOMECARE_WEB_URL: ${HOMECARE_WEB_URL:-http://localhost:5173}
+      STORAGE_ENDPOINT: http://garage:3900
+      GARAGE_ACCESS_KEY_ID: ${GARAGE_ACCESS_KEY_ID}
+      GARAGE_SECRET_ACCESS_KEY: ${GARAGE_SECRET_ACCESS_KEY}
   review-service:
     <<: *service
     build: { context: ../backend, args: { MODULE: review-service } }

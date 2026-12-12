@@ -1,0 +1,2 @@
+org.springframework.boot.EnvironmentPostProcessor=vn.homecare.common.config.PiiLogMaskingEnvironmentPostProcessor
+org.springframework.context.ApplicationListener=vn.homecare.common.config.PiiLogMaskingInstaller

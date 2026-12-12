@@ -27,6 +27,9 @@ import org.springframework.web.filter.OncePerRequestFilter;
  * <ul>
  *   <li>Sensitive anonymous POSTs (OTP, register, password reset – API-SV04-001..003): per client IP, against OTP spam
  *       and brute force.
+ *   <li>OTP sending: also at most {@code otpPerDayPerIp} per client IP per day (US-14-008: 20/day/IP; the
+ *       5/hour/phone limit is enforced by identity-service).
+ *   <li>Anonymous emergency links (API-SV12-016): per client IP like the sensitive POSTs.
  *   <li>Every other {@code /api/**} call and the login redirect: per logged-in account (OIDC {@code sub}) or per IP.
  * </ul>
  *
@@ -38,6 +41,8 @@ public class RateLimitFilter extends OncePerRequestFilter {
 
     static final Set<String> SENSITIVE_POST =
             Set.of("/api/v1/otp", "/api/v1/accounts/customers", "/api/v1/accounts/password-reset");
+    static final String OTP = "/api/v1/otp";
+    static final String EMERGENCY_LINKS = "/api/v1/emergency-links/";
 
     private static final Logger log = LoggerFactory.getLogger(RateLimitFilter.class);
     private static final String BODY = "{\"type\":\"about:blank\",\"title\":\"Too Many Requests\",\"status\":429,"
@@ -46,8 +51,14 @@ public class RateLimitFilter extends OncePerRequestFilter {
     private final ProxyManager<byte[]> buckets;
     private final BucketConfiguration apiLimit;
     private final BucketConfiguration sensitiveLimit;
+    private final BucketConfiguration otpDailyLimit;
 
     public RateLimitFilter(ProxyManager<byte[]> buckets, long apiPerMinute, long sensitivePerTenMinutes) {
+        this(buckets, apiPerMinute, sensitivePerTenMinutes, 20);
+    }
+
+    public RateLimitFilter(
+            ProxyManager<byte[]> buckets, long apiPerMinute, long sensitivePerTenMinutes, long otpPerDayPerIp) {
         this.buckets = buckets;
         this.apiLimit = BucketConfiguration.builder()
                 .addLimit(limit -> limit.capacity(apiPerMinute).refillGreedy(apiPerMinute, Duration.ofMinutes(1)))
@@ -55,6 +66,9 @@ public class RateLimitFilter extends OncePerRequestFilter {
         this.sensitiveLimit = BucketConfiguration.builder()
                 .addLimit(limit -> limit.capacity(sensitivePerTenMinutes)
                         .refillIntervally(sensitivePerTenMinutes, Duration.ofMinutes(10)))
+                .build();
+        this.otpDailyLimit = BucketConfiguration.builder()
+                .addLimit(limit -> limit.capacity(otpPerDayPerIp).refillIntervally(otpPerDayPerIp, Duration.ofDays(1)))
                 .build();
     }
 
@@ -67,10 +81,23 @@ public class RateLimitFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
-        boolean sensitive = "POST".equals(request.getMethod()) && SENSITIVE_POST.contains(request.getRequestURI());
+        String uri = request.getRequestURI();
+        boolean sensitive = ("POST".equals(request.getMethod()) && SENSITIVE_POST.contains(uri))
+                || ("GET".equals(request.getMethod()) && uri.startsWith(EMERGENCY_LINKS));
         String key = sensitive ? "rl:sensitive:ip:" + request.getRemoteAddr() : "rl:api:" + clientKey(request);
         ConsumptionProbe probe;
         try {
+            if ("POST".equals(request.getMethod()) && OTP.equals(uri)) {
+                ConsumptionProbe daily = buckets.builder()
+                        .build(
+                                ("rl:otp-day:ip:" + request.getRemoteAddr()).getBytes(StandardCharsets.UTF_8),
+                                () -> otpDailyLimit)
+                        .tryConsumeAndReturnRemaining(1);
+                if (!daily.isConsumed()) {
+                    reject(response, daily);
+                    return;
+                }
+            }
             probe = buckets.builder()
                     .build(key.getBytes(StandardCharsets.UTF_8), () -> sensitive ? sensitiveLimit : apiLimit)
                     .tryConsumeAndReturnRemaining(1);
@@ -84,6 +111,10 @@ public class RateLimitFilter extends OncePerRequestFilter {
             chain.doFilter(request, response);
             return;
         }
+        reject(response, probe);
+    }
+
+    private static void reject(HttpServletResponse response, ConsumptionProbe probe) throws IOException {
         long retryAfter = Math.max(1, TimeUnit.NANOSECONDS.toSeconds(probe.getNanosToWaitForRefill()));
         response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
         response.setHeader("Retry-After", Long.toString(retryAfter));

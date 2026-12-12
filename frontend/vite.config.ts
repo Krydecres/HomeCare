@@ -28,6 +28,12 @@ export default defineConfig({
       '/logout': gateway,
       '/v3/api-docs': gateway,
       '/swagger-ui': gateway,
+      // OQ-042: /ws goes straight to notification-service (the MVC gateway cannot proxy WebSocket).
+      '/ws': {
+        target: process.env.HOMECARE_NOTIFICATION_URL ?? 'http://localhost:8089',
+        ws: true,
+        changeOrigin: false,
+      },
     },
   },
   test: {

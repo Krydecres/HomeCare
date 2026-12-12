@@ -78,4 +78,29 @@ class RateLimitFilterIntegrationTest {
         assertThat(call("GET", "/api/v1/bookings", ip).getStatus()).isEqualTo(429);
         assertThat(call("GET", "/actuator/health", ip).getStatus()).isEqualTo(200);
     }
+
+    @Test
+    @DisplayName(
+            "TC-US-14-008-1: OTP tối đa N lần/ngày/IP (mặc định 20) → 429; API nhạy cảm khác vẫn theo giới hạn riêng")
+    void otpDailyLimitPerIp() throws Exception {
+        RateLimitFilter daily =
+                new RateLimitFilter(Bucket4jLettuce.casBasedBuilder(client).build(), 100, 100, 2);
+        String ip = "10.9." + Math.abs(UUID.randomUUID().hashCode() % 250) + ".9";
+        MockHttpServletRequest otp = new MockHttpServletRequest("POST", "/api/v1/otp");
+        otp.setRemoteAddr(ip);
+        for (int i = 0; i < 2; i++) {
+            MockHttpServletResponse ok = new MockHttpServletResponse();
+            daily.doFilter(otp, ok, new MockFilterChain());
+            assertThat(ok.getStatus()).isEqualTo(200);
+        }
+        MockHttpServletResponse blocked = new MockHttpServletResponse();
+        daily.doFilter(otp, blocked, new MockFilterChain());
+        assertThat(blocked.getStatus()).isEqualTo(429);
+
+        MockHttpServletRequest reset = new MockHttpServletRequest("POST", "/api/v1/accounts/password-reset");
+        reset.setRemoteAddr(ip);
+        MockHttpServletResponse allowed = new MockHttpServletResponse();
+        daily.doFilter(reset, allowed, new MockFilterChain());
+        assertThat(allowed.getStatus()).isEqualTo(200);
+    }
 }

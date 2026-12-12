@@ -44,6 +44,9 @@ import vn.homecare.identity.service.OtpService;
 @Service
 public class DataExportServiceImpl implements DataExportService {
 
+    /** Maximum validity of a presigned download link (US-14-004). */
+    static final Duration LINK_TTL = Duration.ofMinutes(5);
+
     private static final int BATCH = 5;
 
     private final DataExportRequestRepository exportRepository;
@@ -149,7 +152,11 @@ public class DataExportServiceImpl implements DataExportService {
         Instant now = Instant.now(clock);
         if (export.getStatus() == DataExportStatus.READY
                 && export.getExpiresAt().isAfter(now)) {
-            url = storage.presignedGetUrl(bucket(), export.getFileKey(), Duration.between(now, export.getExpiresAt()));
+            // US-14-004: a presigned link lives at most 5 minutes; the file stays available until expiresAt (7 days)
+            // and every GET .../data-exports/latest issues a fresh link.
+            Duration left = Duration.between(now, export.getExpiresAt());
+            url = storage.presignedGetUrl(
+                    bucket(), export.getFileKey(), left.compareTo(LINK_TTL) < 0 ? left : LINK_TTL);
         }
         return new DataExportResponse(
                 export.getId(), export.getStatus().name(), export.getCreatedAt(), export.getExpiresAt(), url);
