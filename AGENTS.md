@@ -57,6 +57,21 @@
   - Gộp hoặc tạo service mới.
   - Truy cập DB/schema của service khác hoặc JOIN chéo schema.
   - Muốn đổi kiến trúc thì tạo OQ và chờ chốt.
+- **7 tính chất SOA bắt buộc (R-38):**
+  1. *Loose coupling*: chỉ phụ thuộc nhau qua hợp đồng API/event (`10`, `09`); không dùng chung DB,
+     không import `vn.homecare.<service khác>`; đổi công nghệ/DB nội bộ không làm đổi hợp đồng.
+  2. *Reusability*: mỗi năng lực nghiệp vụ nằm ở đúng 1 service theo `09` (thông báo = notification-service,
+     giá = catalog-service, audit = report-service...). Service khác gọi API/phát event, không viết lại.
+  3. *Async*: việc tốn thời gian hoặc không cần kết quả ngay (email/SMS/push, xuất báo cáo, đối soát, thống kê)
+     → event RabbitMQ (Outbox) hoặc job nền, trả `202 Accepted` + trạng thái; không bắt người dùng chờ.
+  4. *Policy management*: xác thực, CSRF, CSP, CORS, rate limit, định tuyến, timeout, tham số vận hành đặt
+     tập trung ở api-gateway / Keycloak / config-server. Service chỉ khai báo `@PreAuthorize` theo `13_RBAC`.
+  5. *Interoperability*: REST/JSON + OpenAPI, ProblemDetail, thời gian ISO-8601 UTC, event JSON có version;
+     không serialize kiểu Java qua mạng.
+  6. *Dynamic discovery*: đăng ký Eureka, gọi nhau bằng tên service (`lb://`, `@HttpExchange` qua LoadBalancer);
+     cấm hard-code IP/host/port của service khác.
+  7. *Self-healing*: mọi lời gọi đồng bộ có timeout + circuit breaker/retry (Resilience4j) + fallback rõ ràng
+     (503 ProblemDetail); consumer có retry + DLQ; Actuator health + healthcheck/restart trong docker-compose.
 - **Frontend: 1 web React** trong `frontend/` (Vite + React 19 + TypeScript strict, pnpm). **Không làm app mobile**
   (đã bỏ Flutter ngày 24/11/2026, OQ-036).
   - Cấu trúc: `src/app` (router theo role, providers, layout), `src/shared/{ui,theme,api,lib,i18n,pwa}`,
@@ -158,6 +173,10 @@
   - Tạo feature React mới thì copy `frontend/src/features/_template`.
   - Khi US-15-011 Done, mỗi chủ gói chỉnh code đã viết theo mẫu trong 1 PR "align" (trong vòng 1 tuần).
 - **CI xanh thì tác giả tự merge**, không cần reviewer (trừ security lõi và việc tầng C).
+- **Story tự Done, không cần phiếu approve (R-39):** đủ AC + CI xanh + đã ghi sheet (`10`–`13`, `15`) thì người nhận
+  tự merge và tự đổi "Trạng thái story" = `Done`. `Review` là tùy chọn; cột "Reviewer" chỉ dùng cho hậu kiểm.
+  Ngoại lệ: security lõi chờ TV1 tối đa 48h, việc tầng C chờ tối đa 24h. Hậu kiểm thấy lỗi thì mở issue/PR sửa,
+  không lùi trạng thái story.
   Review chéo chuyển thành hậu kiểm hàng tuần (sheet 18, cột J).
 - **CI chặn merge** khi:
   - Backend: build, test, ArchUnit hoặc Spotless fail.
