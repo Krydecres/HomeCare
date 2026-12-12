@@ -1,0 +1,4 @@
+# Demo profile for US-15-009: activates isolated Flyway seed scripts & BookingDemoConfig (never loaded in prod).
+spring:
+  flyway:
+    locations: classpath:db/migration,classpath:db/demo
