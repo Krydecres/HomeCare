@@ -388,7 +388,7 @@ class PaymentCoreServicesTest {
                         2,
                         Map.of(),
                         Map.of("C3", 2000),
-                        2000,
+                        500,
                         10_000L,
                         100_000L,
                         24,

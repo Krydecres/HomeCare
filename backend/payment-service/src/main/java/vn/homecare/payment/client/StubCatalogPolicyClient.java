@@ -18,7 +18,7 @@ public class StubCatalogPolicyClient implements CatalogPolicyClient {
                 2,
                 Map.of("gt24hRefundPct", 100, "h4to24RefundPct", 70, "lt4hRefundPct", 50),
                 Map.of("C1", 2500, "C2", 2200, "C3", 2000, "C4", 1800, "C5", 1500),
-                2000,
+                500,
                 10_000L,
                 100_000L,
                 24,
@@ -26,7 +26,7 @@ public class StubCatalogPolicyClient implements CatalogPolicyClient {
                 Instant.now(),
                 "ACTIVE",
                 "stub",
-                "Default OQ-005 policy stub",
+                "Default OQ-005 / OQ-041 policy stub",
                 Instant.now());
     }
 }

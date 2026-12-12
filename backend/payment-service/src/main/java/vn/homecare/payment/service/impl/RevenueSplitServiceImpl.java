@@ -120,11 +120,12 @@ public class RevenueSplitServiceImpl implements RevenueSplitService {
         int commissionBps = resolveCommissionBps(policy, level);
         UUID partnerOrgId = affiliation != null ? affiliation.partnerOrgId() : null;
         String partnerOrgName = affiliation != null ? affiliation.partnerOrgName() : null;
+        int defaultHospitalBps = policy != null && policy.defaultHospitalShareBps() > 0
+                ? policy.defaultHospitalShareBps()
+                : properties.defaultPartnerShareBpsOrDefault();
         int partnerBps = partnerOrgId == null
                 ? 0
-                : (affiliation.partnerShareBps() != null
-                        ? affiliation.partnerShareBps()
-                        : properties.defaultPartnerShareBpsOrDefault());
+                : (affiliation.partnerShareBps() != null ? affiliation.partnerShareBps() : defaultHospitalBps);
 
         if (partnerBps > commissionBps) {
             throw new BusinessException(
@@ -240,9 +241,9 @@ public class RevenueSplitServiceImpl implements RevenueSplitService {
 
     private static int resolveCommissionBps(PolicyVersionView policy, String level) {
         if (policy != null
-                && policy.commissionPctBps() != null
-                && policy.commissionPctBps().containsKey(level)) {
-            return policy.commissionPctBps().get(level);
+                && policy.commissionBpsByLevel() != null
+                && policy.commissionBpsByLevel().containsKey(level)) {
+            return policy.commissionBpsByLevel().get(level);
         }
         return switch (level) {
             case "C1" -> 2500;
