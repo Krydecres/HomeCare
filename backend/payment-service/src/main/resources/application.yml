@@ -36,6 +36,15 @@ spring:
     port: ${RABBITMQ_PORT:5672}
     username: ${RABBITMQ_USERNAME:homecare}
     password: ${RABBITMQ_PASSWORD}
+    listener:
+      simple:
+        default-requeue-rejected: false
+        retry:
+          enabled: true
+          max-attempts: 3
+          initial-interval: 1s
+          multiplier: 2.0
+          max-interval: 5s
   security:
     oauth2:
       client:
@@ -47,7 +56,7 @@ spring:
             authorization-grant-type: client_credentials
         provider:
           keycloak:
-            token-uri: ${KEYCLOAK_INTERNAL_URL:${KEYCLOAK_ISSUER:http://localhost:8180}/realms/homecare/protocol/openid-connect/token}
+            token-uri: ${KEYCLOAK_TOKEN_URI:${KEYCLOAK_INTERNAL_URL:http://localhost:8180}/realms/homecare/protocol/openid-connect/token}
   data:
     web:
       pageable:
@@ -72,15 +81,17 @@ homecare:
     momo-secret-key: ${MOMO_SECRET_KEY:dev-momo-secret-change-me}
     momo-pay-url: ${MOMO_PAY_URL:https://test-payment.momo.vn/v2/gateway/api/create}
     momo-return-url: ${MOMO_RETURN_URL:http://localhost:5173/payment/callback/momo}
-    min-payout-vnd: 100000
-    dual-approval-threshold-vnd: 2000000
-    earning-release-hours: 24
-    tip-window-days: 7
-    bank-change-lock-hours: 24
-    tax-withholding-enabled: true
-    tax-withholding-bps: 150
-    default-partner-share-bps: 500
-    release-poll-delay: PT5M
+    min-payout-vnd: ${PAYMENT_MIN_PAYOUT_VND:100000}
+    dual-approval-threshold-vnd: ${PAYMENT_DUAL_APPROVAL_THRESHOLD_VND:2000000}
+    earning-release-hours: ${PAYMENT_EARNING_RELEASE_HOURS:24}
+    tip-window-days: ${PAYMENT_TIP_WINDOW_DAYS:7}
+    bank-change-lock-hours: ${PAYMENT_BANK_CHANGE_LOCK_HOURS:24}
+    tax-withholding-enabled: ${PAYMENT_TAX_WITHHOLDING_ENABLED:true}
+    tax-withholding-bps: ${PAYMENT_TAX_WITHHOLDING_BPS:150}
+    default-partner-share-bps: ${PAYMENT_DEFAULT_PARTNER_SHARE_BPS:500}
+    release-poll-delay: ${PAYMENT_RELEASE_POLL_DELAY:PT5M}
+    client-connect-timeout: ${PAYMENT_CLIENT_CONNECT_TIMEOUT:PT2S}
+    client-read-timeout: ${PAYMENT_CLIENT_READ_TIMEOUT:PT5S}
   security:
     public-endpoints:
       - GET /api/v1/payments/vnpay/ipn
@@ -109,3 +120,20 @@ management:
   tracing:
     sampling:
       probability: ${TRACING_SAMPLING:1.0}
+
+resilience4j:
+  circuitbreaker:
+    configs:
+      default:
+        sliding-window-size: 10
+        minimum-number-of-calls: 5
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 15s
+        permitted-number-of-calls-in-half-open-state: 3
+    instances:
+      booking-service:
+        base-config: default
+      catalog-service:
+        base-config: default
+      caregiver-service:
+        base-config: default

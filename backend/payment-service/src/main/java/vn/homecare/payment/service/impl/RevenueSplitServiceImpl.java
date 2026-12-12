@@ -18,6 +18,7 @@ import vn.homecare.payment.client.BookingAmountClient;
 import vn.homecare.payment.client.BookingShiftView;
 import vn.homecare.payment.client.CaregiverAffiliationClient;
 import vn.homecare.payment.client.CatalogPolicyClient;
+import vn.homecare.payment.client.PaymentClientExecutor;
 import vn.homecare.payment.client.PolicyVersionView;
 import vn.homecare.payment.config.PaymentProperties;
 import vn.homecare.payment.dto.response.LedgerPosting;
@@ -47,6 +48,7 @@ public class RevenueSplitServiceImpl implements RevenueSplitService {
     private final BookingAmountClient bookingAmountClient;
     private final CatalogPolicyClient catalogPolicyClient;
     private final CaregiverAffiliationClient affiliationClient;
+    private final PaymentClientExecutor clientExecutor;
     private final EarningLineRepository earningLineRepository;
     private final WalletService walletService;
     private final WalletRepository walletRepository;
@@ -60,6 +62,7 @@ public class RevenueSplitServiceImpl implements RevenueSplitService {
             BookingAmountClient bookingAmountClient,
             CatalogPolicyClient catalogPolicyClient,
             CaregiverAffiliationClient affiliationClient,
+            PaymentClientExecutor clientExecutor,
             EarningLineRepository earningLineRepository,
             WalletService walletService,
             WalletRepository walletRepository,
@@ -71,6 +74,7 @@ public class RevenueSplitServiceImpl implements RevenueSplitService {
         this.bookingAmountClient = bookingAmountClient;
         this.catalogPolicyClient = catalogPolicyClient;
         this.affiliationClient = affiliationClient;
+        this.clientExecutor = clientExecutor;
         this.earningLineRepository = earningLineRepository;
         this.walletService = walletService;
         this.walletRepository = walletRepository;
@@ -87,13 +91,29 @@ public class RevenueSplitServiceImpl implements RevenueSplitService {
         if (!earningLineRepository.findByShiftId(shiftId).isEmpty()) {
             return;
         }
-        BookingShiftView shift = bookingAmountClient.getShift(shiftId);
+        BookingShiftView shift = clientExecutor.execute(
+                "booking-service",
+                () -> bookingAmountClient.getShift(shiftId),
+                "SHIFT_NOT_FOUND",
+                "Không tìm thấy ca chăm sóc.",
+                "BOOKING_SERVICE_UNAVAILABLE",
+                "Không thể lấy thông tin ca từ dịch vụ đặt lịch.");
         if (shift.caregiverId() == null || shift.priceVnd() <= 0) {
             return;
         }
 
-        PolicyVersionView policy = catalogPolicyClient.getActivePolicy();
-        AffiliationContractResponse affiliation = affiliationClient.getAffiliation(shift.caregiverId());
+        PolicyVersionView policy = clientExecutor.execute(
+                "catalog-service",
+                catalogPolicyClient::getActivePolicy,
+                "POLICY_NOT_FOUND",
+                "Không tìm thấy chính sách hoa hồng đang áp dụng.",
+                "CATALOG_SERVICE_UNAVAILABLE",
+                "Không thể kết nối dịch vụ danh mục.");
+        AffiliationContractResponse affiliation = clientExecutor.executeOptional(
+                "caregiver-service",
+                () -> affiliationClient.getAffiliation(shift.caregiverId()),
+                "CAREGIVER_SERVICE_UNAVAILABLE",
+                "Không thể kết nối dịch vụ hồ sơ nhân viên.");
 
         String level =
                 affiliation != null && affiliation.caregiverLevel() != null ? affiliation.caregiverLevel() : "C3";

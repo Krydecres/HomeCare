@@ -248,7 +248,7 @@ services:
       DB_USERNAME: payment_svc
       DB_PASSWORD: "${DB_PASSWORD_PAYMENT}"
       KC_SECRET_PAYMENT_SERVICE: "${KC_SECRET_PAYMENT_SERVICE:-dev-secret}"
-      KEYCLOAK_INTERNAL_URL: http://keycloak:8080/realms/homecare/protocol/openid-connect/token
+      KEYCLOAK_INTERNAL_URL: http://keycloak:8080
   notification-service:
     <<: *service
     build: { context: ../backend, args: { MODULE: notification-service } }

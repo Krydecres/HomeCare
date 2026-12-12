@@ -56,6 +56,15 @@ spring:
     port: ${RABBITMQ_PORT:5672}
     username: ${RABBITMQ_USERNAME:homecare}
     password: ${RABBITMQ_PASSWORD}
+    listener:
+      simple:
+        default-requeue-rejected: false
+        retry:
+          enabled: true
+          max-attempts: 3
+          initial-interval: 1s
+          multiplier: 2.0
+          max-interval: 5s
 
 eureka:
   client:
@@ -66,15 +75,17 @@ eureka:
 
 homecare:
   booking:
-    quote-ttl: PT15M
-    slot-hold-ttl: PT10M
-    pending-payment-ttl: PT15M
-    travel-buffer-minutes: 30
-    min-lead-time-hours: 4
-    max-advance-days: 60
-    max-shift-hours: 12
-    expiry-poll-delay: PT1M
-    reminder-poll-delay: PT5M
+    quote-ttl: ${BOOKING_QUOTE_TTL:PT15M}
+    slot-hold-ttl: ${BOOKING_SLOT_HOLD_TTL:PT10M}
+    pending-payment-ttl: ${BOOKING_PENDING_PAYMENT_TTL:PT15M}
+    travel-buffer-minutes: ${BOOKING_TRAVEL_BUFFER_MINUTES:30}
+    min-lead-time-hours: ${BOOKING_MIN_LEAD_TIME_HOURS:4}
+    max-advance-days: ${BOOKING_MAX_ADVANCE_DAYS:60}
+    max-shift-hours: ${BOOKING_MAX_SHIFT_HOURS:12}
+    expiry-poll-delay: ${BOOKING_EXPIRY_POLL_DELAY:PT1M}
+    reminder-poll-delay: ${BOOKING_REMINDER_POLL_DELAY:PT5M}
+    client-connect-timeout: ${BOOKING_CLIENT_CONNECT_TIMEOUT:PT2S}
+    client-read-timeout: ${BOOKING_CLIENT_READ_TIMEOUT:PT5S}
   security:
     public-endpoints:
       - GET /api/v1/calendar-feeds/**
@@ -103,3 +114,18 @@ management:
   tracing:
     sampling:
       probability: ${TRACING_SAMPLING:1.0}
+
+resilience4j:
+  circuitbreaker:
+    configs:
+      default:
+        sliding-window-size: 10
+        minimum-number-of-calls: 5
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 15s
+        permitted-number-of-calls-in-half-open-state: 3
+    instances:
+      catalog-service:
+        base-config: default
+      customer-service:
+        base-config: default

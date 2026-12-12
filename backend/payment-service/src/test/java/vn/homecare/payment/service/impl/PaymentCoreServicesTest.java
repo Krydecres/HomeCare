@@ -22,7 +22,11 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.cloud.client.circuitbreaker.CircuitBreakerFactory;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.client.HttpClientErrorException;
+import org.springframework.web.client.ResourceAccessException;
 import tools.jackson.databind.json.JsonMapper;
 import vn.homecare.common.audit.AuditEventRecorder;
 import vn.homecare.common.exception.BusinessException;
@@ -33,6 +37,7 @@ import vn.homecare.payment.client.BookingShiftView;
 import vn.homecare.payment.client.CaregiverAffiliationClient;
 import vn.homecare.payment.client.CatalogPolicyClient;
 import vn.homecare.payment.client.MomoGatewayClient;
+import vn.homecare.payment.client.PaymentClientExecutor;
 import vn.homecare.payment.client.PolicyVersionView;
 import vn.homecare.payment.client.VnpayGatewayClient;
 import vn.homecare.payment.config.PaymentProperties;
@@ -137,6 +142,7 @@ class PaymentCoreServicesTest {
     PaymentProperties props;
     VnpayGatewayClient vnpayGateway;
     MomoGatewayClient momoGateway;
+    PaymentClientExecutor clientExecutor;
     LedgerServiceImpl ledgerService;
     WalletServiceImpl walletService;
     PaymentCallbackServiceImpl callbackService;
@@ -171,6 +177,7 @@ class PaymentCoreServicesTest {
                 null);
         vnpayGateway = new VnpayGatewayClient(props);
         momoGateway = new MomoGatewayClient(props);
+        clientExecutor = new PaymentClientExecutor((CircuitBreakerFactory<?, ?>) null);
         ledgerService = new LedgerServiceImpl(ledgerRepository, fixedClock);
         walletService = new WalletServiceImpl(walletRepository, new WalletMapperImpl(), fixedClock);
         callbackService = new PaymentCallbackServiceImpl(
@@ -190,6 +197,7 @@ class PaymentCoreServicesTest {
                 bookingAmountClient,
                 catalogPolicyClient,
                 affiliationClient,
+                clientExecutor,
                 earningLineRepository,
                 walletService,
                 walletRepository,
@@ -203,6 +211,7 @@ class PaymentCoreServicesTest {
                 walletService,
                 walletRepository,
                 affiliationClient,
+                clientExecutor,
                 new WalletMapperImpl(),
                 props,
                 audit,
@@ -213,6 +222,7 @@ class PaymentCoreServicesTest {
                 walletRepository,
                 bankAccountRepository,
                 affiliationClient,
+                clientExecutor,
                 ledgerService,
                 new PayoutMapperImpl(),
                 props,
@@ -569,6 +579,35 @@ class PaymentCoreServicesTest {
         RefundResponse rfStep2 = refundService.approveManualRefund(approver2Jwt, refundId);
         assertThat(rfStep2.status()).isEqualTo("SUCCEEDED");
         assertThat(paid.getStatus()).isEqualTo(PaymentStatus.PARTIALLY_REFUNDED);
+    }
+
+    @Test
+    @DisplayName("SOA fault isolation: downstream timeout/5xx maps to 503 and optional 404 returns null safely")
+    void faultIsolationMapsDownstreamErrors() {
+        assertThatThrownBy(() -> clientExecutor.execute(
+                        "booking-service",
+                        () -> {
+                            throw new ResourceAccessException("Connection timed out");
+                        },
+                        "BOOKING_NOT_FOUND",
+                        "Not found",
+                        "BOOKING_SERVICE_UNAVAILABLE",
+                        "Service unavailable"))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> {
+                    BusinessException be = (BusinessException) ex;
+                    assertThat(be.getStatus()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
+                    assertThat(be.getErrorCode()).isEqualTo("BOOKING_SERVICE_UNAVAILABLE");
+                });
+
+        Object missing = clientExecutor.executeOptional(
+                "caregiver-service",
+                () -> {
+                    throw HttpClientErrorException.create(HttpStatus.NOT_FOUND, "Not Found", null, null, null);
+                },
+                "CAREGIVER_SERVICE_UNAVAILABLE",
+                "Caregiver unavailable");
+        assertThat(missing).isNull();
     }
 
     private static Jwt jwt(UUID id, String role) {

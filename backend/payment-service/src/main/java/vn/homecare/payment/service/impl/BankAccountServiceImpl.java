@@ -16,6 +16,7 @@ import vn.homecare.common.exception.BusinessException;
 import vn.homecare.common.outbox.UuidV7;
 import vn.homecare.payment.client.AffiliationContractResponse;
 import vn.homecare.payment.client.CaregiverAffiliationClient;
+import vn.homecare.payment.client.PaymentClientExecutor;
 import vn.homecare.payment.config.PaymentProperties;
 import vn.homecare.payment.dto.request.UpdateBankAccountRequest;
 import vn.homecare.payment.dto.response.BankAccountResponse;
@@ -42,6 +43,7 @@ public class BankAccountServiceImpl implements BankAccountService {
     private final WalletService walletService;
     private final WalletRepository walletRepository;
     private final CaregiverAffiliationClient affiliationClient;
+    private final PaymentClientExecutor clientExecutor;
     private final WalletMapper walletMapper;
     private final PaymentProperties properties;
     private final AuditEventRecorder audit;
@@ -52,6 +54,7 @@ public class BankAccountServiceImpl implements BankAccountService {
             WalletService walletService,
             WalletRepository walletRepository,
             CaregiverAffiliationClient affiliationClient,
+            PaymentClientExecutor clientExecutor,
             WalletMapper walletMapper,
             PaymentProperties properties,
             AuditEventRecorder audit,
@@ -60,6 +63,7 @@ public class BankAccountServiceImpl implements BankAccountService {
         this.walletService = walletService;
         this.walletRepository = walletRepository;
         this.affiliationClient = affiliationClient;
+        this.clientExecutor = clientExecutor;
         this.walletMapper = walletMapper;
         this.properties = properties;
         this.audit = audit;
@@ -86,7 +90,11 @@ public class BankAccountServiceImpl implements BankAccountService {
         }
 
         UUID caregiverId = PaymentActor.accountId(jwt);
-        AffiliationContractResponse affiliation = affiliationClient.getAffiliation(caregiverId);
+        AffiliationContractResponse affiliation = clientExecutor.executeOptional(
+                "caregiver-service",
+                () -> affiliationClient.getAffiliation(caregiverId),
+                "CAREGIVER_SERVICE_UNAVAILABLE",
+                "Không thể xác minh thông tin nhân viên lúc này.");
         String expectedName = (affiliation != null && affiliation.caregiverFullName() != null)
                 ? affiliation.caregiverFullName()
                 : PaymentActor.fullName(jwt);

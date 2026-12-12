@@ -75,8 +75,8 @@ export function WalletPage() {
     setErrorMsg(null);
     setNotice(null);
     const amount = Number(payoutAmount);
-    if (!Number.isFinite(amount) || amount < 50_000) {
-      setErrorMsg('Số tiền rút tối thiểu là 50.000 ₫.');
+    if (!Number.isFinite(amount) || amount < 100_000) {
+      setErrorMsg('Số tiền rút tối thiểu là 100.000 ₫.');
       return;
     }
     try {
@@ -199,7 +199,7 @@ export function WalletPage() {
           value={AppFormatters.money(wallet?.availableVnd ?? 0)}
           tone="success"
           icon="account_balance_wallet"
-          hint="Có thể tạo lệnh rút ngay (tối thiểu 50.000 ₫)"
+          hint="Có thể tạo lệnh rút ngay (tối thiểu 100.000 ₫)"
         />
         <HcKpiCard
           label="Chờ đối soát (24 giờ)"
@@ -237,7 +237,7 @@ export function WalletPage() {
             label="Số tiền muốn rút (VNĐ)"
             type="number"
             required
-            hint="Hạn mức tối thiểu 50.000 ₫/lần và tối đa 20.000.000 ₫/ngày."
+            hint="Hạn mức tối thiểu 100.000 ₫/lần và tối đa 20.000.000 ₫/ngày."
             value={payoutAmount}
             onChange={(e) => setPayoutAmount(e.target.value)}
           />

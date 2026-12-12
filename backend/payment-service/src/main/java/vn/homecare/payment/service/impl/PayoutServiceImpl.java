@@ -18,6 +18,7 @@ import vn.homecare.common.exception.BusinessException;
 import vn.homecare.common.outbox.UuidV7;
 import vn.homecare.payment.client.AffiliationContractResponse;
 import vn.homecare.payment.client.CaregiverAffiliationClient;
+import vn.homecare.payment.client.PaymentClientExecutor;
 import vn.homecare.payment.config.PaymentProperties;
 import vn.homecare.payment.dto.request.CreatePayoutRequest;
 import vn.homecare.payment.dto.request.PayoutSearchRequest;
@@ -51,6 +52,7 @@ public class PayoutServiceImpl implements PayoutService {
     private final WalletRepository walletRepository;
     private final BankAccountRepository bankAccountRepository;
     private final CaregiverAffiliationClient affiliationClient;
+    private final PaymentClientExecutor clientExecutor;
     private final LedgerService ledgerService;
     private final PayoutMapper payoutMapper;
     private final PaymentProperties properties;
@@ -63,6 +65,7 @@ public class PayoutServiceImpl implements PayoutService {
             WalletRepository walletRepository,
             BankAccountRepository bankAccountRepository,
             CaregiverAffiliationClient affiliationClient,
+            PaymentClientExecutor clientExecutor,
             LedgerService ledgerService,
             PayoutMapper payoutMapper,
             PaymentProperties properties,
@@ -73,6 +76,7 @@ public class PayoutServiceImpl implements PayoutService {
         this.walletRepository = walletRepository;
         this.bankAccountRepository = bankAccountRepository;
         this.affiliationClient = affiliationClient;
+        this.clientExecutor = clientExecutor;
         this.ledgerService = ledgerService;
         this.payoutMapper = payoutMapper;
         this.properties = properties;
@@ -89,7 +93,11 @@ public class PayoutServiceImpl implements PayoutService {
         }
 
         UUID caregiverId = PaymentActor.accountId(jwt);
-        AffiliationContractResponse affiliation = affiliationClient.getAffiliation(caregiverId);
+        AffiliationContractResponse affiliation = clientExecutor.executeOptional(
+                "caregiver-service",
+                () -> affiliationClient.getAffiliation(caregiverId),
+                "CAREGIVER_SERVICE_UNAVAILABLE",
+                "Không thể kiểm tra trạng thái gian lận của nhân viên lúc này.");
         if (affiliation != null && affiliation.fraudSuspended()) {
             throw new BusinessException(
                     HttpStatus.FORBIDDEN, "PAYOUT_FROZEN", "Tài khoản đang bị tạm khóa rút tiền do xác minh gian lận.");

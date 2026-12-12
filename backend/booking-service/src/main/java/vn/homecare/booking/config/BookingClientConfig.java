@@ -1,11 +1,16 @@
 package vn.homecare.booking.config;
 
+import java.time.Duration;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.cloud.client.loadbalancer.LoadBalancerClient;
 import org.springframework.cloud.client.loadbalancer.LoadBalancerInterceptor;
+import org.springframework.cloud.client.loadbalancer.LoadBalancerRequestFactory;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.authority.AuthorityUtils;
 import org.springframework.security.oauth2.client.AuthorizedClientServiceOAuth2AuthorizedClientManager;
@@ -21,7 +26,7 @@ import vn.homecare.booking.client.CustomerContextClient;
 
 /**
  * Synchronous HTTP Interface clients of booking-service (R-07): calls catalog-service and customer-service through
- * Eureka with the {@code booking-service} service account (client credentials). Replaced by {@code Stub*} beans under
+ * Eureka with explicit timeouts and {@code booking-service} client credentials. Replaced by {@code Stub*} beans under
  * {@code @Profile("stub")} (R-37).
  */
 @Configuration
@@ -53,10 +58,27 @@ public class BookingClientConfig {
             String baseUrl,
             Class<T> clientType,
             AuthorizedClientServiceOAuth2AuthorizedClientManager manager,
-            ObjectProvider<LoadBalancerInterceptor> loadBalancerInterceptor) {
-        RestClient.Builder builder =
-                RestClient.builder().baseUrl(baseUrl).requestInterceptor(serviceAccountInterceptor(manager));
-        loadBalancerInterceptor.ifAvailable(builder::requestInterceptor);
+            ObjectProvider<LoadBalancerClient> loadBalancerClient,
+            ObjectProvider<LoadBalancerRequestFactory> loadBalancerRequestFactory,
+            Duration connectTimeout,
+            Duration readTimeout) {
+        SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
+        requestFactory.setConnectTimeout(connectTimeout);
+        requestFactory.setReadTimeout(readTimeout);
+
+        RestClient.Builder builder = RestClient.builder()
+                .baseUrl(baseUrl)
+                .requestFactory(requestFactory)
+                .requestInterceptor(serviceAccountInterceptor(manager));
+
+        // Attach Eureka load balancing per client only (never register a global @LoadBalanced RestClient.Builder bean
+        // which would interfere with Eureka client self-registration).
+        LoadBalancerClient lbClient = loadBalancerClient.getIfAvailable();
+        LoadBalancerRequestFactory lbRequestFactory = loadBalancerRequestFactory.getIfAvailable();
+        if (lbClient != null && lbRequestFactory != null) {
+            builder.requestInterceptor(new LoadBalancerInterceptor(lbClient, lbRequestFactory));
+        }
+
         return HttpServiceProxyFactory.builderFor(RestClientAdapter.create(builder.build()))
                 .build()
                 .createClient(clientType);
@@ -66,17 +88,35 @@ public class BookingClientConfig {
     @Profile("!stub")
     public CatalogPricingClient catalogPricingClient(
             AuthorizedClientServiceOAuth2AuthorizedClientManager manager,
-            ObjectProvider<LoadBalancerInterceptor> loadBalancerInterceptor) {
+            ObjectProvider<LoadBalancerClient> loadBalancerClient,
+            ObjectProvider<LoadBalancerRequestFactory> loadBalancerRequestFactory,
+            @Value("${homecare.booking.client-connect-timeout:PT2S}") Duration connectTimeout,
+            @Value("${homecare.booking.client-read-timeout:PT5S}") Duration readTimeout) {
         return buildInternalClient(
-                "http://catalog-service", CatalogPricingClient.class, manager, loadBalancerInterceptor);
+                "http://catalog-service",
+                CatalogPricingClient.class,
+                manager,
+                loadBalancerClient,
+                loadBalancerRequestFactory,
+                connectTimeout,
+                readTimeout);
     }
 
     @Bean
     @Profile("!stub")
     public CustomerContextClient customerContextClient(
             AuthorizedClientServiceOAuth2AuthorizedClientManager manager,
-            ObjectProvider<LoadBalancerInterceptor> loadBalancerInterceptor) {
+            ObjectProvider<LoadBalancerClient> loadBalancerClient,
+            ObjectProvider<LoadBalancerRequestFactory> loadBalancerRequestFactory,
+            @Value("${homecare.booking.client-connect-timeout:PT2S}") Duration connectTimeout,
+            @Value("${homecare.booking.client-read-timeout:PT5S}") Duration readTimeout) {
         return buildInternalClient(
-                "http://customer-service", CustomerContextClient.class, manager, loadBalancerInterceptor);
+                "http://customer-service",
+                CustomerContextClient.class,
+                manager,
+                loadBalancerClient,
+                loadBalancerRequestFactory,
+                connectTimeout,
+                readTimeout);
     }
 }

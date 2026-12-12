@@ -23,6 +23,7 @@ import vn.homecare.payment.client.BookingAmountClient;
 import vn.homecare.payment.client.BookingAmountView;
 import vn.homecare.payment.client.BookingShiftView;
 import vn.homecare.payment.client.MomoGateway;
+import vn.homecare.payment.client.PaymentClientExecutor;
 import vn.homecare.payment.client.PaymentGateway;
 import vn.homecare.payment.client.VnpayGateway;
 import vn.homecare.payment.config.PaymentProperties;
@@ -57,6 +58,7 @@ public class PaymentServiceImpl implements PaymentService {
     private final PaymentRepository paymentRepository;
     private final InvoiceRepository invoiceRepository;
     private final BookingAmountClient bookingAmountClient;
+    private final PaymentClientExecutor clientExecutor;
     private final VnpayGateway vnpayGateway;
     private final MomoGateway momoGateway;
     private final WalletService walletService;
@@ -70,6 +72,7 @@ public class PaymentServiceImpl implements PaymentService {
             PaymentRepository paymentRepository,
             InvoiceRepository invoiceRepository,
             BookingAmountClient bookingAmountClient,
+            PaymentClientExecutor clientExecutor,
             VnpayGateway vnpayGateway,
             MomoGateway momoGateway,
             WalletService walletService,
@@ -81,6 +84,7 @@ public class PaymentServiceImpl implements PaymentService {
         this.paymentRepository = paymentRepository;
         this.invoiceRepository = invoiceRepository;
         this.bookingAmountClient = bookingAmountClient;
+        this.clientExecutor = clientExecutor;
         this.vnpayGateway = vnpayGateway;
         this.momoGateway = momoGateway;
         this.walletService = walletService;
@@ -94,7 +98,7 @@ public class PaymentServiceImpl implements PaymentService {
     @Override
     @Transactional
     public PaymentRedirectResponse createPayment(Jwt jwt, CreatePaymentRequest request, String clientIp) {
-        BookingAmountView booking = bookingAmountClient.getBooking(request.bookingId());
+        BookingAmountView booking = fetchBooking(request.bookingId());
         if (!"PENDING_PAYMENT".equals(booking.status()) || booking.totalVnd() <= 0) {
             throw new BusinessException(
                     HttpStatus.UNPROCESSABLE_CONTENT,
@@ -129,7 +133,7 @@ public class PaymentServiceImpl implements PaymentService {
     @Transactional
     public PaymentRedirectResponse createAdditionalPayment(
             Jwt jwt, UUID bookingId, CreateAdditionalPaymentRequest request, String clientIp) {
-        BookingAmountView booking = bookingAmountClient.getBooking(bookingId);
+        BookingAmountView booking = fetchBooking(bookingId);
         UUID actorId = PaymentActor.accountId(jwt);
         if (!booking.customerId().equals(actorId)) {
             throw new BusinessException(HttpStatus.FORBIDDEN, "ACCESS_DENIED", "Đơn không thuộc tài khoản của bạn.");
@@ -150,7 +154,13 @@ public class PaymentServiceImpl implements PaymentService {
     @Override
     @Transactional
     public PaymentRedirectResponse createTip(Jwt jwt, CreateTipRequest request, String clientIp) {
-        BookingShiftView shift = bookingAmountClient.getShift(request.shiftId());
+        BookingShiftView shift = clientExecutor.execute(
+                "booking-service",
+                () -> bookingAmountClient.getShift(request.shiftId()),
+                "SHIFT_NOT_FOUND",
+                "Không tìm thấy ca chăm sóc.",
+                "BOOKING_SERVICE_UNAVAILABLE",
+                "Không thể kết nối tới dịch vụ đặt lịch lúc này.");
         UUID actorId = PaymentActor.accountId(jwt);
         if (!shift.customerId().equals(actorId) || !shift.bookingId().equals(request.bookingId())) {
             throw new BusinessException(HttpStatus.FORBIDDEN, "ACCESS_DENIED", "Bạn không có quyền tip cho ca này.");
@@ -214,6 +224,16 @@ public class PaymentServiceImpl implements PaymentService {
                     "account.deletion-objected",
                     new AccountDeletionObjectedEvent(accountId, "payment-service", "WALLET_NOT_EMPTY"));
         }
+    }
+
+    private BookingAmountView fetchBooking(UUID bookingId) {
+        return clientExecutor.execute(
+                "booking-service",
+                () -> bookingAmountClient.getBooking(bookingId),
+                "BOOKING_NOT_FOUND",
+                "Không tìm thấy đơn đặt lịch.",
+                "BOOKING_SERVICE_UNAVAILABLE",
+                "Không thể kết nối tới dịch vụ đặt lịch lúc này.");
     }
 
     private PaymentRedirectResponse persistAndSign(
