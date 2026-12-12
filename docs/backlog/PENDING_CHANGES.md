@@ -11,4 +11,5 @@ Người điều khiển AI chuyển từng mục lên Sheet, sau đó xóa mụ
 
 ## Thay đổi đang chờ
 
-(trống)
+| Sheet | ID / dòng | Cột | Giá trị cũ | Giá trị mới | Lý do | Người/AI | Ngày |
+|---|---|---|---|---|---|---|---|

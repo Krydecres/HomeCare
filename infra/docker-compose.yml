@@ -240,7 +240,14 @@ services:
   booking-service:
     <<: *service
     build: { context: ../backend, args: { MODULE: booking-service } }
-    environment: { <<: *service-env, DB_USERNAME: booking_svc, DB_PASSWORD: "${DB_PASSWORD_BOOKING}" }
+    environment:
+      <<: *service-env
+      DB_USERNAME: booking_svc
+      DB_PASSWORD: "${DB_PASSWORD_BOOKING}"
+      REDIS_HOST: redis
+      REDIS_PASSWORD: "${REDIS_PASSWORD}"
+      KC_SECRET_BOOKING_SERVICE: "${KC_SECRET_BOOKING_SERVICE}"
+      KEYCLOAK_INTERNAL_URL: http://keycloak:8080
   dispatch-service:
     <<: *service
     build: { context: ../backend, args: { MODULE: dispatch-service } }
@@ -252,7 +259,12 @@ services:
   payment-service:
     <<: *service
     build: { context: ../backend, args: { MODULE: payment-service } }
-    environment: { <<: *service-env, DB_USERNAME: payment_svc, DB_PASSWORD: "${DB_PASSWORD_PAYMENT}" }
+    environment:
+      <<: *service-env
+      DB_USERNAME: payment_svc
+      DB_PASSWORD: "${DB_PASSWORD_PAYMENT}"
+      KC_SECRET_PAYMENT_SERVICE: "${KC_SECRET_PAYMENT_SERVICE:-dev-secret}"
+      KEYCLOAK_INTERNAL_URL: http://keycloak:8080
   notification-service:
     <<: *service
     build: { context: ../backend, args: { MODULE: notification-service } }
