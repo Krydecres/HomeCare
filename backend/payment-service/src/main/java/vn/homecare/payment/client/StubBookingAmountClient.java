@@ -24,7 +24,7 @@ public class StubBookingAmountClient implements BookingAmountClient {
                 2,
                 500_000L,
                 "21550",
-                Instant.now(),
+                Instant.now().plusSeconds(900),
                 List.of());
     }
 

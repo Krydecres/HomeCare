@@ -16,7 +16,7 @@ public record BookingAmountView(
         int policyVersion,
         long totalVnd,
         String wardCode,
-        Instant createdAt,
+        Instant paymentExpiresAt,
         List<BookingShiftSummary> shifts) {
 
     public record BookingShiftSummary(

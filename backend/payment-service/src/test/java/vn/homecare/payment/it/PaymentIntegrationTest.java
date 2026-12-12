@@ -134,7 +134,7 @@ class PaymentIntegrationTest {
                         2,
                         500_000L,
                         "21550",
-                        Instant.now(),
+                        Instant.now().plusSeconds(900),
                         List.of()));
         when(bookingAmountClient.getShift(shiftId))
                 .thenReturn(new BookingShiftView(
@@ -160,7 +160,7 @@ class PaymentIntegrationTest {
                         2,
                         Map.of(),
                         Map.of("C3", 2000),
-                        2000,
+                        500,
                         10_000L,
                         100_000L,
                         24,
