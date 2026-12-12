@@ -12,6 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 import vn.homecare.common.audit.AuditEventRecorder;
 import vn.homecare.common.exception.BusinessException;
 import vn.homecare.common.exception.GlobalExceptionHandler;
+import vn.homecare.common.outbox.OutboxEventRecorder;
 import vn.homecare.identity.client.KeycloakAdminClient;
 import vn.homecare.identity.client.KeycloakRole;
 import vn.homecare.identity.client.KeycloakUser;
@@ -30,6 +31,7 @@ public class RoleGrantServiceImpl implements RoleGrantService {
     private final AccountRoleRepository accountRoleRepository;
     private final KeycloakAdminClient keycloak;
     private final AuditEventRecorder audit;
+    private final OutboxEventRecorder outbox;
     private final Clock clock;
 
     public RoleGrantServiceImpl(
@@ -37,11 +39,13 @@ public class RoleGrantServiceImpl implements RoleGrantService {
             AccountRoleRepository accountRoleRepository,
             KeycloakAdminClient keycloak,
             AuditEventRecorder audit,
+            OutboxEventRecorder outbox,
             Clock clock) {
         this.accountRepository = accountRepository;
         this.accountRoleRepository = accountRoleRepository;
         this.keycloak = keycloak;
         this.audit = audit;
+        this.outbox = outbox;
         this.clock = clock;
     }
 
@@ -73,6 +77,8 @@ public class RoleGrantServiceImpl implements RoleGrantService {
         accountRoleRepository.save(new AccountRole(accountId, role, partnerOrgId, grantedBy, Instant.now(clock)));
         keycloak.addRealmRoles(account.getKeycloakUserId(), List.of(realmRole(role)));
         audit.record("ROLE_GRANTED", "Account", accountId, role.name());
+        // notification-service keeps its broadcast audience by role (US-13-007).
+        outbox.record("Account", accountId, "account.roles-changed", roleChange(accountId, role, true));
     }
 
     @Override
@@ -89,6 +95,7 @@ public class RoleGrantServiceImpl implements RoleGrantService {
         // US-01-009: permissions shrink immediately – every session must log in again.
         keycloak.logoutAllSessions(account.getKeycloakUserId());
         audit.record("ROLE_REVOKED", "Account", accountId, role.name() + ": " + reason);
+        outbox.record("Account", accountId, "account.roles-changed", roleChange(accountId, role, false));
     }
 
     private Account account(UUID accountId) {
@@ -117,5 +124,13 @@ public class RoleGrantServiceImpl implements RoleGrantService {
             throw new BusinessException(
                     HttpStatus.BAD_REQUEST, GlobalExceptionHandler.VALIDATION_FAILED, "Giá trị không hợp lệ: " + value);
         }
+    }
+
+    private static Map<String, Object> roleChange(UUID accountId, AppRole role, boolean granted) {
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("accountId", accountId);
+        payload.put("role", role.name());
+        payload.put("granted", granted);
+        return payload;
     }
 }

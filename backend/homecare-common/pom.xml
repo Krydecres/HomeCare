@@ -116,6 +116,12 @@
                         <goals>
                             <goal>test-jar</goal>
                         </goals>
+                        <configuration>
+                            <!-- Only the shared test code; the test migration would clash with each service's own. -->
+                            <excludes>
+                                <exclude>db/**</exclude>
+                            </excludes>
+                        </configuration>
                     </execution>
                 </executions>
             </plugin>

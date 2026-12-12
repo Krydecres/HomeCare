@@ -159,7 +159,7 @@ class IdentityIntegrationTest {
         assertThat(jdbc.queryForObject(
                         "select phone_enc from identity.accounts where keycloak_user_id = 'kc-tuan'", String.class))
                 .as("phone is encrypted at rest")
-                .startsWith("v1:")
+                .startsWith("v2:k1:")
                 .doesNotContain("0912345678");
         assertThat(jdbc.queryForObject("select count(*) from identity.consents", Integer.class))
                 .isGreaterThanOrEqualTo(2);
@@ -231,5 +231,22 @@ class IdentityIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.maskedDestination").value("096*****33"));
         verify(otpSender, never()).send(eq("0966000333"), anyString(), any());
+    }
+
+    @Test
+    @DisplayName("Xuất OpenAPI của service cho web (scripts/gen-api-types.py → frontend/src/shared/api/schema.d.ts)")
+    void exportsOpenApi() throws Exception {
+        String spec = mvc.perform(
+                        org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/v3/api-docs")
+                                .with(org.springframework.security.test.web.servlet.request
+                                        .SecurityMockMvcRequestPostProcessors.jwt()))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status()
+                        .isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+        java.nio.file.Path out = java.nio.file.Path.of("target", "openapi", "identity-service.json");
+        java.nio.file.Files.createDirectories(out.getParent());
+        java.nio.file.Files.writeString(out, spec);
     }
 }

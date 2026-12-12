@@ -40,9 +40,10 @@ public class RateLimitConfig {
     public FilterRegistrationBean<RateLimitFilter> rateLimitFilter(
             ProxyManager<byte[]> rateLimitBuckets,
             @Value("${homecare.rate-limit.api-per-minute:120}") long apiPerMinute,
-            @Value("${homecare.rate-limit.sensitive-per-ten-minutes:10}") long sensitivePerTenMinutes) {
+            @Value("${homecare.rate-limit.sensitive-per-ten-minutes:10}") long sensitivePerTenMinutes,
+            @Value("${homecare.rate-limit.otp-per-day-per-ip:20}") long otpPerDayPerIp) {
         FilterRegistrationBean<RateLimitFilter> registration = new FilterRegistrationBean<>(
-                new RateLimitFilter(rateLimitBuckets, apiPerMinute, sensitivePerTenMinutes));
+                new RateLimitFilter(rateLimitBuckets, apiPerMinute, sensitivePerTenMinutes, otpPerDayPerIp));
         // Spring Security's filter chain runs at order -100; run right after it so the account is known.
         registration.setOrder(-99);
         return registration;

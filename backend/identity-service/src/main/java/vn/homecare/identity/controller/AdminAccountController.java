@@ -3,6 +3,7 @@ package vn.homecare.identity.controller;
 import jakarta.validation.Valid;
 import java.util.Map;
 import java.util.UUID;
+import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.data.domain.Page;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -38,7 +39,7 @@ public class AdminAccountController {
 
     @GetMapping("/accounts")
     @PreAuthorize("hasRole('ADMIN')")
-    public Page<AccountSummaryResponse> searchAccounts(@Valid AccountSearchRequest request) {
+    public Page<AccountSummaryResponse> searchAccounts(@ParameterObject @Valid AccountSearchRequest request) {
         return accountService.search(request);
     }
 

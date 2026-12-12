@@ -106,6 +106,10 @@ service_clients = [{
     "directAccessGrantsEnabled": False,
     "serviceAccountsEnabled": True,
     "protocolMappers": [mapper_roles(), mapper_audience()],
+    # Keycloak 26.x Admin REST API only accepts tokens with scope kc-admin-api (it also adds the
+    # "<host>/admin/realms/homecare" audience). Only identity-service calls the Admin API (US-15-007).
+    **({"defaultClientScopes": ["web-origins", "acr", "profile", "roles", "basic", "email", "kc-admin-api"]}
+       if s == "identity-service" else {}),
 } for s in SERVICES]
 
 service_account_users = [{

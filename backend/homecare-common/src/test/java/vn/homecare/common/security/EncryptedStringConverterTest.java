@@ -22,7 +22,7 @@ class EncryptedStringConverterTest {
         EncryptedStringConverter converter = new EncryptedStringConverter(newKey());
         String stored = converter.convertToDatabaseColumn("Dị ứng penicillin");
 
-        assertThat(stored).startsWith("v1:").doesNotContain("penicillin");
+        assertThat(stored).startsWith("v2:k1:").doesNotContain("penicillin");
         assertThat(converter.convertToEntityAttribute(stored)).isEqualTo("Dị ứng penicillin");
     }
 
@@ -56,5 +56,34 @@ class EncryptedStringConverterTest {
     void rejectsShortKey() {
         String shortKey = Base64.getEncoder().encodeToString(new byte[16]);
         assertThatThrownBy(() -> new EncryptedStringConverter(shortKey)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    @DisplayName(
+            "TC-US-14-004-1: xoay khóa – dữ liệu cũ (v1 và v2 khóa cũ) vẫn đọc được, dữ liệu mới ghi bằng khóa mới")
+    void keyRotation() {
+        String oldKey = newKey();
+        String newKey = newKey();
+        EncryptedStringConverter before = new EncryptedStringConverter(oldKey, "k1", null);
+        String writtenV2 = before.convertToDatabaseColumn("CCCD 079090001234");
+        String legacyV1 = "v1:" + before.convertToDatabaseColumn("legacy").substring("v2:k1:".length());
+
+        EncryptedStringConverter after = new EncryptedStringConverter(newKey, "k2", "k1=" + oldKey);
+
+        assertThat(after.convertToEntityAttribute(writtenV2)).isEqualTo("CCCD 079090001234");
+        assertThat(after.convertToEntityAttribute(legacyV1)).isEqualTo("legacy");
+        assertThat(after.convertToDatabaseColumn("x")).startsWith("v2:k2:");
+        EncryptedStringConverter forgotten = new EncryptedStringConverter(newKey, "k2", null);
+        assertThatThrownBy(() -> forgotten.convertToEntityAttribute(writtenV2))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("key id");
+    }
+
+    @Test
+    void rejectsBadKeyIdOrList() {
+        assertThatThrownBy(() -> new EncryptedStringConverter(newKey(), "bad id!", null))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new EncryptedStringConverter(newKey(), "k2", "no-equals-sign"))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 }
