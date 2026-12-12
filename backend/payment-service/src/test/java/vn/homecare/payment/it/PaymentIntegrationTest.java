@@ -248,7 +248,7 @@ class PaymentIntegrationTest {
                 "SELECT account_number_enc FROM payment.bank_accounts WHERE owner_id = ?::uuid",
                 String.class,
                 caregiverId.toString());
-        assertThat(encAcc).startsWith("v1:");
+        assertThat(encAcc).startsWith("v2:");
 
         // Partner settlement visible without customer PII
         var partnerToken = jwt().jwt(j -> j.subject("kc-partner")

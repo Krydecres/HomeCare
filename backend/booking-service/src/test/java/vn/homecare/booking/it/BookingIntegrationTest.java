@@ -326,7 +326,7 @@ class BookingIntegrationTest {
 
         String rawFileKeyInDb = jdbc.queryForObject(
                 "SELECT file_key_enc FROM booking.prescriptions WHERE booking_id = ?::uuid", String.class, ltBookingId);
-        assertThat(rawFileKeyInDb).startsWith("v1:");
+        assertThat(rawFileKeyInDb).startsWith("v2:");
 
         mvc.perform(post("/api/v1/bookings/" + ltBookingId + "/reschedule")
                         .with(customerToken)
