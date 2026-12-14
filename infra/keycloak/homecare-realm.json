@@ -246,6 +246,15 @@
             "introspection.token.claim": "true"
           }
         }
+      ],
+      "defaultClientScopes": [
+        "web-origins",
+        "acr",
+        "profile",
+        "roles",
+        "basic",
+        "email",
+        "kc-admin-api"
       ]
     },
     {

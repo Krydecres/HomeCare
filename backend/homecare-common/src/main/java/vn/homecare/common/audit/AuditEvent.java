@@ -13,6 +13,25 @@ import java.util.UUID;
  * @param resourceType entity name, e.g. {@code CareRecipient}
  * @param resourceId id of the record touched
  * @param reason mandatory for sensitive reads by staff (US-14-005), otherwise null
+ * @param ipHash keyed hash (LookupHasher) of the client IP of the request, null for background jobs (DD-0138)
  */
 public record AuditEvent(
-        String actorId, List<String> actorRoles, String action, String resourceType, UUID resourceId, String reason) {}
+        String actorId,
+        List<String> actorRoles,
+        String action,
+        String resourceType,
+        UUID resourceId,
+        String reason,
+        String ipHash) {
+
+    /** Without client IP (kept so code written before US-13-004 still compiles). */
+    public AuditEvent(
+            String actorId,
+            List<String> actorRoles,
+            String action,
+            String resourceType,
+            UUID resourceId,
+            String reason) {
+        this(actorId, actorRoles, action, resourceType, resourceId, reason, null);
+    }
+}

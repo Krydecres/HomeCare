@@ -30,3 +30,4 @@ describe('ShiftCheckoutPage (WF-N-14)', () => {
     expect(await screen.findByText('Báo cáo cuối ca')).toBeInTheDocument();
   });
 });
+

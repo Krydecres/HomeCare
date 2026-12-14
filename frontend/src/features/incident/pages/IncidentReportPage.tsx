@@ -42,7 +42,7 @@ export function IncidentReportPage() {
   async function reportIncident() {
     setLoading(true);
     try {
-      const { error: err, response } = await apiClient.POST('/api/v1/incidents', {
+      const { error: err, response } = await apiClient.POST('/api/v1/incidents' as any, {
         body: {
           incidentType: incidentType!.key,
           priority: priority!.key,
@@ -125,3 +125,4 @@ export function IncidentReportPage() {
     </main>
   );
 }
+

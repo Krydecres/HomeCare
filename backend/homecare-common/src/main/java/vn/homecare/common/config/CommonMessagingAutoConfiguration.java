@@ -4,6 +4,7 @@ import jakarta.persistence.EntityManagerFactory;
 import java.time.Clock;
 import org.springframework.amqp.core.TopicExchange;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.AutoConfigurationPackage;
@@ -21,6 +22,7 @@ import vn.homecare.common.outbox.OutboxEvent;
 import vn.homecare.common.outbox.OutboxEventRecorder;
 import vn.homecare.common.outbox.OutboxEventRepository;
 import vn.homecare.common.outbox.OutboxPublisher;
+import vn.homecare.common.security.LookupHasher;
 
 /**
  * Transactional Outbox + idempotent consumer for every service with a database (R-09, US-15-004). Registers the
@@ -71,8 +73,9 @@ public class CommonMessagingAutoConfiguration {
     @Bean
     @ConditionalOnClass(
             name = "org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken")
-    public AuditEventRecorder auditEventRecorder(OutboxEventRecorder outboxEventRecorder) {
-        return new AuditEventRecorder(outboxEventRecorder);
+    public AuditEventRecorder auditEventRecorder(
+            OutboxEventRecorder outboxEventRecorder, ObjectProvider<LookupHasher> lookupHasher) {
+        return new AuditEventRecorder(outboxEventRecorder, lookupHasher.getIfAvailable());
     }
 
     @Bean

@@ -1,7 +1,20 @@
 # HANDOFF – Dự án HomeCare (dán nguyên file này vào phiên AI mới)
 
-> Cập nhật: 24/11/2026. Người điều khiển: TV1 (Phạm Hữu Đức) – chủ dự án, security lead, người vẽ toàn bộ wireframe.
+> Cập nhật: 01/12/2026. Người điều khiển: TV1 (Phạm Hữu Đức) – chủ dự án, security lead, người vẽ toàn bộ wireframe.
 > Trả lời bằng tiếng Việt. Code/tên/commit bằng tiếng Anh.
+
+## 0. Trạng thái gói C1 (TV1) – 01/12/2026
+
+- Toàn bộ story gói C1 đã code (nhánh `feat/c1-tv1-package`, story ở 04 = Review; CL-0031 → CL-0035):
+  identity (US-01-*, US-14-001→003, 007, 008), notification-service (EP11, US-13-007), report-service (US-13-001→005),
+  gateway `GET /api/v1/me/ws-ticket` (OQ-042 đã chốt phương án a), 13 trang React (WF-S-02→S-09, A-01, A-06→A-08, `/e/:token`).
+- Realtime: web → nginx/Vite `/ws` → notification-service (STOMP), xác thực bằng vé 1 lần. Hook `useRealtime` ở
+  `frontend/src/features/notification/api/useRealtime.ts`. Event và trường payload các gói khác cần phát: `docs/contracts/C1_EVENT_FIELDS.md` (OQ-045).
+- Kiểu TypeScript sinh từ springdoc: chạy test backend (mỗi IT có `exportsOpenApi`) rồi `python scripts/gen-api-types.py`.
+- Đang chờ gói khác: TV2 – API-SV05-017 cho notification-service + nhúng `NotificationTemplateEditor`/`BroadcastComposer`
+  vào PolicyAdminPage WF-A-05 (OQ-046); TV2–TV5 – trường payload (OQ-045); TV5 – chặn xóa tài khoản khi còn đơn/ví (OQ-044).
+- Env mới (scripts/init-dev-env.py tự sinh): `WS_TICKET_SECRET`; `WEB_PUSH_VAPID_*` để trống = notification-service tự sinh khóa.
+- Runbook rò rỉ dữ liệu: `docs/runbooks/DATA_BREACH.md`.
 
 ## 1. Nguồn sự thật (đọc trước khi làm bất cứ gì)
 - Google Sheet "BacklogSOA": https://docs.google.com/spreadsheets/d/1vDcaNERk0rVuWwJB1E1nSSgjEPIZZiWqv06KFli6ick

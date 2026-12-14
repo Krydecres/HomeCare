@@ -55,7 +55,7 @@ Bước 5,"Phụ thuộc gói khác chưa xong → viết client theo 10_API_Con
 Bước 6,"Dùng AI → dán prompt P-2 (cuối sheet 01). Đổi tên → cập nhật 11 (cột 'Tên cũ', Renamed) + 15_Change_Log trong cùng PR (+10 nếu đổi hợp đồng gói khác đang dùng)","R-11, P-2"
 Bước 7,Chạy build + unit/integration test + ArchUnit + pnpm lint / typecheck / Vitest + Playwright (1440 & 390) + scripts/check-naming.py; tạo PR theo .github/pull_request_template.md,"R-20, R-34"
 Bước 8,"CI xanh → TỰ MERGE. Security lõi (Keycloak, gateway, src/app, callback thanh toán/payout, cấp role CAREGIVER) → TV1 review trong 48h, quá hạn thì merge và TV1 hậu kiểm","R-34, R-35"
-Bước 9,"Ghi 15_Change_Log; AI báo cáo cuối phiên. Hậu kiểm chéo hàng tuần (sheet 18, cột J): thấy lỗi thì mở issue/PR sửa","R-24, R-26"
+Bước 9,"Ghi 15_Change_Log; TỰ đổi story sang Done khi đủ AC + CI xanh (không cần phiếu approve, R-39); AI báo cáo cuối phiên. Hậu kiểm chéo hàng tuần (sheet 18, cột J): thấy lỗi thì mở issue/PR sửa, không lùi trạng thái story","R-24, R-26, R-39"
 ,,
 QUY ƯỚC CHUNG,,
 Mô tả nghiệp vụ,Tiếng Việt,

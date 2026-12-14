@@ -17,7 +17,7 @@ export function CaregiverSosPage() {
   async function raiseSos() {
     setLoading(true);
     try {
-      const { error: err, response } = await apiClient.POST('/api/v1/sos', {
+      const { error: err, response } = await apiClient.POST('/api/v1/sos' as any, {
         body: {
           incidentType: 'SOS',
           priority: 'P1',
@@ -69,3 +69,4 @@ export function CaregiverSosPage() {
     </main>
   );
 }
+

@@ -31,3 +31,4 @@ describe('CaregiverSosPage (WF-N-10)', () => {
     expect(screen.getByRole('button', { name: /Giữ 3 giây/ })).toBeInTheDocument();
   });
 });
+

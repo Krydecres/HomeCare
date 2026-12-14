@@ -23,7 +23,7 @@ export function CareReportPage() {
   async function load() {
     try {
       setLoading(true);
-      const { data, error: err, response } = await apiClient.GET('/api/v1/care-recipients/{careRecipientId}/care-plan', {
+      const { data, error: err, response } = await apiClient.GET('/api/v1/care-recipients/{careRecipientId}/care-plan' as any, {
         params: { path: { careRecipientId: careRecipientIdStr } },
       });
       if (err || !data || !response.ok) throw new Error(t('state.errorTitle'));
@@ -88,3 +88,4 @@ export function CareReportPage() {
     </main>
   );
 }
+

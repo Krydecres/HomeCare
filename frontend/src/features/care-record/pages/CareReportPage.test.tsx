@@ -30,3 +30,4 @@ describe('CareReportPage (WF-C-12)', () => {
     expect(await screen.findByText('ACTIVE')).toBeInTheDocument();
   });
 });
+

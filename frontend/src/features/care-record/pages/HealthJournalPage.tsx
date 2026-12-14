@@ -33,7 +33,7 @@ export function HealthJournalPage() {
   async function load() {
     try {
       setLoading(true);
-      const { data, error: err, response } = await apiClient.GET('/api/v1/care-recipients/{id}/health-log', {
+      const { data, error: err, response } = await apiClient.GET('/api/v1/care-recipients/{id}/health-log' as any, {
         params: { path: { id: '22222222-2222-2222-2222-222222222222' } },
       });
       if (err || !data || !response.ok) throw new Error(t('state.errorTitle'));
@@ -107,3 +107,4 @@ export function HealthJournalPage() {
     </main>
   );
 }
+

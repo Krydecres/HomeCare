@@ -42,6 +42,7 @@ import vn.homecare.identity.service.WebPushSubscriptionService;
     ConsentController.class,
     DeviceController.class,
     InternalRoleController.class,
+    InternalAccountController.class,
     OtpController.class
 })
 @ImportAutoConfiguration({CommonSecurityAutoConfiguration.class, CommonWebAutoConfiguration.class})
@@ -76,6 +77,9 @@ class IdentitySecurityTest {
 
     @MockitoBean
     RoleGrantService roleGrantService;
+
+    @MockitoBean
+    vn.homecare.identity.service.NotificationContactService notificationContactService;
 
     private static MockHttpServletRequestBuilder json(MockHttpServletRequestBuilder builder, String body) {
         return builder.contentType(MediaType.APPLICATION_JSON).content(body);
@@ -169,5 +173,24 @@ class IdentitySecurityTest {
         mvc.perform(json(post("/api/v1/accounts/customers"), "{\"phone\":\"123\"}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errorCode").value("VALIDATION_FAILED"));
+    }
+
+    @Test
+    @DisplayName(
+            "TC-US-11-001-5: chỉ service account notification-service đọc liên hệ / đăng ký push (403 cho còn lại)")
+    void onlyNotificationServiceReadsContacts() throws Exception {
+        String path = "/internal/v1/accounts/" + UUID.randomUUID() + "/contact";
+        mvc.perform(get(path).with(as("ADMIN"))).andExpect(status().isForbidden());
+        mvc.perform(get(path)
+                        .with(jwt().jwt(j -> j.claim("azp", "booking-service"))
+                                .authorities(new SimpleGrantedAuthority("ROLE_SYSTEM"))))
+                .andExpect(status().isForbidden());
+        mvc.perform(get(path)
+                        .with(jwt().jwt(j -> j.claim("azp", "notification-service"))
+                                .authorities(new SimpleGrantedAuthority("ROLE_SYSTEM"))))
+                .andExpect(status().isOk());
+        mvc.perform(delete("/internal/v1/web-push-subscriptions/" + UUID.randomUUID())
+                        .with(as("CUSTOMER")))
+                .andExpect(status().isForbidden());
     }
 }

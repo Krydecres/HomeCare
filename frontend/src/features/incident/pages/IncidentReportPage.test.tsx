@@ -32,3 +32,4 @@ describe('IncidentReportPage (WF-C-11)', () => {
     expect(screen.getByLabelText(/Mức độ ưu tiên/)).toBeInTheDocument();
   });
 });
+

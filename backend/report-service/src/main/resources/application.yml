@@ -27,6 +27,10 @@ spring:
         default_schema: report
         jdbc:
           time_zone: UTC
+  data:
+    web:
+      pageable:
+        serialization-mode: via-dto
   flyway:
     schemas: report
     default-schema: report
@@ -36,6 +40,15 @@ spring:
     port: ${RABBITMQ_PORT:5672}
     username: ${RABBITMQ_USERNAME:homecare}
     password: ${RABBITMQ_PASSWORD}
+    listener:
+      simple:
+        # US-11-007 / R-09: 3 attempts with backoff, then the message is rejected into <queue>.dlq.
+        default-requeue-rejected: false
+        retry:
+          enabled: true
+          max-attempts: 3
+          initial-interval: 1s
+          multiplier: 2
 
 eureka:
   client:
@@ -45,7 +58,13 @@ eureka:
     prefer-ip-address: true
 
 homecare:
+  report:
+    # Upper bound of rows in one CSV export (US-13-004, US-13-005).
+    export-max-rows: 10000
+    # Dashboard / gap thresholds (US-13-002): suggest actions when unfilled / requested exceeds this rate.
+    gap-alert-rate: 0.2
   security:
+    lookup-hash-key: ${HOMECARE_LOOKUP_HASH_KEY:}
     encryption-key: ${HOMECARE_ENCRYPTION_KEY:}
     jwt:
       issuer: ${KEYCLOAK_ISSUER:http://localhost:8180/realms/homecare}

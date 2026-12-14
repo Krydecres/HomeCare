@@ -310,6 +310,11 @@ public class AccountServiceImpl implements AccountService {
             return;
         }
         Account account = resolveCurrent(jwt);
+        if (!account.getId().toString().equals(jwt.getClaimAsString("accountId"))) {
+            // Self-heal: the Keycloak attribute was never written (Keycloak was unreachable when the account was
+            // linked). Called once per login; the gateway then re-authenticates so the tokens carry accountId.
+            setKeycloakAttribute(account, "accountId", account.getId().toString());
+        }
         String refHash = hasher.hash(sid);
         Instant now = Instant.now(clock);
         Optional<LoginSession> existing = loginSessionRepository.findBySessionRefHash(refHash);

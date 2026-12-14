@@ -31,3 +31,4 @@ describe('HealthJournalPage (WF-C-13)', () => {
     expect(await screen.findByText('Chưa có chỉ số sinh tồn nào được ghi nhận.')).toBeInTheDocument();
   });
 });
+

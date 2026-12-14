@@ -31,3 +31,4 @@ describe('LiveShiftPage (WF-C-14)', () => {
     expect(await within(screen.getByRole('main')).findByText('Lịch làm')).toBeInTheDocument();
   });
 });
+

@@ -59,7 +59,7 @@ export function IncidentDetailPage() {
   async function load() {
     try {
       setLoading(true);
-      const { data, error: err, response } = await apiClient.GET('/api/v1/incidents/{id}', {
+      const { data, error: err, response } = await apiClient.GET('/api/v1/incidents/{id}' as any, {
         params: { path: { id: idStr } },
       });
       if (err || !response.ok) throw new Error(t('state.errorTitle'));
@@ -78,7 +78,7 @@ export function IncidentDetailPage() {
 
   async function addAction() {
     try {
-      const { error: err, response } = await apiClient.POST('/api/v1/incidents/{id}/actions', {
+      const { error: err, response } = await apiClient.POST('/api/v1/incidents/{id}/actions' as any, {
         params: { path: { id: idStr } },
         body: { actionType: 'CHECK_PATIENT', note: actionNote },
       });
@@ -184,3 +184,4 @@ export function IncidentDetailPage() {
     </main>
   );
 }
+

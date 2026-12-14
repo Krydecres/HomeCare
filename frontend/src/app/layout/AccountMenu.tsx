@@ -8,7 +8,14 @@ import { resolveHomePath } from '../auth/roles';
 import { useModeStore } from '../auth/useModeStore';
 import type { Session } from '../auth/useSession';
 
-/** HcTopNav/AccountMenu (UI-17): mode switch for CAREGIVER accounts + logout (API-SV01-002). */
+/** Own-account pages for every role (WF-S-05, S-06, S-08). */
+const ACCOUNT_LINKS = [
+  { to: '/account', icon: 'manage_accounts', labelKey: 'nav.accountSettings' },
+  { to: '/notifications', icon: 'notifications', labelKey: 'nav.notifications' },
+  { to: '/account/privacy', icon: 'shield_person', labelKey: 'nav.privacy' },
+] as const;
+
+/** HcTopNav/AccountMenu (UI-17): own account pages, mode switch for CAREGIVER accounts + logout (API-SV01-002). */
 export function AccountMenu({ session }: { session: Session }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -52,6 +59,16 @@ export function AccountMenu({ session }: { session: Session }) {
               {mode === 'caregiver' ? t('auth.switchToCustomer') : t('auth.switchToCaregiver')}
             </DropdownMenu.Item>
           )}
+          {ACCOUNT_LINKS.map((link) => (
+            <DropdownMenu.Item
+              key={link.to}
+              onSelect={() => void navigate(link.to)}
+              className="flex min-h-hc-touch cursor-pointer items-center gap-hc-sm rounded-hc-sm px-hc-sm text-hc-body outline-none data-highlighted:bg-hc-neutral-subtle"
+            >
+              <HcIcon name={link.icon} dense />
+              {t(link.labelKey)}
+            </DropdownMenu.Item>
+          ))}
           <DropdownMenu.Item
             onSelect={() => void signOut()}
             className="flex min-h-hc-touch cursor-pointer items-center gap-hc-sm rounded-hc-sm px-hc-sm text-hc-body outline-none data-highlighted:bg-hc-neutral-subtle"

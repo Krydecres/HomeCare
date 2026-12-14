@@ -102,7 +102,7 @@ public class CommonSecurityAutoConfiguration {
         @Bean
         @ConditionalOnMissingBean
         public EncryptedStringConverter encryptedStringConverter(HomecareSecurityProperties properties) {
-            return new EncryptedStringConverter(properties.encryptionKey());
+            return new EncryptedStringConverter(properties);
         }
     }
 }

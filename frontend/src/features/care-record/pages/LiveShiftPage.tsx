@@ -23,7 +23,7 @@ export function LiveShiftPage() {
   async function load() {
     try {
       setLoading(true);
-      const { data, error: err, response } = await apiClient.GET('/api/v1/shifts/{shiftId}/visit', {
+      const { data, error: err, response } = await apiClient.GET('/api/v1/shifts/{shiftId}/visit' as any, {
         params: { path: { shiftId: shiftIdStr } },
       });
       if (err || !data || !response.ok) throw new Error(t('state.errorTitle'));
@@ -37,7 +37,7 @@ export function LiveShiftPage() {
 
   async function enRoute() {
     try {
-      const { data, error: err, response } = await apiClient.POST('/api/v1/shifts/{shiftId}/visit/en-route', {
+      const { data, error: err, response } = await apiClient.POST('/api/v1/shifts/{shiftId}/visit/en-route' as any, {
         params: { path: { shiftId: shiftIdStr } },
         body: { shiftId: shiftIdStr },
       });
@@ -50,7 +50,7 @@ export function LiveShiftPage() {
 
   async function checkIn() {
     try {
-      const { data, error: err, response } = await apiClient.POST('/api/v1/shifts/{shiftId}/visit/check-in', {
+      const { data, error: err, response } = await apiClient.POST('/api/v1/shifts/{shiftId}/visit/check-in' as any, {
         params: { path: { shiftId: shiftIdStr } },
         body: {
           shiftId: shiftIdStr,
@@ -125,3 +125,4 @@ export function LiveShiftPage() {
     </main>
   );
 }
+

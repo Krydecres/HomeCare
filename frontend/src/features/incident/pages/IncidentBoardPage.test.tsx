@@ -34,3 +34,4 @@ describe('IncidentBoardPage (WF-D-03)', () => {
     expect(screen.getByLabelText(/Ưu tiên/)).toBeInTheDocument();
   });
 });
+

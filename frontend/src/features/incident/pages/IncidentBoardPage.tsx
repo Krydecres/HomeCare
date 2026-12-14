@@ -51,7 +51,7 @@ export function IncidentBoardPage() {
       if (filterPriority) params.priority = filterPriority;
       if (filterStatus) params.status = filterStatus;
       if (filterType) params.incidentType = filterType;
-      const { data, error: err, response } = await apiClient.GET('/api/v1/incidents', {
+      const { data, error: err, response } = await apiClient.GET('/api/v1/incidents' as any, {
         params: { query: params },
       });
       if (err || !response.ok) throw new Error(t('state.errorTitle'));
@@ -129,3 +129,4 @@ export function IncidentBoardPage() {
     </main>
   );
 }
+

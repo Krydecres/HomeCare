@@ -36,3 +36,4 @@ describe('IncidentDetailPage (WF-D-04)', () => {
     expect(await screen.findByText('Hành động xử lý')).toBeInTheDocument();
   });
 });
+
