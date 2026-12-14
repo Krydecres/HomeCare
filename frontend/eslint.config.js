@@ -65,7 +65,7 @@ export default tseslint.config(
     rules: { 'no-restricted-syntax': 'off' },
   },
   {
-    files: ['src/shared/api/**', 'src/test/**', '**/*.test.{ts,tsx}', 'e2e/**'],
+    files: ['src/shared/api/**', 'src/shared/pwa/**', 'src/test/**', '**/*.test.{ts,tsx}', 'e2e/**'],
     rules: { 'no-restricted-globals': 'off' },
   },
   {

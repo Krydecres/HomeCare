@@ -8,7 +8,9 @@ import { createRoot } from 'react-dom/client';
 import { RouterProvider } from 'react-router';
 import { AppProviders } from './app/AppProviders';
 import { createAppRouter } from './app/router';
+import { registerPwaServiceWorker } from './shared/pwa/useOfflineQueue';
 
+registerPwaServiceWorker();
 const router = createAppRouter();
 
 createRoot(document.getElementById('root') as HTMLElement).render(
