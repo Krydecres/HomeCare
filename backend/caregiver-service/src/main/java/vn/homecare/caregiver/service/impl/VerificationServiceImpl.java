@@ -1,0 +1,253 @@
+package vn.homecare.caregiver.service.impl;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.time.Duration;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import vn.homecare.caregiver.dto.request.RecordCheckRequest;
+import vn.homecare.caregiver.dto.request.RejectVerificationRequest;
+import vn.homecare.caregiver.dto.request.VerificationQueueRequest;
+import vn.homecare.caregiver.client.IdentityRoleClient;
+import vn.homecare.caregiver.dto.response.CaregiverProfileResponse;
+import vn.homecare.caregiver.dto.response.VerificationCheckResponse;
+import vn.homecare.caregiver.dto.response.VerificationDetailResponse;
+import vn.homecare.caregiver.dto.response.VerificationDocumentResponse;
+import vn.homecare.caregiver.dto.response.VerificationQueueItemResponse;
+import vn.homecare.caregiver.dto.response.VerificationStatusResponse;
+import vn.homecare.caregiver.entity.Caregiver;
+import vn.homecare.caregiver.entity.CaregiverStatus;
+import vn.homecare.caregiver.entity.CaregiverType;
+import vn.homecare.caregiver.entity.CheckType;
+import vn.homecare.caregiver.entity.DocumentStatus;
+import vn.homecare.caregiver.entity.DocumentType;
+import vn.homecare.caregiver.entity.VerificationCheck;
+import vn.homecare.caregiver.entity.VerificationDocument;
+import vn.homecare.caregiver.mapper.CaregiverMapper;
+import vn.homecare.caregiver.repository.CaregiverRepository;
+import vn.homecare.caregiver.repository.CaregiverSuspensionRepository;
+import vn.homecare.caregiver.repository.CaregiverSkillRepository;
+import vn.homecare.caregiver.repository.VerificationCheckRepository;
+import vn.homecare.caregiver.repository.VerificationDocumentRepository;
+import vn.homecare.caregiver.repository.WorkHistoryRepository;
+import vn.homecare.caregiver.repository.StaffAffiliationRepository;
+import vn.homecare.caregiver.service.VerificationService;
+import vn.homecare.caregiver.entity.StaffAffiliation;
+import vn.homecare.common.audit.AuditEventRecorder;
+import vn.homecare.common.exception.BusinessException;
+import vn.homecare.common.outbox.OutboxEventRecorder;
+import vn.homecare.common.storage.FileStorageService;
+import org.springframework.beans.factory.annotation.Value;
+
+@Service
+public class VerificationServiceImpl implements VerificationService {
+    private final CaregiverRepository caregiverRepository;
+    private final VerificationDocumentRepository documentRepository;
+    private final VerificationCheckRepository checkRepository;
+    private final CaregiverSkillRepository skillRepository;
+    private final CaregiverMapper caregiverMapper;
+    private final AuditEventRecorder audit;
+    private final OutboxEventRecorder outbox;
+    private final IdentityRoleClient identityRoleClient;
+    private final CaregiverSuspensionRepository suspensionRepository;
+    private final FileStorageService fileStorage;
+    private final String privateBucket;
+    private final WorkHistoryRepository workHistoryRepository;
+    private final StaffAffiliationRepository affiliationRepository;
+
+    public VerificationServiceImpl(CaregiverRepository caregiverRepository,
+            VerificationDocumentRepository documentRepository, VerificationCheckRepository checkRepository,
+            CaregiverSkillRepository skillRepository, CaregiverMapper caregiverMapper, AuditEventRecorder audit,
+            OutboxEventRecorder outbox, IdentityRoleClient identityRoleClient, CaregiverSuspensionRepository suspensionRepository,
+            FileStorageService fileStorage, @Value("${homecare.storage.bucket:homecare-private}") String privateBucket,
+            WorkHistoryRepository workHistoryRepository, StaffAffiliationRepository affiliationRepository) {
+        this.caregiverRepository = caregiverRepository; this.documentRepository = documentRepository;
+        this.checkRepository = checkRepository; this.skillRepository = skillRepository;
+        this.caregiverMapper = caregiverMapper; this.audit = audit; this.outbox = outbox;
+        this.identityRoleClient = identityRoleClient;
+        this.suspensionRepository = suspensionRepository;
+        this.fileStorage = fileStorage;
+        this.privateBucket = privateBucket;
+        this.workHistoryRepository = workHistoryRepository;
+        this.affiliationRepository = affiliationRepository;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<VerificationQueueItemResponse> queue(VerificationQueueRequest request) {
+        int page = Math.max(0, request.page());
+        int size = Math.min(Math.max(request.size(), 1), 100);
+        return caregiverRepository.findAll().stream()
+                .filter(c -> c.getStatus() == CaregiverStatus.PENDING_VERIFICATION || c.getStatus() == CaregiverStatus.NEEDS_MORE_INFORMATION)
+                .filter(c -> request.status() == null || c.getStatus().name().equalsIgnoreCase(request.status()))
+                .filter(c -> request.caregiverType() == null || c.getCaregiverType().name().equalsIgnoreCase(request.caregiverType()))
+                .sorted(java.util.Comparator.comparing(Caregiver::getCreatedAt))
+                .skip((long) page * size).limit(size)
+                .map(c -> new VerificationQueueItemResponse(c.getId(), maskName(c.getFullName()), c.getCaregiverType().name(),
+                        c.getStatus().name(), c.getCreatedAt(), java.time.Duration.between(c.getCreatedAt(), Instant.now()).toDays()))
+                .toList();
+    }
+
+    @Override
+    @Transactional
+    public VerificationDetailResponse detail(UUID caregiverId) {
+        Caregiver caregiver = requireCaregiver(caregiverId);
+        List<VerificationDocumentResponse> docs = documentRepository.findByCaregiverId(caregiverId).stream()
+                .map(d -> new VerificationDocumentResponse(d.getId(), d.getDocumentType().name(), d.getStatus().name(),
+                        d.getFileKey() == null || d.getFileKey().startsWith("deleted/") ? null
+                                : fileStorage.presignedGetUrl(privateBucket, d.getFileKey(), Duration.ofMinutes(10)),
+                        maskDocumentNumber(d.getDocumentNumber()), d.getIssuedAt(), d.getExpiresAt(), d.getRejectReason()))
+                .toList();
+        List<VerificationCheckResponse> checks = checkRepository.findByCaregiverId(caregiverId).stream()
+                .map(c -> new VerificationCheckResponse(c.getId(), c.getCheckType().name(), c.getResult(), c.getScore(),
+                        c.getCheckedBy(), c.getCheckedAt(), c.getNote())).toList();
+        audit.record("CAREGIVER_VERIFICATION_DOCUMENTS_VIEWED", "Caregiver", caregiverId, "Short-lived private links issued to admin");
+        return new VerificationDetailResponse(caregiverId,
+                caregiverMapper.toProfile(caregiver, skillRepository.findByCaregiverId(caregiverId), workHistoryRepository.findByCaregiverId(caregiverId)),
+                docs, checks, checklist(caregiver, docs, checks));
+    }
+
+    @Override
+    @Transactional
+    public VerificationCheckResponse recordCheck(UUID caregiverId, UUID adminId, RecordCheckRequest request) {
+        Caregiver caregiver = requireCaregiver(caregiverId);
+        if (caregiver.getAccountId().equals(adminId)) throw new BusinessException(HttpStatus.FORBIDDEN,
+                "SELF_REVIEW_FORBIDDEN", "Không được tự kiểm tra hồ sơ của chính mình.");
+        CheckType type = parseCheckType(request.checkType());
+        VerificationCheck check = new VerificationCheck(); check.setCaregiverId(caregiverId); check.setCheckType(type);
+        check.setResult(request.result().toUpperCase(java.util.Locale.ROOT)); check.setScore(request.score());
+        check.setCheckedBy(adminId); check.setCheckedAt(Instant.now()); check.setNote(request.note());
+        VerificationCheck saved = checkRepository.save(check);
+        if (isPositive(saved.getResult())) verifyDocumentsFor(type, caregiverId, adminId);
+        audit.record("CAREGIVER_VERIFICATION_CHECK_RECORDED", "Caregiver", caregiverId, request.checkType() + ":" + request.result());
+        return new VerificationCheckResponse(saved.getId(), type.name(), saved.getResult(), saved.getScore(),
+                saved.getCheckedBy(), saved.getCheckedAt(), saved.getNote());
+    }
+
+    @Override
+    @Transactional
+    public VerificationStatusResponse forwardToPartner(UUID caregiverId, UUID adminId) {
+        Caregiver caregiver = requireCaregiver(caregiverId);
+        if (caregiver.getAccountId().equals(adminId)) throw new BusinessException(HttpStatus.FORBIDDEN,
+                "SELF_REVIEW_FORBIDDEN", "Không được duyệt hồ sơ của chính mình.");
+        if (caregiver.getPartnerOrgId() == null) throw new BusinessException(HttpStatus.CONFLICT,
+                "PARTNER_ORG_REQUIRED", "Hồ sơ phải chọn cơ sở đối tác trước khi chuyển duyệt.");
+        List<VerificationDocument> docs = documentRepository.findByCaregiverId(caregiverId);
+        List<VerificationCheck> checks = checkRepository.findByCaregiverId(caregiverId);
+        List<String> missing = checklist(caregiver, docs.stream().map(d -> new VerificationDocumentResponse(d.getId(),
+                d.getDocumentType().name(), d.getStatus().name(), null, null, d.getIssuedAt(), d.getExpiresAt(), d.getRejectReason())).toList(),
+                checks.stream().map(c -> new VerificationCheckResponse(c.getId(), c.getCheckType().name(), c.getResult(), c.getScore(), c.getCheckedBy(), c.getCheckedAt(), c.getNote())).toList());
+        if (!missing.isEmpty()) throw new BusinessException(HttpStatus.CONFLICT, "VERIFICATION_CHECKLIST_INCOMPLETE",
+                "Checklist chưa đạt: " + String.join(", ", missing));
+        if (caregiver.getStatus() != CaregiverStatus.PENDING_VERIFICATION
+                && caregiver.getStatus() != CaregiverStatus.NEEDS_MORE_INFORMATION)
+            throw new BusinessException(HttpStatus.CONFLICT, "CAREGIVER_NOT_READY_FOR_PARTNER_REVIEW",
+                    "Hồ sơ không ở trạng thái có thể chuyển cơ sở đối tác duyệt.");
+        if (caregiver.getCaregiverType() == CaregiverType.NURSE_MEDICAL) {
+            long distinctReviewers = checks.stream().filter(c -> c.getCheckType() == CheckType.PRACTICE_LICENSE && isPositive(c.getResult()))
+                    .map(VerificationCheck::getCheckedBy).distinct().count();
+            if (distinctReviewers < 2) throw new BusinessException(HttpStatus.CONFLICT, "FOUR_EYES_REQUIRED",
+                    "Đối chiếu giấy phép y tế cần hai người kiểm tra khác nhau.");
+        }
+        caregiver.setStatus(CaregiverStatus.AWAITING_PARTNER_APPROVAL);
+        caregiverRepository.save(caregiver);
+        StaffAffiliation application = new StaffAffiliation();
+        application.setCaregiverId(caregiverId); application.setPartnerOrgId(caregiver.getPartnerOrgId());
+        application.setStatus("PENDING"); affiliationRepository.save(application);
+        audit.record("CAREGIVER_FORWARDED_TO_PARTNER", "Caregiver", caregiverId, "Preliminary checklist passed");
+        return new VerificationStatusResponse(caregiverId, caregiver.getStatus().name(), List.of(), docs.stream()
+                .map(d -> new VerificationDocumentResponse(d.getId(), d.getDocumentType().name(), d.getStatus().name(), null,
+                        maskDocumentNumber(d.getDocumentNumber()), d.getIssuedAt(), d.getExpiresAt(), d.getRejectReason())).toList(), true);
+    }
+
+    @Override
+    @Transactional
+    public VerificationStatusResponse reject(UUID caregiverId, UUID adminId, RejectVerificationRequest request) {
+        Caregiver caregiver = requireCaregiver(caregiverId);
+        if (caregiver.getAccountId().equals(adminId)) throw new BusinessException(HttpStatus.FORBIDDEN,
+                "SELF_REVIEW_FORBIDDEN", "Không được duyệt hồ sơ của chính mình.");
+        caregiver.setStatus(CaregiverStatus.NEEDS_MORE_INFORMATION); caregiverRepository.save(caregiver);
+        Map<String, String> reasons = request.itemReasons() == null ? Map.of() : request.itemReasons();
+        for (VerificationDocument document : documentRepository.findByCaregiverId(caregiverId)) {
+            String reason = reasons.get(document.getDocumentType().name());
+            if (reason != null && !reason.isBlank()) {
+                document.setStatus(DocumentStatus.REJECTED); document.setReviewedBy(adminId);
+                document.setReviewedAt(Instant.now()); document.setRejectReason(reason.strip());
+                documentRepository.save(document);
+            }
+        }
+        audit.record("CAREGIVER_VERIFICATION_RETURNED", "Caregiver", caregiverId, request.reason());
+        return new VerificationStatusResponse(caregiverId, caregiver.getStatus().name(), List.of(request.reason()), List.of(), true);
+    }
+
+    @Override
+    @Transactional
+    public void suspend(UUID caregiverId, UUID adminId, String reason, boolean permanent, Instant until) {
+        Caregiver caregiver = requireCaregiver(caregiverId);
+        if (caregiver.getStatus() == CaregiverStatus.ACTIVE) {
+            identityRoleClient.revokeRole(caregiver.getAccountId(), "CAREGIVER", "CAREGIVER_SUSPENDED:" + reason);
+        }
+        if (permanent) caregiver.setStatus(CaregiverStatus.REVOKED);
+        else caregiver.setStatus(CaregiverStatus.SUSPENDED);
+        caregiverRepository.save(caregiver);
+        String reasonCode = reason.contains(":") ? reason.substring(0, reason.indexOf(':')) : reason;
+        String reasonText = reason.contains(":") ? reason.substring(reason.indexOf(':') + 1) : reason;
+        var suspension = new vn.homecare.caregiver.entity.CaregiverSuspension();
+        suspension.setCaregiverId(caregiverId); suspension.setReasonCode(reasonCode); suspension.setReason(reasonText);
+        suspension.setPermanent(permanent); suspension.setSuspendedUntil(until); suspension.setDecidedBy(adminId);
+        suspension.setSuspendedAt(Instant.now()); suspensionRepository.save(suspension);
+        outbox.record("Caregiver", caregiverId, "caregiver.suspended", Map.of("caregiverId", caregiverId,
+                "reasonCode", reasonCode, "permanent", permanent, "suspendedUntil", until == null ? "" : until.toString(),
+                "decidedBy", adminId));
+        audit.record("CAREGIVER_SUSPENDED", "Caregiver", caregiverId, reason);
+    }
+
+    private List<String> checklist(Caregiver caregiver, List<VerificationDocumentResponse> docs, List<VerificationCheckResponse> checks) {
+        java.util.LinkedHashSet<String> missing = new java.util.LinkedHashSet<>();
+        for (String required : List.of("IDENTITY_FRONT", "IDENTITY_BACK", "SELFIE", "CRIMINAL_RECORD", "HEALTH_CERTIFICATE")) {
+            if (docs.stream().noneMatch(d -> d.docType().equals(required) && "VERIFIED".equals(d.status()))) missing.add(required);
+        }
+        if (caregiver.getCaregiverType() == CaregiverType.NURSE_MEDICAL) {
+            for (String required : List.of("PRACTICE_LICENSE", "DIPLOMA")) {
+                if (docs.stream().noneMatch(d -> d.docType().equals(required) && "VERIFIED".equals(d.status()))) missing.add(required);
+            }
+        }
+        for (CheckType required : List.of(CheckType.EKYC, CheckType.EXPERIENCE, CheckType.CRIMINAL_RECORD,
+                CheckType.HEALTH_CERTIFICATE, CheckType.SKILL_TEST, CheckType.TRAINING, CheckType.INTERVIEW,
+                CheckType.BANK_ACCOUNT)) {
+            if (checks.stream().noneMatch(c -> c.checkType().equals(required.name()) && isPositive(c.result()))) missing.add(required.name());
+        }
+        return List.copyOf(missing);
+    }
+
+    private void verifyDocumentsFor(CheckType type, UUID caregiverId, UUID adminId) {
+        DocumentType documentType = switch (type) {
+            case EKYC -> null;
+            case PRACTICE_LICENSE -> DocumentType.PRACTICE_LICENSE;
+            case DIPLOMA -> DocumentType.DIPLOMA;
+            case CRIMINAL_RECORD -> DocumentType.CRIMINAL_RECORD;
+            case HEALTH_CERTIFICATE -> DocumentType.HEALTH_CERTIFICATE;
+            default -> null;
+        };
+        if (documentType == null) return;
+        for (VerificationDocument document : documentRepository.findByCaregiverIdAndDocumentType(caregiverId, documentType)) {
+            document.setStatus(DocumentStatus.VERIFIED); document.setReviewedBy(adminId); document.setReviewedAt(Instant.now());
+            document.setRejectReason(null); documentRepository.save(document);
+        }
+    }
+
+    private Caregiver requireCaregiver(UUID id) {
+        return caregiverRepository.findById(id).orElseThrow(() -> new BusinessException(HttpStatus.NOT_FOUND,
+                "CAREGIVER_NOT_FOUND", "Không tìm thấy hồ sơ nhân viên."));
+    }
+    private static CheckType parseCheckType(String value) {
+        try { return CheckType.valueOf(value.toUpperCase(java.util.Locale.ROOT)); }
+        catch (RuntimeException ex) { throw new BusinessException(HttpStatus.BAD_REQUEST, "CHECK_TYPE_INVALID", "Loại kiểm tra không hợp lệ."); }
+    }
+    private static boolean isPositive(String result) { return List.of("PASS", "MATCHED", "CLEAR", "VERIFIED", "APPROVED").contains(result); }
+    private static String maskName(String value) { return value == null ? "" : value.replaceAll("(\\s+\\S)$", " $1."); }
+    private static String maskDocumentNumber(String value) { return value == null || value.length() < 4 ? null : "••••" + value.substring(value.length() - 4); }
+}

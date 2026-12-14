@@ -1,0 +1,204 @@
+package vn.homecare.dispatch.service.impl;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import vn.homecare.common.audit.AuditEventRecorder;
+import vn.homecare.common.exception.BusinessException;
+import vn.homecare.common.outbox.OutboxEventRecorder;
+import vn.homecare.dispatch.client.CaregiverCandidateClient;
+import vn.homecare.dispatch.client.CatalogRequirementClient;
+import vn.homecare.dispatch.dto.request.CandidateSearchRequest;
+import vn.homecare.dispatch.dto.request.CreateDispatchRequest;
+import vn.homecare.dispatch.dto.response.CandidateResponse;
+import vn.homecare.dispatch.dto.response.ServiceRequirementResponse;
+import vn.homecare.dispatch.entity.CaregiverSnapshot;
+import vn.homecare.dispatch.entity.DispatchRequest;
+import vn.homecare.dispatch.entity.DispatchStatus;
+import vn.homecare.dispatch.repository.CaregiverSnapshotRepository;
+import vn.homecare.dispatch.repository.DispatchRequestRepository;
+import vn.homecare.dispatch.repository.ShiftOfferRepository;
+import vn.homecare.dispatch.repository.BusySlotRepository;
+import vn.homecare.dispatch.service.MatchingService;
+import vn.homecare.dispatch.service.OfferService;
+import vn.homecare.dispatch.service.WorkLimitService;
+@Service
+public class MatchingServiceImpl implements MatchingService {
+    private final DispatchRequestRepository dispatchRepository;
+    private final ShiftOfferRepository offerRepository;
+    private final BusySlotRepository busySlotRepository;
+    private final CaregiverSnapshotRepository snapshotRepository;
+    private final CaregiverCandidateClient caregiverClient;
+    private final CatalogRequirementClient catalogClient;
+    private final OfferService offerService;
+    private final OutboxEventRecorder outbox;
+    private final AuditEventRecorder audit;
+    private final WorkLimitService workLimitService;
+    public MatchingServiceImpl(DispatchRequestRepository dispatchRepository, ShiftOfferRepository offerRepository,
+            BusySlotRepository busySlotRepository, CaregiverSnapshotRepository snapshotRepository,
+            CaregiverCandidateClient caregiverClient, CatalogRequirementClient catalogClient, OfferService offerService,
+            OutboxEventRecorder outbox, AuditEventRecorder audit, WorkLimitService workLimitService) {
+        this.dispatchRepository = dispatchRepository; this.offerRepository = offerRepository;
+        this.busySlotRepository = busySlotRepository; this.snapshotRepository = snapshotRepository;
+        this.caregiverClient = caregiverClient; this.catalogClient = catalogClient;
+        this.offerService = offerService; this.outbox = outbox; this.audit = audit;
+        this.workLimitService = workLimitService;
+    }
+    @Override @Transactional
+    public DispatchRequest createAndMatch(CreateDispatchRequest input) {
+        var existing = dispatchRepository.findByShiftId(input.shiftId());
+        if (existing.isPresent()) return existing.get();
+        if (!input.startAt().isBefore(input.endAt()) || Duration.between(input.startAt(), input.endAt()).getSeconds() > 720 * 60L)
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "SHIFT_HOURS_LIMIT", "Ca phải dài từ 1 đến 12 giờ.");
+        DispatchRequest request = new DispatchRequest(); request.setShiftId(input.shiftId()); request.setBookingId(input.bookingId());
+        request.setServiceId(input.serviceId()); request.setServiceCode(input.serviceCode()); request.setStartAt(input.startAt());
+        request.setEndAt(input.endAt()); request.setLatitude(input.latitude()); request.setLongitude(input.longitude());
+        request.setRequiredSkills(input.requiredSkills() == null ? new String[0] : input.requiredSkills().toArray(String[]::new));
+        request.setRequiresMedicalLicense(input.requiresMedicalLicense());
+        request.setCustomerAcceptsNewCaregivers(input.customerAcceptsNewCaregivers());
+        request.setLivesAlone(input.livesAlone()); request.setHighDependency(input.highDependency());
+        request.setBlockedCaregiverIds(input.blockedCaregiverIds() == null ? new UUID[0] : input.blockedCaregiverIds().toArray(UUID[]::new));
+        Instant deadline = input.startAt().minus(input.urgent() ? Duration.ofMinutes(30) : Duration.ofHours(2));
+        request.setSearchDeadlineAt(deadline.isAfter(Instant.now()) ? deadline : Instant.now());
+        request.setUrgent(input.urgent()); request.setPartnerOrgId(input.partnerOrgId()); request.setRadiusKm(5);
+        request.setNextSearchAt(Instant.now());
+        DispatchRequest saved = dispatchRepository.save(request);
+        runMatch(saved, input.requiredSkills(), input.requiresMedicalLicense());
+        return dispatchRepository.findById(saved.getId()).orElse(saved);
+    }
+    @Override @Transactional(readOnly = true)
+    public List<CandidateResponse> candidates(UUID shiftId) {
+        DispatchRequest request = dispatchRepository.findByShiftId(shiftId).orElseThrow(() -> notFound("DISPATCH_REQUEST_NOT_FOUND"));
+        return search(request, request.getRadiusKm(), null, false).stream().toList();
+    }
+    @Override @Transactional(readOnly = true)
+    public List<CandidateResponse> candidatesForBooking(UUID bookingId) {
+        return dispatchRepository.findByBookingId(bookingId).stream()
+                .filter(r -> r.getStatus() != DispatchStatus.ASSIGNED && r.getStatus() != DispatchStatus.CANCELLED
+                        && r.getStatus() != DispatchStatus.REPLACED)
+                .min(java.util.Comparator.comparing(DispatchRequest::getStartAt))
+                .map(r -> search(r, r.getRadiusKm(), null, false)).orElseGet(List::of);
+    }
+    @Override @Transactional
+    public void retry(UUID dispatchRequestId) {
+        DispatchRequest request = dispatchRepository.findById(dispatchRequestId).orElseThrow(() -> notFound("DISPATCH_REQUEST_NOT_FOUND"));
+        if (request.getStatus() == DispatchStatus.ASSIGNED || request.getStatus() == DispatchStatus.CANCELLED) return;
+        if (request.getNextSearchAt() != null && request.getNextSearchAt().isAfter(Instant.now())) return;
+        runMatch(request, List.of(request.getRequiredSkills()), request.isRequiresMedicalLicense());
+    }
+    @Override @Transactional
+    public void replace(UUID shiftId, String reasonCode) {
+        DispatchRequest request = dispatchRepository.findByShiftId(shiftId).orElseThrow(() -> notFound("DISPATCH_REQUEST_NOT_FOUND"));
+        if (request.getStatus() == DispatchStatus.CANCELLED || request.getStatus() == DispatchStatus.REPLACED) return;
+        UUID unavailableCaregiverId = request.getSelectedCaregiverId();
+        offerRepository.findByDispatchRequestIdOrderByScoreDesc(request.getId()).stream()
+                .filter(o -> o.getStatus() == vn.homecare.dispatch.entity.OfferStatus.SENT)
+                .forEach(o -> { o.setStatus(vn.homecare.dispatch.entity.OfferStatus.CANCELLED); o.setRespondedAt(Instant.now()); offerRepository.save(o); });
+        busySlotRepository.deleteByShiftId(shiftId);
+        request.setSelectedCaregiverId(null);
+        request.setStatus(DispatchStatus.SEARCHING);
+        request.setRadiusKm(10);
+        dispatchRepository.save(request);
+        outbox.record("DispatchRequest", request.getId(), "dispatch.replacement-needed",
+                Map.of("shiftId", shiftId, "bookingId", request.getBookingId(), "reasonCode", reasonCode));
+        audit.record("DISPATCH_REPLACEMENT_STARTED", "DispatchRequest", request.getId(), reasonCode);
+        runMatch(request, List.of(request.getRequiredSkills()), request.isRequiresMedicalLicense(),
+                unavailableCaregiverId == null ? java.util.Set.of() : java.util.Set.of(unavailableCaregiverId));
+    }
+    @Override @Transactional
+    public void cancelBooking(UUID bookingId) {
+        for (DispatchRequest request : dispatchRepository.findByBookingId(bookingId)) {
+            request.setStatus(DispatchStatus.CANCELLED); request.setSelectedCaregiverId(null); dispatchRepository.save(request);
+            offerRepository.findByDispatchRequestIdOrderByScoreDesc(request.getId()).stream()
+                    .filter(o -> o.getStatus() == vn.homecare.dispatch.entity.OfferStatus.SENT)
+                    .forEach(o -> { o.setStatus(vn.homecare.dispatch.entity.OfferStatus.CANCELLED); o.setRespondedAt(Instant.now()); offerRepository.save(o); });
+            busySlotRepository.deleteByShiftId(request.getShiftId());
+        }
+    }
+    private void runMatch(DispatchRequest request, List<String> additionalSkills, boolean requiresMedicalLicense) {
+        runMatch(request, additionalSkills, requiresMedicalLicense, java.util.Set.of());
+    }
+    private void runMatch(DispatchRequest request, List<String> additionalSkills, boolean requiresMedicalLicense,
+            java.util.Set<UUID> excludedCaregivers) {
+        if (request.getStatus() == DispatchStatus.ASSIGNED || request.getStatus() == DispatchStatus.CANCELLED) return;
+        ServiceRequirementResponse requirement;
+        try { requirement = catalogClient.getRequirements(request.getServiceId()); }
+        catch (RuntimeException ex) {
+            throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE, "SERVICE_REQUIREMENTS_UNAVAILABLE",
+                    "Chưa lấy được yêu cầu chuyên môn của dịch vụ.");
+        }
+        if (requirement == null) throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE, "SERVICE_REQUIREMENTS_UNAVAILABLE",
+                "Dịch vụ chưa có yêu cầu chuyên môn để ghép nhân viên.");
+        if (Duration.between(request.getStartAt(), request.getEndAt()).getSeconds() > requirement.maxShiftHours() * 3600L) {
+            throw new BusinessException(HttpStatus.UNPROCESSABLE_CONTENT, "SERVICE_SHIFT_LIMIT_EXCEEDED",
+                    "Thời lượng ca vượt quá giới hạn của dịch vụ.");
+        }
+        List<String> skills = new java.util.ArrayList<>();
+        if (requirement != null && requirement.requiredSkills() != null) skills.addAll(requirement.requiredSkills());
+        if (additionalSkills != null) skills.addAll(additionalSkills);
+        boolean medicalRequired = requiresMedicalLicense || request.isRequiresMedicalLicense() || requirement.medicalLicenseRequired();
+        boolean probationAllowed = requirement.probationAllowed() && request.isCustomerAcceptsNewCaregivers()
+                && !request.isLivesAlone() && !request.isHighDependency() && !request.isUrgent();
+        String minimumLevel = requirement.minimumLevel();
+        List<CandidateResponse> candidates = List.of();
+        int radius = Math.min(request.getRadiusKm(), 20);
+        candidates = search(request, radius, skills, medicalRequired, probationAllowed, minimumLevel).stream()
+                    .filter(c -> !excludedCaregivers.contains(c.caregiverId()))
+                    .filter(c -> !offerRepository.findByDispatchRequestIdAndCaregiverId(request.getId(), c.caregiverId())
+                            .filter(o -> o.getStatus() == vn.homecare.dispatch.entity.OfferStatus.ACCEPTED
+                                    || o.getStatus() == vn.homecare.dispatch.entity.OfferStatus.DECLINED
+                                    || o.getStatus() == vn.homecare.dispatch.entity.OfferStatus.EXPIRED).isPresent())
+                    .toList();
+        if (candidates.isEmpty()) {
+            request.setAttempt(request.getAttempt() + 1);
+            boolean deadlineReached = !request.getSearchDeadlineAt().isAfter(Instant.now());
+            request.setStatus(deadlineReached ? DispatchStatus.NO_MATCH : DispatchStatus.SEARCHING);
+            request.setRadiusKm(radius < 10 ? 10 : radius < 20 ? 20 : 20);
+            Instant nextTier = Instant.now().plus(request.isUrgent() ? Duration.ofMinutes(3) : Duration.ofMinutes(30));
+            request.setNextSearchAt(nextTier.isBefore(request.getSearchDeadlineAt()) ? nextTier : request.getSearchDeadlineAt());
+            dispatchRepository.save(request);
+            if (deadlineReached) {
+                outbox.record("DispatchRequest", request.getId(), "dispatch.no-match", Map.of("shiftId", request.getShiftId(),
+                        "bookingId", request.getBookingId(), "reasonCode", "NO_ELIGIBLE_CAREGIVER"));
+                audit.record("DISPATCH_NO_MATCH", "DispatchRequest", request.getId(), "No eligible candidates");
+            }
+            return;
+        }
+        request.setStatus(DispatchStatus.OFFERED); request.setAttempt(request.getAttempt() + 1); dispatchRepository.save(request);
+        int maxParallelOffers = request.isUrgent() ? 5 : 1;
+        Instant expiresAt = Instant.now().plus(request.isUrgent() ? Duration.ofMinutes(3) : Duration.ofMinutes(10));
+        for (CandidateResponse candidate : candidates.stream().limit(maxParallelOffers).toList()) {
+            if (offerService.hasActiveOffer(request.getId(), candidate.caregiverId())) continue;
+            CaregiverSnapshot snapshot = snapshotRepository.findByDispatchRequestIdAndCaregiverId(request.getId(), candidate.caregiverId())
+                    .orElseGet(CaregiverSnapshot::new);
+            snapshot.setDispatchRequestId(request.getId());
+            snapshot.setCaregiverId(candidate.caregiverId()); snapshot.setCaregiverType(candidate.caregiverType());
+            snapshot.setLevel(candidate.level()); snapshot.setPartnerOrgId(candidate.partnerOrgId());
+            snapshot.setLatitude(request.getLatitude()); snapshot.setLongitude(request.getLongitude()); snapshot.setRadiusKm(request.getRadiusKm());
+            snapshot.setSkills(candidate.matchedSkills().toArray(String[]::new)); snapshot.setStatus("ACTIVE");
+            snapshot.setRatingAverage(candidate.ratingAverage()); snapshot.setVerified(candidate.verified());
+            snapshot.setLicenseValid(candidate.licenseValid()); snapshot.setProbation(candidate.probation()); snapshotRepository.save(snapshot);
+            offerService.send(request, candidate, expiresAt);
+        }
+        audit.record("DISPATCH_OFFERS_SENT", "DispatchRequest", request.getId(), request.isUrgent()
+                ? "parallel top 5" : "sequential top candidate");
+    }
+    private List<CandidateResponse> search(DispatchRequest request, int radius, List<String> skills, boolean medicalRequired) {
+        return search(request, radius, skills, medicalRequired, true, "C1");
+    }
+    private List<CandidateResponse> search(DispatchRequest request, int radius, List<String> skills, boolean medicalRequired,
+            boolean probationAllowed, String minimumLevel) {
+        CandidateSearchRequest query = new CandidateSearchRequest(request.getShiftId(), request.getServiceId(),
+                request.getServiceCode(), request.getStartAt(), request.getEndAt(), request.getLatitude(), request.getLongitude(),
+                radius, request.isUrgent(), skills == null ? List.of() : skills, medicalRequired, probationAllowed,
+                minimumLevel, request.getPartnerOrgId(), 100, List.of(request.getBlockedCaregiverIds()));
+        return caregiverClient.search(query).stream()
+                .filter(candidate -> workLimitService.isEligible(candidate.caregiverId(), request.getStartAt(), request.getEndAt()))
+                .toList();
+    }
+    private static BusinessException notFound(String code) { return new BusinessException(HttpStatus.NOT_FOUND, code, "Không tìm thấy yêu cầu điều phối."); }
+}

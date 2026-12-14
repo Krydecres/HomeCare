@@ -10,7 +10,7 @@ name: homecare
 x-service-env: &service-env
   CONFIG_SERVER_URL: http://config-server:8888
   EUREKA_URL: http://discovery-server:8761/eureka
-  DB_URL: jdbc:postgresql://postgres:5432/homecare
+  DB_URL: ${DB_URL:-jdbc:postgresql://postgres:5432/homecare}
   RABBITMQ_HOST: rabbitmq
   RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?run scripts/init-dev-env.py}
   KEYCLOAK_ISSUER: http://localhost:8180/realms/homecare
@@ -112,9 +112,9 @@ services:
       postgres: { condition: service_healthy }
     environment:
       KC_DB: postgres
-      KC_DB_URL: jdbc:postgresql://postgres:5432/homecare
+      KC_DB_URL: ${DB_URL:-jdbc:postgresql://postgres:5432/homecare}
       KC_DB_SCHEMA: keycloak
-      KC_DB_USERNAME: keycloak_svc
+      KC_DB_USERNAME: ${DB_USERNAME_KEYCLOAK:-keycloak_svc}
       KC_DB_PASSWORD: ${DB_PASSWORD_KEYCLOAK}
       KC_BOOTSTRAP_ADMIN_USERNAME: admin
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?run scripts/init-dev-env.py}
@@ -208,51 +208,51 @@ services:
   identity-service:
     <<: *service
     build: { context: ../backend, args: { MODULE: identity-service } }
-    environment: { <<: *service-env, DB_USERNAME: identity_svc, DB_PASSWORD: "${DB_PASSWORD_IDENTITY}" }
+    environment: { <<: *service-env, DB_USERNAME: "${DB_USERNAME_IDENTITY:-identity_svc}", DB_PASSWORD: "${DB_PASSWORD_IDENTITY}" }
   customer-service:
     <<: *service
     build: { context: ../backend, args: { MODULE: customer-service } }
-    environment: { <<: *service-env, DB_USERNAME: customer_svc, DB_PASSWORD: "${DB_PASSWORD_CUSTOMER}" }
+    environment: { <<: *service-env, DB_USERNAME: "${DB_USERNAME_CUSTOMER:-customer_svc}", DB_PASSWORD: "${DB_PASSWORD_CUSTOMER}" }
   caregiver-service:
     <<: *service
     build: { context: ../backend, args: { MODULE: caregiver-service } }
-    environment: { <<: *service-env, DB_USERNAME: caregiver_svc, DB_PASSWORD: "${DB_PASSWORD_CAREGIVER}" }
+    environment: { <<: *service-env, DB_URL: "${DB_URL_CAREGIVER:-jdbc:postgresql://postgres:5432/homecare}", DB_USERNAME: "${DB_USERNAME_CAREGIVER:-caregiver_svc}", DB_PASSWORD: "${DB_PASSWORD_CAREGIVER}" }
   catalog-service:
     <<: *service
     build: { context: ../backend, args: { MODULE: catalog-service } }
-    environment: { <<: *service-env, DB_USERNAME: catalog_svc, DB_PASSWORD: "${DB_PASSWORD_CATALOG}" }
+    environment: { <<: *service-env, DB_USERNAME: "${DB_USERNAME_CATALOG:-catalog_svc}", DB_PASSWORD: "${DB_PASSWORD_CATALOG}" }
   booking-service:
     <<: *service
     build: { context: ../backend, args: { MODULE: booking-service } }
-    environment: { <<: *service-env, DB_USERNAME: booking_svc, DB_PASSWORD: "${DB_PASSWORD_BOOKING}" }
+    environment: { <<: *service-env, DB_USERNAME: "${DB_USERNAME_BOOKING:-booking_svc}", DB_PASSWORD: "${DB_PASSWORD_BOOKING}" }
   dispatch-service:
     <<: *service
     build: { context: ../backend, args: { MODULE: dispatch-service } }
-    environment: { <<: *service-env, DB_USERNAME: dispatch_svc, DB_PASSWORD: "${DB_PASSWORD_DISPATCH}" }
+    environment: { <<: *service-env, DB_URL: "${DB_URL_DISPATCH:-jdbc:postgresql://postgres:5432/homecare}", DB_USERNAME: "${DB_USERNAME_DISPATCH:-dispatch_svc}", DB_PASSWORD: "${DB_PASSWORD_DISPATCH}" }
   care-record-service:
     <<: *service
     build: { context: ../backend, args: { MODULE: care-record-service } }
-    environment: { <<: *service-env, DB_USERNAME: care_record_svc, DB_PASSWORD: "${DB_PASSWORD_CARE_RECORD}" }
+    environment: { <<: *service-env, DB_USERNAME: "${DB_USERNAME_CARE_RECORD:-care_record_svc}", DB_PASSWORD: "${DB_PASSWORD_CARE_RECORD}" }
   payment-service:
     <<: *service
     build: { context: ../backend, args: { MODULE: payment-service } }
-    environment: { <<: *service-env, DB_USERNAME: payment_svc, DB_PASSWORD: "${DB_PASSWORD_PAYMENT}" }
+    environment: { <<: *service-env, DB_USERNAME: "${DB_USERNAME_PAYMENT:-payment_svc}", DB_PASSWORD: "${DB_PASSWORD_PAYMENT}" }
   notification-service:
     <<: *service
     build: { context: ../backend, args: { MODULE: notification-service } }
-    environment: { <<: *service-env, DB_USERNAME: notification_svc, DB_PASSWORD: "${DB_PASSWORD_NOTIFICATION}" }
+    environment: { <<: *service-env, DB_USERNAME: "${DB_USERNAME_NOTIFICATION:-notification_svc}", DB_PASSWORD: "${DB_PASSWORD_NOTIFICATION}" }
   review-service:
     <<: *service
     build: { context: ../backend, args: { MODULE: review-service } }
-    environment: { <<: *service-env, DB_USERNAME: review_svc, DB_PASSWORD: "${DB_PASSWORD_REVIEW}" }
+    environment: { <<: *service-env, DB_USERNAME: "${DB_USERNAME_REVIEW:-review_svc}", DB_PASSWORD: "${DB_PASSWORD_REVIEW}" }
   incident-service:
     <<: *service
     build: { context: ../backend, args: { MODULE: incident-service } }
-    environment: { <<: *service-env, DB_USERNAME: incident_svc, DB_PASSWORD: "${DB_PASSWORD_INCIDENT}" }
+    environment: { <<: *service-env, DB_USERNAME: "${DB_USERNAME_INCIDENT:-incident_svc}", DB_PASSWORD: "${DB_PASSWORD_INCIDENT}" }
   report-service:
     <<: *service
     build: { context: ../backend, args: { MODULE: report-service } }
-    environment: { <<: *service-env, DB_USERNAME: report_svc, DB_PASSWORD: "${DB_PASSWORD_REPORT}" }
+    environment: { <<: *service-env, DB_USERNAME: "${DB_USERNAME_REPORT:-report_svc}", DB_PASSWORD: "${DB_PASSWORD_REPORT}" }
 
   # ---------------------------------------------------------------- web (profile full): static files + same-origin proxy
   web:

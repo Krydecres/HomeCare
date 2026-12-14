@@ -1,0 +1,15 @@
+package vn.homecare.caregiver.entity;
+
+public enum DocumentType {
+    IDENTITY_FRONT,
+    IDENTITY_BACK,
+    SELFIE,
+    PRACTICE_LICENSE,
+    DIPLOMA,
+    CERTIFICATE,
+    CRIMINAL_RECORD,
+    HEALTH_CERTIFICATE,
+    EXPERIENCE_PROOF,
+    PARTNER_LICENSE,
+    APPEAL_EVIDENCE
+}

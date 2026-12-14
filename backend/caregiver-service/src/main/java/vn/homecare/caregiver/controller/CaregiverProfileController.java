@@ -1,0 +1,102 @@
+package vn.homecare.caregiver.controller;
+
+import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestPart;
+import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+import vn.homecare.caregiver.dto.request.EkycRequest;
+import vn.homecare.caregiver.dto.request.UpdateCaregiverProfileRequest;
+import vn.homecare.caregiver.dto.response.CaregiverProfileResponse;
+import vn.homecare.caregiver.dto.response.CaregiverPublicProfileResponse;
+import vn.homecare.caregiver.dto.response.EkycResultResponse;
+import vn.homecare.caregiver.dto.response.ReputationResponse;
+import vn.homecare.caregiver.dto.response.VerificationDocumentResponse;
+import vn.homecare.caregiver.dto.response.VerificationStatusResponse;
+import vn.homecare.caregiver.service.CaregiverProfileService;
+import vn.homecare.caregiver.client.BookingProfileAccessClient;
+import vn.homecare.common.exception.BusinessException;
+
+/** Caregiver onboarding and self-service endpoints (API-SV06-002..007, 033..034). */
+@RestController
+@RequestMapping("/api/v1/caregivers")
+public class CaregiverProfileController {
+    private final CaregiverProfileService caregiverProfileService;
+    private final BookingProfileAccessClient bookingProfileAccessClient;
+
+    public CaregiverProfileController(CaregiverProfileService caregiverProfileService,
+            BookingProfileAccessClient bookingProfileAccessClient) {
+        this.caregiverProfileService = caregiverProfileService;
+        this.bookingProfileAccessClient = bookingProfileAccessClient;
+    }
+
+    @GetMapping("/me/profile")
+    @PreAuthorize("hasAnyRole('CAREGIVER_PENDING','CAREGIVER')")
+    public CaregiverProfileResponse getMine(@AuthenticationPrincipal Jwt jwt) {
+        return caregiverProfileService.getMine(accountId(jwt));
+    }
+
+    @PutMapping("/me/profile")
+    @PreAuthorize("hasAnyRole('CAREGIVER_PENDING','CAREGIVER')")
+    public CaregiverProfileResponse updateMine(@AuthenticationPrincipal Jwt jwt,
+            @Valid @RequestBody UpdateCaregiverProfileRequest request) {
+        String partnerOrg = jwt.getClaimAsString("partnerOrgId");
+        return caregiverProfileService.updateMine(accountId(jwt), partnerOrg == null ? null : java.util.UUID.fromString(partnerOrg), request);
+    }
+
+    @PostMapping("/me/documents")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAnyRole('CAREGIVER_PENDING','CAREGIVER')")
+    public VerificationDocumentResponse uploadDocument(@AuthenticationPrincipal Jwt jwt,
+            @RequestPart("docType") String docType, @RequestPart(value = "documentNumber", required = false) String documentNumber,
+            @RequestPart(value = "issuedAt", required = false) java.time.LocalDate issuedAt,
+            @RequestPart(value = "expiresAt", required = false) java.time.LocalDate expiresAt,
+            @RequestPart("file") MultipartFile file) {
+        return caregiverProfileService.uploadDocument(accountId(jwt), docType, documentNumber, issuedAt, expiresAt, file);
+    }
+
+    @PostMapping("/me/ekyc")
+    @PreAuthorize("hasAnyRole('CAREGIVER_PENDING','CAREGIVER')")
+    public EkycResultResponse runEkyc(@AuthenticationPrincipal Jwt jwt,
+            @Valid @RequestBody EkycRequest request) {
+        return caregiverProfileService.runEkyc(accountId(jwt), request);
+    }
+
+    @GetMapping("/me/verification")
+    @PreAuthorize("hasAnyRole('CAREGIVER_PENDING','CAREGIVER')")
+    public VerificationStatusResponse getVerificationStatus(@AuthenticationPrincipal Jwt jwt) {
+        return caregiverProfileService.getVerificationStatus(accountId(jwt));
+    }
+
+    @GetMapping("/{caregiverId}/public-profile")
+    @PreAuthorize("hasRole('CUSTOMER')")
+    public CaregiverPublicProfileResponse getPublicProfile(@PathVariable java.util.UUID caregiverId,
+            @RequestParam java.util.UUID bookingId, @AuthenticationPrincipal Jwt jwt) {
+        if (!bookingProfileAccessClient.canViewCaregiverProfile(bookingId, accountId(jwt), caregiverId)) {
+            throw new BusinessException(HttpStatus.NOT_FOUND, "CAREGIVER_PROFILE_NOT_FOUND", "Không tìm thấy hồ sơ nhân viên.");
+        }
+        return caregiverProfileService.getPublicProfile(caregiverId);
+    }
+
+    @GetMapping("/me/reputation")
+    @PreAuthorize("hasRole('CAREGIVER')")
+    public ReputationResponse getReputation(@AuthenticationPrincipal Jwt jwt) {
+        return caregiverProfileService.getReputation(accountId(jwt));
+    }
+
+    private static java.util.UUID accountId(Jwt jwt) {
+        String id = jwt.getClaimAsString("accountId");
+        return java.util.UUID.fromString(id == null ? jwt.getSubject() : id);
+    }
+}

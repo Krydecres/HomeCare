@@ -1,0 +1,84 @@
+package vn.homecare.dispatch.service;
+
+import org.springframework.amqp.AmqpRejectAndDontRequeueException;
+import org.springframework.amqp.core.Message;
+import org.springframework.amqp.rabbit.annotation.RabbitListener;
+import org.springframework.stereotype.Component;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.json.JsonMapper;
+import vn.homecare.common.event.EventEnvelope;
+import vn.homecare.common.event.IdempotentConsumer;
+import vn.homecare.dispatch.entity.DispatchStatus;
+import vn.homecare.dispatch.event.BookingCancelledEvent;
+import vn.homecare.dispatch.event.CareNoShowDetectedEvent;
+import vn.homecare.dispatch.event.CaregiverAvailabilityChangedEvent;
+import vn.homecare.dispatch.event.CaregiverSuspendedEvent;
+import vn.homecare.dispatch.repository.DispatchRequestRepository;
+
+@Component
+public class DispatchEventConsumer {
+    private final JsonMapper jsonMapper;
+    private final IdempotentConsumer idempotentConsumer;
+    private final DispatchRequestRepository dispatchRepository;
+    private final MatchingService matchingService;
+
+    public DispatchEventConsumer(JsonMapper jsonMapper, IdempotentConsumer idempotentConsumer,
+            DispatchRequestRepository dispatchRepository, MatchingService matchingService) {
+        this.jsonMapper = jsonMapper;
+        this.idempotentConsumer = idempotentConsumer;
+        this.dispatchRepository = dispatchRepository;
+        this.matchingService = matchingService;
+    }
+
+    @RabbitListener(queues = "dispatch.caregiver.suspended")
+    public void caregiverSuspended(Message message) {
+        EventEnvelope<CaregiverSuspendedEvent> event = read(message, new TypeReference<>() {});
+        require(event.payload() != null && event.payload().caregiverId() != null);
+        idempotentConsumer.runOnce(event.eventId(), "dispatch.caregiver.suspended", () ->
+                dispatchRepository.findBySelectedCaregiverIdAndStatus(event.payload().caregiverId(), DispatchStatus.ASSIGNED)
+                        .stream().map(r -> r.getShiftId()).forEach(shift -> matchingService.replace(shift, "CAREGIVER_SUSPENDED")));
+    }
+
+    @RabbitListener(queues = "dispatch.booking.cancelled")
+    public void bookingCancelled(Message message) {
+        EventEnvelope<BookingCancelledEvent> event = read(message, new TypeReference<>() {});
+        require(event.payload() != null && event.payload().bookingId() != null);
+        idempotentConsumer.runOnce(event.eventId(), "dispatch.booking.cancelled", () -> matchingService.cancelBooking(event.payload().bookingId()));
+    }
+
+    @RabbitListener(queues = "dispatch.care.no-show-detected")
+    public void caregiverNoShow(Message message) {
+        EventEnvelope<CareNoShowDetectedEvent> event = read(message, new TypeReference<>() {});
+        require(event.payload() != null && event.payload().shiftId() != null);
+        idempotentConsumer.runOnce(event.eventId(), "dispatch.care.no-show-detected", () ->
+                matchingService.replace(event.payload().shiftId(), "CAREGIVER_NO_SHOW"));
+    }
+
+    @RabbitListener(queues = "dispatch.caregiver.availability-changed")
+    public void caregiverAvailabilityChanged(Message message) {
+        EventEnvelope<CaregiverAvailabilityChangedEvent> event = read(message, new TypeReference<>() {});
+        require(event.payload() != null && event.payload().caregiverId() != null);
+        idempotentConsumer.runOnce(event.eventId(), "dispatch.caregiver.availability-changed", () ->
+                dispatchRepository.findByStatusOrderByStartAtAsc(DispatchStatus.SEARCHING).stream()
+                        .filter(request -> request.getStartAt().isAfter(java.time.Instant.now()))
+                        .forEach(request -> matchingService.retry(request.getId())));
+    }
+
+    private <T> EventEnvelope<T> read(Message message, TypeReference<EventEnvelope<T>> type) {
+        try {
+            EventEnvelope<T> event = jsonMapper.readValue(message.getBody(), type);
+            if (event.eventId() == null) throw new IllegalArgumentException("Event id is required");
+            String messageId = message.getMessageProperties().getMessageId();
+            if (messageId != null && !event.eventId().toString().equals(messageId)) {
+                throw new IllegalArgumentException("Envelope and message event ids differ");
+            }
+            return event;
+        } catch (RuntimeException exception) {
+            throw new AmqpRejectAndDontRequeueException("Invalid dispatch event envelope", exception);
+        }
+    }
+
+    private static void require(boolean valid) {
+        if (!valid) throw new AmqpRejectAndDontRequeueException("Dispatch event payload is missing required fields");
+    }
+}
