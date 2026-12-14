@@ -32,6 +32,9 @@
     "home": "Trang chủ",
     "bookings": "Lịch đặt",
     "careRecipients": "Người thân",
+    "careReport": "Báo cáo chăm sóc",
+    "healthJournal": "Sổ theo dõi sức khỏe",
+    "liveShift": "Ca làm việc",
     "notifications": "Thông báo",
     "schedule": "Lịch làm",
     "earnings": "Thu nhập",
@@ -56,7 +59,9 @@
     "staffApproval": "Duyệt nhân viên",
     "roleChangeRequests": "Yêu cầu đổi vai trò",
     "affiliatedStaff": "Nhân viên liên kết",
-    "partnerRevenue": "Doanh thu & đối soát"
+    "partnerRevenue": "Doanh thu & đối soát",
+    "sos": "SOS khẩn cấp",
+    "reportIncident": "Báo sự cố"
   },
   "state": {
     "loading": "Đang tải…",

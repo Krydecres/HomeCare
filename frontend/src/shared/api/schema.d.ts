@@ -21,6 +21,329 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    /** Kế hoạch chăm sóc (API-SV10-001, API-SV10-002). */
+    "/api/v1/care-recipients/{careRecipientId}/care-plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: { careRecipientId: string };
+            cookie?: never;
+        };
+        get: operations["getCarePlan"];
+        put: operations["upsertCarePlan"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    /** Theo dõi ca trực tiếp (API-SV10-004→013). */
+    "/api/v1/shifts/{shiftId}/visit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: { shiftId: string };
+            cookie?: never;
+        };
+        get: operations["getVisit"];
+        post: operations["checkInVisit"];
+        put?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    /** Đang tới ca (API-SV10-004). */
+    "/api/v1/shifts/{shiftId}/visit/en-route": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: { shiftId: string };
+            cookie?: never;
+        };
+        post: operations["enRouteVisit"];
+        get?: never;
+        put?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    /** Gửi vị trí (API-SV10-005). */
+    "/api/v1/shifts/{shiftId}/visit/locations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: { shiftId: string };
+            cookie?: never;
+        };
+        post: operations["locationPingVisit"];
+        get?: never;
+        put?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    /** Check-in (API-SV10-006). */
+    "/api/v1/shifts/{shiftId}/visit/check-in": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: { shiftId: string };
+            cookie?: never;
+        };
+        post: operations["checkIn"];
+        get?: never;
+        put?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    /** Mã check-in 6 số (API-SV10-007). */
+    "/api/v1/shifts/{shiftId}/visit/check-in-code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: { shiftId: string };
+            cookie?: never;
+        };
+        get: operations["getCheckInCode"];
+        post?: never;
+        put?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    /** Cập nhật nhiệm vụ (API-SV10-008). */
+    "/api/v1/shifts/{shiftId}/visit/{visitId}/tasks/{taskId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: { shiftId: string; visitId: string; taskId: string };
+            cookie?: never;
+        };
+        put: operations["updateTaskLog"];
+        get?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    /** Ghi chỉ số sinh tồn (API-SV10-009). */
+    "/api/v1/shifts/{shiftId}/visit/{visitId}/vital-signs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: { shiftId: string; visitId: string };
+            cookie?: never;
+        };
+        post: operations["recordVitalSigns"];
+        get?: never;
+        put?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    /** Ghi dùng thuốc (API-SV10-010). */
+    "/api/v1/shifts/{shiftId}/visit/{visitId}/medications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: { shiftId: string; visitId: string };
+            cookie?: never;
+        };
+        post: operations["recordMedication"];
+        get?: never;
+        put?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    /** Tải ảnh (API-SV10-011). */
+    "/api/v1/shifts/{shiftId}/visit/{visitId}/photos/upload-url": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: { shiftId: string; visitId: string };
+            cookie?: never;
+        };
+        post: operations["createPhotoUpload"];
+        get?: never;
+        put?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    /** Ghi chú ca (API-SV10-012). */
+    "/api/v1/shifts/{shiftId}/visit/{visitId}/notes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: { shiftId: string; visitId: string };
+            cookie?: never;
+        };
+        post: operations["createCareNote"];
+        get?: never;
+        put?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    /** Check-out (API-SV10-013). */
+    "/api/v1/shifts/{shiftId}/visit/{visitId}/check-out": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: { shiftId: string; visitId: string };
+            cookie?: never;
+        };
+        post: operations["checkOutVisit"];
+        get?: never;
+        put?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    /** Vị trí ca (API-SV10-016). */
+    "/api/v1/shifts/{shiftId}/locations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: { shiftId: string };
+            cookie?: never;
+        };
+        get: operations["getLocationPings"];
+        post?: never;
+        put?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    /** Nhật ký sức khỏe (API-SV10-015). */
+    "/api/v1/care-recipients/{id}/health-log": {
+        parameters: {
+            query?: { vitalType?: string; fromAt?: string; toAt?: string; page?: number; pageSize?: number };
+            header?: never;
+            path: { id: string };
+            cookie?: never;
+        };
+        get: operations["getHealthLog"];
+        post?: never;
+        put?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    /** Ngưỡng sinh tồn (API-SV10-018). */
+    "/api/v1/care-recipients/{id}/vital-thresholds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: { id: string };
+            cookie?: never;
+        };
+        get: operations["getVitalThresholds"];
+        put: operations["updateVitalThresholds"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    /** SOS (API-SV14-001). */
+    "/api/v1/sos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        post: operations["raiseSos"];
+        get?: never;
+        put?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    /** Báo sự cố (API-SV14-002). */
+    "/api/v1/incidents": {
+        parameters: {
+            query?: { priority?: string; status?: string; incidentType?: string; page?: number; pageSize?: number };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["searchIncidents"];
+        post: operations["reportIncident"];
+        put?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    /** Chi tiết sự cố (API-SV14-004→007). */
+    "/api/v1/incidents/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: { id: string };
+            cookie?: never;
+        };
+        get: operations["getIncident"];
+        post?: never;
+        put?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    /** Hành động xử lý (API-SV14-005). */
+    "/api/v1/incidents/{id}/actions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: { id: string };
+            cookie?: never;
+        };
+        post: operations["addIncidentAction"];
+        get?: never;
+        put?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -31,6 +354,196 @@ export interface components {
             roles?: string[];
             partnerOrgId?: string;
             csrfToken?: string;
+        };
+        CarePlanResponse: {
+            careRecipientId: string;
+            planVersion: number;
+            status: string;
+            approvedByCustomerAt?: string;
+        };
+        UpsertCarePlanRequest: {
+            planVersion: number;
+            status: string;
+            approvedByCustomerAt?: string;
+        };
+        VisitResponse: {
+            id: string;
+            shiftId: string;
+            caregiverId: string;
+            carePlanVersion?: number;
+            status: string;
+            enRouteAt?: string;
+            checkinAt?: string;
+            checkoutAt?: string;
+            idempotencyKey?: string;
+        };
+        CheckInRequest: {
+            shiftId: string;
+            lat?: number;
+            lng?: number;
+            checkinMethod: string;
+            faceImageKey?: string;
+            sixDigitCode?: string;
+            deviceTime?: string;
+        };
+        EnRouteRequest: {
+            shiftId: string;
+            lat?: number;
+            lng?: number;
+        };
+        LocationPingRequest: {
+            shiftId: string;
+            lat: number;
+            lng: number;
+            recordedAt?: string;
+        };
+        CheckInCodeResponse: {
+            code: string;
+            expiresAt: string;
+        };
+        TaskLogResponse: {
+            id: string;
+            visitId: string;
+            careTaskId: string;
+            result: string;
+            doneAt?: string;
+            reason?: string;
+            note?: string;
+        };
+        UpdateTaskLogRequest: {
+            visitId: string;
+            careTaskId: string;
+            result: string;
+            reason?: string;
+            note?: string;
+        };
+        VitalSignsResponse: {
+            id: string;
+            visitId: string;
+            careRecipientId: string;
+            vitalType: string;
+            value: string;
+            unit: string;
+            measuredAt: string;
+            alertLevel: string;
+        };
+        RecordVitalSignsRequest: {
+            visitId: string;
+            vitalType: string;
+            value: string;
+            unit: string;
+            measuredAt?: string;
+        };
+        LocationPingResponse: {
+            id: string;
+            shiftId: string;
+            caregiverId: string;
+            lat: number;
+            lng: number;
+            recordedAt: string;
+        };
+        HealthLogResponse: {
+            careRecipientId: string;
+            vitalSigns: any[];
+            page: number;
+            pageSize: number;
+            total: number;
+        };
+        VitalThresholdsResponse: {
+            careRecipientId: string;
+            vitalType: string;
+            warnLow?: number;
+            warnHigh?: number;
+            dangerLow?: number;
+            dangerHigh?: number;
+        };
+        CheckOutRequest: {
+            visitId: string;
+            lat?: number;
+            lng?: number;
+            deviceTime?: string;
+            summary?: string;
+        };
+        UpdateVitalThresholdsRequest: {
+            careRecipientId: string;
+            vitalType: string;
+            warnLow?: number;
+            warnHigh?: number;
+            dangerLow?: number;
+            dangerHigh?: number;
+        };
+        IncidentResponse: {
+            id: string;
+            incidentCode: string;
+            incidentType: string;
+            priority: string;
+            status: string;
+            shiftId?: string;
+            careRecipientId?: string;
+            reporterAccountId?: string;
+            lat?: number;
+            lng?: number;
+            silent: boolean;
+            atHospital: boolean;
+            closedAt?: string;
+            createdAt: string;
+        };
+        IncidentSummaryResponse: {
+            id: string;
+            incidentCode: string;
+            incidentType: string;
+            priority: string;
+            status: string;
+            reporterAccountId?: string;
+            lat?: number;
+            lng?: number;
+            createdAt: string;
+        };
+        IncidentDetailResponse: {
+            id: string;
+            incidentCode: string;
+            incidentType: string;
+            priority: string;
+            status: string;
+            shiftId?: string;
+            careRecipientId?: string;
+            reporterAccountId?: string;
+            lat?: number;
+            lng?: number;
+            silent: boolean;
+            atHospital: boolean;
+            closedAt?: string;
+            createdAt: string;
+            actions: any[];
+        };
+        RaiseSosRequest: {
+            incidentType: string;
+            priority: string;
+            lat?: number;
+            lng?: number;
+            silent: boolean;
+            atHospital: boolean;
+            departmentName?: string;
+        };
+        ReportIncidentRequest: {
+            incidentType: string;
+            priority: string;
+            shiftId?: string;
+            careRecipientId?: string;
+            lat?: number;
+            lng?: number;
+            description: string;
+        };
+        AddIncidentActionRequest: {
+            actionType: string;
+            note?: string;
+        };
+        IncidentSearchRequest: {
+            priority?: string;
+            status?: string;
+            incidentType?: string;
+            page?: number;
+            pageSize?: number;
         };
     };
     responses: never;
@@ -57,6 +570,524 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["SessionResponse"];
+                };
+            };
+        };
+    };
+    getCarePlan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: { careRecipientId: string };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CarePlanResponse"];
+                };
+            };
+        };
+    };
+    upsertCarePlan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: { careRecipientId: string };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpsertCarePlanRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CarePlanResponse"];
+                };
+            };
+        };
+    };
+    getVisit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: { shiftId: string };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["VisitResponse"];
+                };
+            };
+        };
+    };
+    checkInVisit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: { shiftId: string };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CheckInRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["VisitResponse"];
+                };
+            };
+        };
+    };
+    enRouteVisit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: { shiftId: string };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EnRouteRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["VisitResponse"];
+                };
+            };
+        };
+    };
+    locationPingVisit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: { shiftId: string };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LocationPingRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: never;
+            };
+        };
+    };
+    checkIn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: { shiftId: string };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CheckInRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["VisitResponse"];
+                };
+            };
+        };
+    };
+    getCheckInCode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: { shiftId: string };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CheckInCodeResponse"];
+                };
+            };
+        };
+    };
+    updateTaskLog: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: { shiftId: string; visitId: string; taskId: string };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateTaskLogRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TaskLogResponse"];
+                };
+            };
+        };
+    };
+    recordVitalSigns: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: { shiftId: string; visitId: string };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordVitalSignsRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["VitalSignsResponse"];
+                };
+            };
+        };
+    };
+    recordMedication: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: { shiftId: string; visitId: string };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordVitalSignsRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["VitalSignsResponse"];
+                };
+            };
+        };
+    };
+    createPhotoUpload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: { shiftId: string; visitId: string };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordVitalSignsRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": string;
+                };
+            };
+        };
+    };
+    createCareNote: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: { shiftId: string; visitId: string };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordVitalSignsRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": string;
+                };
+            };
+        };
+    };
+    checkOutVisit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: { shiftId: string; visitId: string };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CheckOutRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": string;
+                };
+            };
+        };
+    };
+    getLocationPings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: { shiftId: string };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["LocationPingResponse"][];
+                };
+            };
+        };
+    };
+    getHealthLog: {
+        parameters: {
+            query?: { vitalType?: string; fromAt?: string; toAt?: string; page?: number; pageSize?: number };
+            header?: never;
+            path: { id: string };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["HealthLogResponse"];
+                };
+            };
+        };
+    };
+    getVitalThresholds: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: { id: string };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["VitalThresholdsResponse"];
+                };
+            };
+        };
+    };
+    updateVitalThresholds: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: { id: string };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateVitalThresholdsRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["VitalThresholdsResponse"];
+                };
+            };
+        };
+    };
+    raiseSos: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RaiseSosRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["IncidentResponse"];
+                };
+            };
+        };
+    };
+    searchIncidents: {
+        parameters: {
+            query?: { priority?: string; status?: string; incidentType?: string; page?: number; pageSize?: number };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["IncidentSummaryResponse"][];
+                };
+            };
+        };
+    };
+    reportIncident: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReportIncidentRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["IncidentResponse"];
+                };
+            };
+        };
+    };
+    getIncident: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: { id: string };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["IncidentDetailResponse"];
+                };
+            };
+        };
+    };
+    addIncidentAction: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: { id: string };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddIncidentActionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["IncidentResponse"];
                 };
             };
         };

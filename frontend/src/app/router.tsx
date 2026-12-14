@@ -2,6 +2,16 @@ import { lazy, Suspense } from 'react';
 import { useTranslation } from 'react-i18next';
 import { createBrowserRouter, Link, type RouteObject } from 'react-router';
 import { SplashPage } from '@/features/auth/pages/SplashPage';
+import { LiveShiftPage } from '@/features/care-record/pages/LiveShiftPage';
+import { CareReportPage } from '@/features/care-record/pages/CareReportPage';
+import { HealthJournalPage } from '@/features/care-record/pages/HealthJournalPage';
+import { ShiftExecutionPage } from '@/features/care-record/pages/ShiftExecutionPage';
+import { ShiftCheckoutPage } from '@/features/care-record/pages/ShiftCheckoutPage';
+import { CustomerSosPage } from '@/features/incident/pages/CustomerSosPage';
+import { CaregiverSosPage } from '@/features/incident/pages/CaregiverSosPage';
+import { IncidentReportPage } from '@/features/incident/pages/IncidentReportPage';
+import { IncidentBoardPage } from '@/features/incident/pages/IncidentBoardPage';
+import { IncidentDetailPage } from '@/features/incident/pages/IncidentDetailPage';
 import { HcEmptyState } from '@/shared/ui/states/HcEmptyState';
 import { HcLoading } from '@/shared/ui/states/HcLoading';
 import { RequireRole } from './RequireRole';
@@ -59,6 +69,10 @@ export const routes: RouteObject[] = [
       { index: true, element: <RoutePlaceholder wf="WF-C-01" /> },
       placeholder('bookings', 'WF-C-08'),
       placeholder('care-recipients', 'WF-C-03'),
+      { path: 'care-recipients/:id/care-report', element: <CareReportPage /> },
+      { path: 'health-journal', element: <HealthJournalPage /> },
+      { path: 'sos', element: <CustomerSosPage /> },
+      { path: 'report-incident', element: <IncidentReportPage /> },
       placeholder('notifications', 'WF-S-06'),
     ],
   },
@@ -67,8 +81,13 @@ export const routes: RouteObject[] = [
     element: <RequireRole anyOf={['CAREGIVER']} variant="caregiver" />,
     children: [
       { index: true, element: <RoutePlaceholder wf="WF-N-05" /> },
-      placeholder('schedule', 'WF-N-06'),
+      { path: 'live-shift/:shiftId', element: <LiveShiftPage /> },
+      { path: 'schedule', element: <RoutePlaceholder wf="WF-N-06" /> },
+      { path: 'shifts/:shiftId/execution', element: <ShiftExecutionPage /> },
+      { path: 'shifts/:shiftId/checkout', element: <ShiftCheckoutPage /> },
       placeholder('earnings', 'WF-N-12'),
+      { path: 'sos', element: <CaregiverSosPage /> },
+      { path: 'report-incident', element: <IncidentReportPage /> },
       placeholder('notifications', 'WF-S-06'),
     ],
   },
@@ -82,7 +101,8 @@ export const routes: RouteObject[] = [
     element: <RequireRole anyOf={['DISPATCHER']} variant="dispatcher" />,
     children: [
       { index: true, element: <RoutePlaceholder wf="WF-D-01" /> },
-      placeholder('incidents', 'WF-D-03'),
+      { path: 'incidents', element: <IncidentBoardPage /> },
+      { path: 'incidents/:id', element: <IncidentDetailPage /> },
       placeholder('complaints', 'WF-D-06'),
       placeholder('assisted-booking', 'WF-D-05'),
     ],
