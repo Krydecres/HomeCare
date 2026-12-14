@@ -150,7 +150,7 @@ class CustomerIntegrationTest {
                 "select allergies_enc from customer.health_profiles where care_recipient_id = ?::uuid",
                 String.class,
                 recipientId);
-        assertThat(rawAllergiesInDb).startsWith("v1:").doesNotContain("Penicillin");
+        assertThat(rawAllergiesInDb).startsWith("v2:").doesNotContain("Penicillin");
 
         // 3. Home + Hospital address (US-02-003, US-02-012)
         mvc.perform(post("/api/v1/care-recipients/" + recipientId + "/addresses")
