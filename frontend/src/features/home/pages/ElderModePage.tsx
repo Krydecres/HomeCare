@@ -52,17 +52,19 @@ export function ElderModePage() {
   const telHref = data.familyContactPhone ? `tel:${data.familyContactPhone.replace(/\s+/g, '')}` : 'tel:115';
 
   return (
-    <div className="hc-elder mx-auto flex w-full max-w-2xl flex-col gap-hc-lg px-hc-md py-hc-lg">
+    <div className="hc-elder mx-auto flex w-full max-w-2xl flex-col gap-hc-lg px-hc-sm py-hc-md sm:px-hc-md sm:py-hc-lg">
       <HcEmergencyBanner />
 
       <HcPageHeader title={t('elder.welcome', { name: data.elderFullName })} subtitle={t('elder.title')} />
 
-      <section className="flex flex-col gap-hc-md rounded-hc-md border border-hc-border bg-hc-surface p-hc-lg shadow-hc-card">
-        <div className="flex items-center gap-hc-md">
+      <section className="flex flex-col gap-hc-md rounded-hc-md border border-hc-border bg-hc-surface p-hc-md shadow-hc-card sm:p-hc-lg">
+        <div className="flex flex-wrap items-center gap-hc-md sm:flex-nowrap">
           <HcVerifiedAvatar name={data.caregiverFullName || 'HomeCare'} verified size="lg" />
-          <div className="flex flex-col gap-hc-xs">
+          <div className="flex min-w-0 flex-1 flex-col gap-hc-xs">
             <span className="text-hc-caption font-semibold text-hc-text-secondary">{t('elder.upcomingTitle')}</span>
-            <h2 className="m-0 text-hc-title text-hc-text-primary">{data.caregiverFullName || t('elder.noShift')}</h2>
+            <h2 className="m-0 break-words text-hc-title text-hc-text-primary">
+              {data.caregiverFullName || t('elder.noShift')}
+            </h2>
             {data.arrivalTime && (
               <p className="m-0 flex items-center gap-hc-xs text-hc-body font-semibold text-hc-primary">
                 <HcIcon name="schedule" />
@@ -72,14 +74,14 @@ export function ElderModePage() {
           </div>
         </div>
 
-        <a href={telHref} className="no-underline">
-          <HcPrimaryButton fullWidth icon="call">
+        <a href={telHref} className="block w-full no-underline">
+          <HcPrimaryButton fullWidth icon="call" className="whitespace-normal text-center">
             {t('elder.callFamily', { name: data.familyContactName || 'Gia đình' })}
           </HcPrimaryButton>
         </a>
       </section>
 
-      <section className="flex flex-col gap-hc-md rounded-hc-md border border-hc-danger bg-hc-danger-subtle p-hc-lg">
+      <section className="flex flex-col gap-hc-md rounded-hc-md border border-hc-danger bg-hc-danger-subtle p-hc-md sm:p-hc-lg">
         <h2 className="m-0 text-hc-subtitle text-hc-danger">{t('elder.sosCardTitle')}</h2>
         <p className="m-0 text-hc-body text-hc-text-primary">{t('elder.sosCardHint')}</p>
         <HcSosButton holdMs={3000} onActivate={() => void handleSosActivate()} />

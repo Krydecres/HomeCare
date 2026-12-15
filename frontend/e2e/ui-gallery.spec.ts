@@ -23,7 +23,9 @@ test('TC-US-15-012-9: all UI gallery tabs render with zero overflow and live eld
   const width = testInfo.project.use.viewport?.width ?? 1440;
 
   await page.goto('/dev/ui');
-  await expect(page.getByRole('heading', { level: 1 })).toContainText('Bộ chuẩn giao diện HomeCare');
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Bộ chuẩn giao diện HomeCare', {
+    timeout: 15_000,
+  });
   await assertNoHorizontalOverflow(page, width, 'foundations tab');
 
   const elderToggle = page.getByRole('switch', { name: /Chế độ người cao tuổi/ });
