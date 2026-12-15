@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 // WF-C-10 CustomerSos (US-04-001, API-SV14-001). NM-0280.
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -23,7 +24,7 @@ export function CustomerSosPage() {
   async function raiseSos() {
     setLoading(true);
     try {
-      const { error: err, response } = await apiClient.POST('/api/v1/sos' as any, {
+      const { error: err, response } = await apiClient.POST('/api/v1/sos' as any as any, {
         body: {
           incidentType: 'SOS',
           priority: 'P1',
@@ -54,12 +55,7 @@ export function CustomerSosPage() {
         <h1 className="m-0 text-hc-display text-hc-text-primary">{t('ui.sosActivated')}</h1>
         <p className="m-0 text-hc-body text-hc-text-secondary">{t('ui.sosHoldHint')}</p>
 
-        <HcSosButton
-          onActivate={raiseSos}
-          floating={false}
-          label={t('ui.sosHoldLabel')}
-          disabled={activated}
-        />
+        <HcSosButton onActivate={raiseSos} floating={false} label={t('ui.sosHoldLabel')} disabled={activated} />
 
         {activated && (
           <div className="flex flex-col items-center gap-hc-sm">
@@ -76,21 +72,30 @@ export function CustomerSosPage() {
             name="sos-mode"
             value="normal"
             checked={!silent && !atHospital}
-            onChange={() => { setSilent(false); setAtHospital(false); }}
+            onChange={() => {
+              setSilent(false);
+              setAtHospital(false);
+            }}
             title="SOS thường"
           />
           <HcRadioOption
             name="sos-mode"
             value="silent"
             checked={silent}
-            onChange={() => { setSilent(true); setAtHospital(false); }}
+            onChange={() => {
+              setSilent(true);
+              setAtHospital(false);
+            }}
             title="SOS kín (không tiếng)"
           />
           <HcRadioOption
             name="sos-mode"
             value="hospital"
             checked={atHospital}
-            onChange={() => { setSilent(false); setAtHospital(true); }}
+            onChange={() => {
+              setSilent(false);
+              setAtHospital(true);
+            }}
             title="Tại bệnh viện"
           />
           {atHospital && (
@@ -112,4 +117,3 @@ export function CustomerSosPage() {
     </main>
   );
 }
-

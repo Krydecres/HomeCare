@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import { screen, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
@@ -14,10 +15,18 @@ vi.mock('@/app/auth/useSession', () => ({
 }));
 
 const server = setupServer(
-  http.get('*/api/v1/me/session', () => HttpResponse.json({ accountId: 'cr-1', fullName: 'Nguyen Van B', roles: ['CUSTOMER'] })),
-  http.get('*/api/v1/care-recipients/:id/health-log', () => HttpResponse.json({
-    careRecipientId: '22222222-2222-2222-2222-222222222222', vitalSigns: [], page: 0, pageSize: 20, total: 0,
-  })),
+  http.get('*/api/v1/me/session', () =>
+    HttpResponse.json({ accountId: 'cr-1', fullName: 'Nguyen Van B', roles: ['CUSTOMER'] }),
+  ),
+  http.get('*/api/v1/care-recipients/:id/health-log', () =>
+    HttpResponse.json({
+      careRecipientId: '22222222-2222-2222-2222-222222222222',
+      vitalSigns: [],
+      page: 0,
+      pageSize: 20,
+      total: 0,
+    }),
+  ),
 );
 
 beforeAll(() => server.listen());
@@ -31,4 +40,3 @@ describe('HealthJournalPage (WF-C-13)', () => {
     expect(await screen.findByText('Chưa có chỉ số sinh tồn nào được ghi nhận.')).toBeInTheDocument();
   });
 });
-

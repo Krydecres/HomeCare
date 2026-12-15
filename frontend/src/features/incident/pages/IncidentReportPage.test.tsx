@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import { screen } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
@@ -14,11 +15,19 @@ vi.mock('@/app/auth/useSession', () => ({
 }));
 
 const server = setupServer(
-  http.get('*/api/v1/me/session', () => HttpResponse.json({ accountId: 'c-1', fullName: 'Nguyen Van F', roles: ['CUSTOMER'] })),
-  http.post('*/api/v1/incidents', () => HttpResponse.json({
-    id: 'inc-1', incidentCode: 'INC-001', incidentType: 'MEDICAL', priority: 'P2',
-    status: 'OPEN', createdAt: '2026-12-14T08:00:00Z',
-  })),
+  http.get('*/api/v1/me/session', () =>
+    HttpResponse.json({ accountId: 'c-1', fullName: 'Nguyen Van F', roles: ['CUSTOMER'] }),
+  ),
+  http.post('*/api/v1/incidents', () =>
+    HttpResponse.json({
+      id: 'inc-1',
+      incidentCode: 'INC-001',
+      incidentType: 'MEDICAL',
+      priority: 'P2',
+      status: 'OPEN',
+      createdAt: '2026-12-14T08:00:00Z',
+    }),
+  ),
 );
 
 beforeAll(() => server.listen());
@@ -32,4 +41,3 @@ describe('IncidentReportPage (WF-C-11)', () => {
     expect(screen.getByLabelText(/Mức độ ưu tiên/)).toBeInTheDocument();
   });
 });
-

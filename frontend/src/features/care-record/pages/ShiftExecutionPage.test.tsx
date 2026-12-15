@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import { screen } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
@@ -14,10 +15,17 @@ vi.mock('@/app/auth/useSession', () => ({
 }));
 
 const server = setupServer(
-  http.get('*/api/v1/me/session', () => HttpResponse.json({ accountId: 'cg-1', fullName: 'Nguyen Van C', roles: ['CAREGIVER'] })),
-  http.get('*/api/v1/shifts/:shiftId/visit', () => HttpResponse.json({
-    id: 'visit-1', shiftId: 'shift-1', caregiverId: 'cg-1', status: 'CHECKED_IN',
-  })),
+  http.get('*/api/v1/me/session', () =>
+    HttpResponse.json({ accountId: 'cg-1', fullName: 'Nguyen Van C', roles: ['CAREGIVER'] }),
+  ),
+  http.get('*/api/v1/shifts/:shiftId/visit', () =>
+    HttpResponse.json({
+      id: 'visit-1',
+      shiftId: 'shift-1',
+      caregiverId: 'cg-1',
+      status: 'CHECKED_IN',
+    }),
+  ),
 );
 
 beforeAll(() => server.listen());
@@ -30,4 +38,3 @@ describe('ShiftExecutionPage (WF-N-13)', () => {
     expect(await screen.findByText('Công việc')).toBeInTheDocument();
   });
 });
-

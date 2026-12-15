@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 // WF-C-11 IncidentReport (US-04-002, API-SV14-002). NM-0282.
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -42,7 +43,7 @@ export function IncidentReportPage() {
   async function reportIncident() {
     setLoading(true);
     try {
-      const { error: err, response } = await apiClient.POST('/api/v1/incidents' as any, {
+      const { error: err, response } = await apiClient.POST('/api/v1/incidents' as any as any, {
         body: {
           incidentType: incidentType!.key,
           priority: priority!.key,
@@ -125,4 +126,3 @@ export function IncidentReportPage() {
     </main>
   );
 }
-

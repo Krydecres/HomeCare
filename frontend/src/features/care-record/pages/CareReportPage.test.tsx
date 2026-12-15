@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import { screen } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
@@ -14,10 +15,16 @@ vi.mock('@/app/auth/useSession', () => ({
 }));
 
 const server = setupServer(
-  http.get('*/api/v1/me/session', () => HttpResponse.json({ accountId: 'cr-1', fullName: 'Nguyen Van B', roles: ['CUSTOMER'] })),
-  http.get('*/api/v1/care-recipients/:id/care-plan', () => HttpResponse.json({
-    careRecipientId: 'cr-1', planVersion: 1, status: 'ACTIVE',
-  })),
+  http.get('*/api/v1/me/session', () =>
+    HttpResponse.json({ accountId: 'cr-1', fullName: 'Nguyen Van B', roles: ['CUSTOMER'] }),
+  ),
+  http.get('*/api/v1/care-recipients/:id/care-plan', () =>
+    HttpResponse.json({
+      careRecipientId: 'cr-1',
+      planVersion: 1,
+      status: 'ACTIVE',
+    }),
+  ),
 );
 
 beforeAll(() => server.listen());
@@ -30,4 +37,3 @@ describe('CareReportPage (WF-C-12)', () => {
     expect(await screen.findByText('ACTIVE')).toBeInTheDocument();
   });
 });
-

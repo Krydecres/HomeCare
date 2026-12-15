@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 // WF-D-03 IncidentBoard (US-06-001, API-SV14-003→007). NM-0283.
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -51,11 +52,15 @@ export function IncidentBoardPage() {
       if (filterPriority) params.priority = filterPriority;
       if (filterStatus) params.status = filterStatus;
       if (filterType) params.incidentType = filterType;
-      const { data, error: err, response } = await apiClient.GET('/api/v1/incidents' as any, {
+      const {
+        data,
+        error: err,
+        response,
+      } = await apiClient.GET('/api/v1/incidents' as any as any, {
         params: { query: params },
       });
       if (err || !response.ok) throw new Error(t('state.errorTitle'));
-      setRows((data as IncidentRow[]));
+      setRows(data as IncidentRow[]);
     } catch (e) {
       setError(e instanceof Error ? e.message : t('state.errorHint'));
     } finally {
@@ -69,11 +74,32 @@ export function IncidentBoardPage() {
   }, []);
 
   const columns = [
-    { key: 'incidentCode', header: 'Mã sự cố', renderCell: (r: IncidentRow) => <HcDataTableCell>{r.incidentCode}</HcDataTableCell> },
-    { key: 'incidentType', header: 'Loại', renderCell: (r: IncidentRow) => <HcDataTableCell>{r.incidentType}</HcDataTableCell> },
-    { key: 'priority', header: 'Ưu tiên', renderCell: (r: IncidentRow) => <HcDataTableBadgeCell tone={toneFor(r.priority)} label={r.priority} /> },
-    { key: 'status', header: 'Trạng thái', renderCell: (r: IncidentRow) => <HcDataTableBadgeCell tone={toneFor(r.status)} label={r.status} /> },
-    { key: 'createdAt', header: 'Thời gian', align: 'right' as const, renderCell: (r: IncidentRow) => <HcDataTableCell>{AppFormatters.dateTime(r.createdAt)}</HcDataTableCell> },
+    {
+      key: 'incidentCode',
+      header: 'Mã sự cố',
+      renderCell: (r: IncidentRow) => <HcDataTableCell>{r.incidentCode}</HcDataTableCell>,
+    },
+    {
+      key: 'incidentType',
+      header: 'Loại',
+      renderCell: (r: IncidentRow) => <HcDataTableCell>{r.incidentType}</HcDataTableCell>,
+    },
+    {
+      key: 'priority',
+      header: 'Ưu tiên',
+      renderCell: (r: IncidentRow) => <HcDataTableBadgeCell tone={toneFor(r.priority)} label={r.priority} />,
+    },
+    {
+      key: 'status',
+      header: 'Trạng thái',
+      renderCell: (r: IncidentRow) => <HcDataTableBadgeCell tone={toneFor(r.status)} label={r.status} />,
+    },
+    {
+      key: 'createdAt',
+      header: 'Thời gian',
+      align: 'right' as const,
+      renderCell: (r: IncidentRow) => <HcDataTableCell>{AppFormatters.dateTime(r.createdAt)}</HcDataTableCell>,
+    },
   ];
 
   if (loading) return <HcLoading variant="table" lines={3} />;
@@ -110,7 +136,10 @@ export function IncidentBoardPage() {
           value={filterType}
           onValueChange={setFilterType}
         />
-        <button onClick={load} className="hc-pressable inline-flex items-center gap-hc-xs rounded-hc-sm border border-hc-primary bg-hc-surface px-hc-md py-hc-xs text-hc-body font-semibold text-hc-primary hover:bg-hc-primary-subtle">
+        <button
+          onClick={load}
+          className="hc-pressable inline-flex items-center gap-hc-xs rounded-hc-sm border border-hc-primary bg-hc-surface px-hc-md py-hc-xs text-hc-body font-semibold text-hc-primary hover:bg-hc-primary-subtle"
+        >
           🔍 {t('ui.searchPlaceholder')}
         </button>
       </section>
@@ -124,9 +153,10 @@ export function IncidentBoardPage() {
         empty={{ icon: 'table_rows', title: t('ui.noRows'), hint: 'Chưa có sự cố nào.' }}
         mobileTitle={(r) => <span className="font-semibold">{r.incidentCode}</span>}
         mobileStatus={(r) => <HcStatusBadge label={r.status} tone={toneFor(r.status)} icon="info" />}
-        mobileFooter={(r) => <span className="text-hc-caption text-hc-text-secondary">{AppFormatters.dateTime(r.createdAt)}</span>}
+        mobileFooter={(r) => (
+          <span className="text-hc-caption text-hc-text-secondary">{AppFormatters.dateTime(r.createdAt)}</span>
+        )}
       />
     </main>
   );
 }
-

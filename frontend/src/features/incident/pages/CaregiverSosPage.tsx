@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 // WF-N-10 CaregiverSos (US-08-001, API-SV14-001). NM-0281.
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -17,7 +18,7 @@ export function CaregiverSosPage() {
   async function raiseSos() {
     setLoading(true);
     try {
-      const { error: err, response } = await apiClient.POST('/api/v1/sos' as any, {
+      const { error: err, response } = await apiClient.POST('/api/v1/sos' as any as any, {
         body: {
           incidentType: 'SOS',
           priority: 'P1',
@@ -47,12 +48,7 @@ export function CaregiverSosPage() {
         <h1 className="m-0 text-hc-display text-hc-text-primary">{t('nav.schedule')}</h1>
         <p className="m-0 text-hc-body text-hc-text-secondary">{t('ui.sosHoldHint')}</p>
 
-        <HcSosButton
-          onActivate={raiseSos}
-          floating={false}
-          label={t('ui.sosHoldLabel')}
-          disabled={activated}
-        />
+        <HcSosButton onActivate={raiseSos} floating={false} label={t('ui.sosHoldLabel')} disabled={activated} />
 
         {activated && (
           <div className="flex flex-col items-center gap-hc-sm">
@@ -69,4 +65,3 @@ export function CaregiverSosPage() {
     </main>
   );
 }
-

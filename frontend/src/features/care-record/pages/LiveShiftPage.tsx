@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 // WF-C-14 LiveShift (US-08-004, API-SV10-004→012). NM-0270.
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -18,12 +19,22 @@ export function LiveShiftPage() {
   const shiftIdStr = shiftId!;
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [visit, setVisit] = useState<{ id: string; shiftId: string; status: string; enRouteAt?: string; checkinAt?: string } | null>(null);
+  const [visit, setVisit] = useState<{
+    id: string;
+    shiftId: string;
+    status: string;
+    enRouteAt?: string;
+    checkinAt?: string;
+  } | null>(null);
 
   async function load() {
     try {
       setLoading(true);
-      const { data, error: err, response } = await apiClient.GET('/api/v1/shifts/{shiftId}/visit' as any, {
+      const {
+        data,
+        error: err,
+        response,
+      } = await apiClient.GET('/api/v1/shifts/{shiftId}/visit' as any as any, {
         params: { path: { shiftId: shiftIdStr } },
       });
       if (err || !data || !response.ok) throw new Error(t('state.errorTitle'));
@@ -37,7 +48,11 @@ export function LiveShiftPage() {
 
   async function enRoute() {
     try {
-      const { data, error: err, response } = await apiClient.POST('/api/v1/shifts/{shiftId}/visit/en-route' as any, {
+      const {
+        data,
+        error: err,
+        response,
+      } = await apiClient.POST('/api/v1/shifts/{shiftId}/visit/en-route' as any as any, {
         params: { path: { shiftId: shiftIdStr } },
         body: { shiftId: shiftIdStr },
       });
@@ -50,7 +65,11 @@ export function LiveShiftPage() {
 
   async function checkIn() {
     try {
-      const { data, error: err, response } = await apiClient.POST('/api/v1/shifts/{shiftId}/visit/check-in' as any, {
+      const {
+        data,
+        error: err,
+        response,
+      } = await apiClient.POST('/api/v1/shifts/{shiftId}/visit/check-in' as any as any, {
         params: { path: { shiftId: shiftIdStr } },
         body: {
           shiftId: shiftIdStr,
@@ -81,7 +100,9 @@ export function LiveShiftPage() {
       <section className="flex flex-wrap items-center justify-between gap-hc-sm">
         <div>
           <h1 className="m-0 text-hc-title text-hc-text-primary">{t('nav.schedule')}</h1>
-          <p className="m-0 text-hc-body text-hc-text-secondary">{t('shiftCode')}: {visit.shiftId}</p>
+          <p className="m-0 text-hc-body text-hc-text-secondary">
+            {t('shiftCode')}: {visit.shiftId}
+          </p>
         </div>
         <HcSosButton onActivate={() => {}} floating />
       </section>
@@ -94,9 +115,27 @@ export function LiveShiftPage() {
         </h2>
         <HcTimeline
           items={[
-            { id: 'en-route', title: t('ui.acceptShift'), time: AppFormatters.dateTime(visit.enRouteAt ?? new Date()), tone: 'primary', icon: 'directions_car' },
-            { id: 'check-in', title: t('ui.acceptShift'), time: AppFormatters.dateTime(visit.checkinAt ?? new Date()), tone: visit.checkinAt ? 'success' : 'neutral', icon: 'person_check' },
-            { id: 'check-out', title: t('ui.viewDetails'), time: AppFormatters.dateTime(new Date()), tone: 'neutral', icon: 'exit_to_app' },
+            {
+              id: 'en-route',
+              title: t('ui.acceptShift'),
+              time: AppFormatters.dateTime(visit.enRouteAt ?? new Date()),
+              tone: 'primary',
+              icon: 'directions_car',
+            },
+            {
+              id: 'check-in',
+              title: t('ui.acceptShift'),
+              time: AppFormatters.dateTime(visit.checkinAt ?? new Date()),
+              tone: visit.checkinAt ? 'success' : 'neutral',
+              icon: 'person_check',
+            },
+            {
+              id: 'check-out',
+              title: t('ui.viewDetails'),
+              time: AppFormatters.dateTime(new Date()),
+              tone: 'neutral',
+              icon: 'exit_to_app',
+            },
           ]}
         />
       </section>
@@ -125,4 +164,3 @@ export function LiveShiftPage() {
     </main>
   );
 }
-

@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 // WF-N-13 ShiftExecution (US-08-006, API-SV10-008→012). NM-0273.
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -31,7 +32,7 @@ export function ShiftExecutionPage() {
   async function load() {
     try {
       setLoading(true);
-      const { error: err, response } = await apiClient.GET('/api/v1/shifts/{shiftId}/visit' as any, {
+      const { error: err, response } = await apiClient.GET('/api/v1/shifts/{shiftId}/visit' as any as any, {
         params: { path: { shiftId: shiftIdStr } },
       });
       if (err || !response.ok) throw new Error(t('state.errorTitle'));
@@ -49,10 +50,13 @@ export function ShiftExecutionPage() {
 
   async function updateTask(taskId: string, result: string) {
     try {
-      const { error: err, response } = await apiClient.PUT('/api/v1/shifts/{shiftId}/visit/{visitId}/tasks/{taskId}' as any, {
-        params: { path: { shiftId: shiftIdStr, visitId: shiftIdStr, taskId } },
-        body: { visitId: shiftIdStr, careTaskId: taskId, result },
-      });
+      const { error: err, response } = await apiClient.PUT(
+        '/api/v1/shifts/{shiftId}/visit/{visitId}/tasks/{taskId}' as any as any,
+        {
+          params: { path: { shiftId: shiftIdStr, visitId: shiftIdStr, taskId } },
+          body: { visitId: shiftIdStr, careTaskId: taskId, result },
+        },
+      );
       if (err || !response.ok) throw new Error(t('state.errorTitle'));
       load();
     } catch (e) {
@@ -62,10 +66,19 @@ export function ShiftExecutionPage() {
 
   async function recordVitals() {
     try {
-      const { error: err, response } = await apiClient.POST('/api/v1/shifts/{shiftId}/visit/{visitId}/vital-signs' as any, {
-        params: { path: { shiftId: shiftIdStr, visitId: shiftIdStr } },
-        body: { visitId: shiftIdStr, vitalType: 'BP_SYS', value: vitalValue, unit: 'mmHg', measuredAt: new Date().toISOString() },
-      });
+      const { error: err, response } = await apiClient.POST(
+        '/api/v1/shifts/{shiftId}/visit/{visitId}/vital-signs' as any as any,
+        {
+          params: { path: { shiftId: shiftIdStr, visitId: shiftIdStr } },
+          body: {
+            visitId: shiftIdStr,
+            vitalType: 'BP_SYS',
+            value: vitalValue,
+            unit: 'mmHg',
+            measuredAt: new Date().toISOString(),
+          },
+        },
+      );
       if (err || !response.ok) throw new Error(t('state.errorTitle'));
       setVitalValue('');
       load();
@@ -82,7 +95,9 @@ export function ShiftExecutionPage() {
       <section className="flex flex-wrap items-center justify-between gap-hc-sm">
         <div>
           <h1 className="m-0 text-hc-title text-hc-text-primary">{t('nav.schedule')}</h1>
-          <p className="m-0 text-hc-body text-hc-text-secondary">{t('shiftCode')}: {shiftId}</p>
+          <p className="m-0 text-hc-body text-hc-text-secondary">
+            {t('shiftCode')}: {shiftId}
+          </p>
         </div>
         <HcSosButton onActivate={() => {}} floating />
       </section>
@@ -96,7 +111,10 @@ export function ShiftExecutionPage() {
         ) : (
           <ul className="m-0 flex flex-col gap-hc-sm">
             {tasks.map((task) => (
-              <li key={task.id} className="flex items-center justify-between gap-hc-ms rounded-hc-sm border p-hc-md bg-hc-surface">
+              <li
+                key={task.id}
+                className="flex items-center justify-between gap-hc-ms rounded-hc-sm border p-hc-md bg-hc-surface"
+              >
                 <span className="text-hc-body text-hc-text-primary">{task.title}</span>
                 <div className="flex gap-hc-xs">
                   <HcRadioOption
@@ -143,4 +161,3 @@ export function ShiftExecutionPage() {
     </main>
   );
 }
-

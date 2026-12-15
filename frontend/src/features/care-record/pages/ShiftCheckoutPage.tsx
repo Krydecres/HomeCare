@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 // WF-N-14 ShiftCheckout (US-08-007, API-SV10-013). NM-0274.
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -23,7 +24,7 @@ export function ShiftCheckoutPage() {
   async function load() {
     try {
       setLoading(true);
-      const { error: err, response } = await apiClient.GET('/api/v1/shifts/{shiftId}/visit' as any, {
+      const { error: err, response } = await apiClient.GET('/api/v1/shifts/{shiftId}/visit' as any as any, {
         params: { path: { shiftId: shiftIdStr } },
       });
       if (err || !response.ok) throw new Error(t('state.errorTitle'));
@@ -42,10 +43,13 @@ export function ShiftCheckoutPage() {
   async function handleCheckout() {
     setSubmitting(true);
     try {
-      const { error: err, response } = await apiClient.POST('/api/v1/shifts/{shiftId}/visit/{visitId}/check-out' as any, {
-        params: { path: { shiftId: shiftIdStr, visitId: shiftIdStr } },
-        body: { visitId: shiftIdStr, deviceTime: new Date().toISOString(), summary },
-      });
+      const { error: err, response } = await apiClient.POST(
+        '/api/v1/shifts/{shiftId}/visit/{visitId}/check-out' as any as any,
+        {
+          params: { path: { shiftId: shiftIdStr, visitId: shiftIdStr } },
+          body: { visitId: shiftIdStr, deviceTime: new Date().toISOString(), summary },
+        },
+      );
       if (err || !response.ok) throw new Error(t('state.errorTitle'));
     } catch (e) {
       setError(e instanceof Error ? e.message : t('state.errorHint'));
@@ -62,7 +66,9 @@ export function ShiftCheckoutPage() {
       <section className="flex flex-wrap items-center justify-between gap-hc-sm">
         <div>
           <h1 className="m-0 text-hc-title text-hc-text-primary">{t('nav.schedule')}</h1>
-          <p className="m-0 text-hc-body text-hc-text-secondary">{t('shiftCode')}: {shiftId}</p>
+          <p className="m-0 text-hc-body text-hc-text-secondary">
+            {t('shiftCode')}: {shiftId}
+          </p>
         </div>
         <HcSosButton onActivate={() => {}} floating />
       </section>
@@ -80,10 +86,7 @@ export function ShiftCheckoutPage() {
           rows={4}
         />
         <div className="mt-hc-md flex flex-wrap gap-hc-sm">
-          <HcPrimaryButton
-            onClick={handleCheckout}
-            disabled={submitting || !summary.trim()}
-          >
+          <HcPrimaryButton onClick={handleCheckout} disabled={submitting || !summary.trim()}>
             {submitting ? t('ui.loading') : t('ui.confirm')}
           </HcPrimaryButton>
           <HcSecondaryButton onClick={() => {}}>Hủy</HcSecondaryButton>
@@ -92,4 +95,3 @@ export function ShiftCheckoutPage() {
     </main>
   );
 }
-

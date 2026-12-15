@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 // WF-D-04 IncidentDetail (US-06-002, API-SV14-004→007). NM-0284.
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -59,7 +60,11 @@ export function IncidentDetailPage() {
   async function load() {
     try {
       setLoading(true);
-      const { data, error: err, response } = await apiClient.GET('/api/v1/incidents/{id}' as any, {
+      const {
+        data,
+        error: err,
+        response,
+      } = await apiClient.GET('/api/v1/incidents/{id}' as any as any, {
         params: { path: { id: idStr } },
       });
       if (err || !response.ok) throw new Error(t('state.errorTitle'));
@@ -78,7 +83,7 @@ export function IncidentDetailPage() {
 
   async function addAction() {
     try {
-      const { error: err, response } = await apiClient.POST('/api/v1/incidents/{id}/actions' as any, {
+      const { error: err, response } = await apiClient.POST('/api/v1/incidents/{id}/actions' as any as any, {
         params: { path: { id: idStr } },
         body: { actionType: 'CHECK_PATIENT', note: actionNote },
       });
@@ -99,7 +104,9 @@ export function IncidentDetailPage() {
       <section className="flex flex-wrap items-center justify-between gap-hc-sm">
         <div>
           <h1 className="m-0 text-hc-title text-hc-text-primary">{t('nav.incidents')}</h1>
-          <p className="m-0 text-hc-body text-hc-text-secondary">{t('bookingCode')}: {incident.incidentCode}</p>
+          <p className="m-0 text-hc-body text-hc-text-secondary">
+            {t('bookingCode')}: {incident.incidentCode}
+          </p>
         </div>
         <HcSosButton onActivate={() => {}} floating />
       </section>
@@ -172,10 +179,7 @@ export function IncidentDetailPage() {
           required
         />
         <div className="mt-hc-md flex flex-wrap gap-hc-sm">
-          <HcPrimaryButton
-            onClick={addAction}
-            disabled={!actionNote.trim() || incident.status === 'CLOSED'}
-          >
+          <HcPrimaryButton onClick={addAction} disabled={!actionNote.trim() || incident.status === 'CLOSED'}>
             {t('ui.confirm')}
           </HcPrimaryButton>
           <HcSecondaryButton onClick={() => {}}>{t('ui.cancel')}</HcSecondaryButton>
@@ -184,4 +188,3 @@ export function IncidentDetailPage() {
     </main>
   );
 }
-

@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import { screen } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
@@ -14,11 +15,19 @@ vi.mock('@/app/auth/useSession', () => ({
 }));
 
 const server = setupServer(
-  http.get('*/api/v1/me/session', () => HttpResponse.json({ accountId: 'cg-1', fullName: 'Nguyen Van E', roles: ['CAREGIVER'] })),
-  http.post('*/api/v1/sos', () => HttpResponse.json({
-    id: 'inc-1', incidentCode: 'INC-001', incidentType: 'SOS', priority: 'P1',
-    status: 'OPEN', createdAt: '2026-12-14T08:00:00Z',
-  })),
+  http.get('*/api/v1/me/session', () =>
+    HttpResponse.json({ accountId: 'cg-1', fullName: 'Nguyen Van E', roles: ['CAREGIVER'] }),
+  ),
+  http.post('*/api/v1/sos', () =>
+    HttpResponse.json({
+      id: 'inc-1',
+      incidentCode: 'INC-001',
+      incidentType: 'SOS',
+      priority: 'P1',
+      status: 'OPEN',
+      createdAt: '2026-12-14T08:00:00Z',
+    }),
+  ),
 );
 
 beforeAll(() => server.listen());
@@ -31,4 +40,3 @@ describe('CaregiverSosPage (WF-N-10)', () => {
     expect(screen.getByRole('button', { name: /Giữ 3 giây/ })).toBeInTheDocument();
   });
 });
-

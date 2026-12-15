@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import { screen } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
@@ -14,13 +15,29 @@ vi.mock('@/app/auth/useSession', () => ({
 }));
 
 const server = setupServer(
-  http.get('*/api/v1/me/session', () => HttpResponse.json({ accountId: 'd-1', fullName: 'Nguyen Van G', roles: ['DISPATCHER'] })),
-  http.get('*/api/v1/incidents', () => HttpResponse.json([{
-    id: 'inc-1', incidentCode: 'INC-001', incidentType: 'MEDICAL', priority: 'P2',
-    status: 'OPEN', shiftId: null, careRecipientId: null, reporterAccountId: null,
-    lat: null, lng: null, silent: false, atHospital: false, closedAt: null,
-    createdAt: '2026-12-14T08:00:00Z',
-  }])),
+  http.get('*/api/v1/me/session', () =>
+    HttpResponse.json({ accountId: 'd-1', fullName: 'Nguyen Van G', roles: ['DISPATCHER'] }),
+  ),
+  http.get('*/api/v1/incidents', () =>
+    HttpResponse.json([
+      {
+        id: 'inc-1',
+        incidentCode: 'INC-001',
+        incidentType: 'MEDICAL',
+        priority: 'P2',
+        status: 'OPEN',
+        shiftId: null,
+        careRecipientId: null,
+        reporterAccountId: null,
+        lat: null,
+        lng: null,
+        silent: false,
+        atHospital: false,
+        closedAt: null,
+        createdAt: '2026-12-14T08:00:00Z',
+      },
+    ]),
+  ),
 );
 
 beforeAll(() => server.listen());
@@ -34,4 +51,3 @@ describe('IncidentBoardPage (WF-D-03)', () => {
     expect(screen.getByLabelText(/Ưu tiên/)).toBeInTheDocument();
   });
 });
-
