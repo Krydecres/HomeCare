@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 // WF-N-13 ShiftExecution (US-08-006, API-SV10-008→012). NM-0273.
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useParams } from 'react-router';
 import { HcSosButton } from '@/shared/ui/buttons/HcSosButton';
@@ -29,7 +29,7 @@ export function ShiftExecutionPage() {
   const [tasks] = useState<TaskRow[]>([]);
   const [vitalValue, setVitalValue] = useState('');
 
-  async function load() {
+  const load = useCallback(async () => {
     try {
       setLoading(true);
       const { error: err, response } = await apiClient.GET('/api/v1/shifts/{shiftId}/visit' as any as any, {
@@ -41,12 +41,12 @@ export function ShiftExecutionPage() {
     } finally {
       setLoading(false);
     }
-  }
+  }, [shiftIdStr, t]);
 
   useEffect(() => {
     const timer = setTimeout(() => load(), 0);
     return () => clearTimeout(timer);
-  }, [shiftIdStr]);
+  }, [shiftIdStr, load]);
 
   async function updateTask(taskId: string, result: string) {
     try {

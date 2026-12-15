@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 // WF-D-03 IncidentBoard (US-06-001, API-SV14-003→007). NM-0283.
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { HcSosButton } from '@/shared/ui/buttons/HcSosButton';
 import { HcDataTable } from '@/shared/ui/web/HcDataTable';
@@ -45,7 +45,7 @@ export function IncidentBoardPage() {
   const [filterStatus, setFilterStatus] = useState<string>('');
   const [filterType, setFilterType] = useState<string>('');
 
-  async function load() {
+  const load = useCallback(async () => {
     try {
       setLoading(true);
       const params: Record<string, string> = {};
@@ -66,12 +66,12 @@ export function IncidentBoardPage() {
     } finally {
       setLoading(false);
     }
-  }
+  }, [filterPriority, filterStatus, filterType, t]);
 
   useEffect(() => {
     const timer = setTimeout(() => load(), 0);
     return () => clearTimeout(timer);
-  }, []);
+  }, [load]);
 
   const columns = [
     {

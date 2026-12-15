@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 // WF-C-14 LiveShift (US-08-004, API-SV10-004→012). NM-0270.
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useParams } from 'react-router';
 import { HcSosButton } from '@/shared/ui/buttons/HcSosButton';
@@ -27,7 +27,7 @@ export function LiveShiftPage() {
     checkinAt?: string;
   } | null>(null);
 
-  async function load() {
+  const load = useCallback(async () => {
     try {
       setLoading(true);
       const {
@@ -44,7 +44,7 @@ export function LiveShiftPage() {
     } finally {
       setLoading(false);
     }
-  }
+  }, [shiftIdStr, t]);
 
   async function enRoute() {
     try {
@@ -89,7 +89,7 @@ export function LiveShiftPage() {
   useEffect(() => {
     const timer = setTimeout(() => load(), 0);
     return () => clearTimeout(timer);
-  }, [shiftIdStr]);
+  }, [shiftIdStr, load]);
 
   if (loading) return <HcLoading variant="table" lines={3} />;
   if (error) return <HcErrorState title={t('state.errorTitle')} hint={error} onRetry={load} />;

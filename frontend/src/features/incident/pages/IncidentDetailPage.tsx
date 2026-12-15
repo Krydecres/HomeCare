@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 // WF-D-04 IncidentDetail (US-06-002, API-SV14-004→007). NM-0284.
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useParams } from 'react-router';
 import { HcSosButton } from '@/shared/ui/buttons/HcSosButton';
@@ -57,7 +57,7 @@ export function IncidentDetailPage() {
   const [incident, setIncident] = useState<IncidentDetail | null>(null);
   const [actionNote, setActionNote] = useState('');
 
-  async function load() {
+  const load = useCallback(async () => {
     try {
       setLoading(true);
       const {
@@ -74,12 +74,12 @@ export function IncidentDetailPage() {
     } finally {
       setLoading(false);
     }
-  }
+  }, [idStr, t]);
 
   useEffect(() => {
     const timer = setTimeout(() => load(), 0);
     return () => clearTimeout(timer);
-  }, [idStr]);
+  }, [idStr, load]);
 
   async function addAction() {
     try {

@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 // WF-C-12 CareReport (US-02-004, API-SV10-001, API-SV10-015). NM-0271.
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useParams } from 'react-router';
 import { HcSosButton } from '@/shared/ui/buttons/HcSosButton';
@@ -26,7 +26,7 @@ export function CareReportPage() {
     approvedByCustomerAt?: string;
   } | null>(null);
 
-  async function load() {
+  const load = useCallback(async () => {
     try {
       setLoading(true);
       const {
@@ -43,12 +43,12 @@ export function CareReportPage() {
     } finally {
       setLoading(false);
     }
-  }
+  }, [careRecipientIdStr, t]);
 
   useEffect(() => {
     const timer = setTimeout(() => load(), 0);
     return () => clearTimeout(timer);
-  }, [careRecipientIdStr]);
+  }, [careRecipientIdStr, load]);
 
   if (loading) return <HcLoading variant="table" lines={3} />;
   if (error) return <HcErrorState title={t('state.errorTitle')} hint={error} onRetry={load} />;

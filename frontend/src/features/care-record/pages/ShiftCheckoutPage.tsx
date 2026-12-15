@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 // WF-N-14 ShiftCheckout (US-08-007, API-SV10-013). NM-0274.
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useParams } from 'react-router';
 import { HcSosButton } from '@/shared/ui/buttons/HcSosButton';
@@ -21,7 +21,7 @@ export function ShiftCheckoutPage() {
   const [summary, setSummary] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  async function load() {
+  const load = useCallback(async () => {
     try {
       setLoading(true);
       const { error: err, response } = await apiClient.GET('/api/v1/shifts/{shiftId}/visit' as any as any, {
@@ -33,12 +33,12 @@ export function ShiftCheckoutPage() {
     } finally {
       setLoading(false);
     }
-  }
+  }, [shiftIdStr, t]);
 
   useEffect(() => {
     const timer = setTimeout(() => load(), 0);
     return () => clearTimeout(timer);
-  }, [shiftIdStr]);
+  }, [shiftIdStr, load]);
 
   async function handleCheckout() {
     setSubmitting(true);

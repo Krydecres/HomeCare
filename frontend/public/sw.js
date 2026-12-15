@@ -1,12 +1,98 @@
-/* HomeCare service worker – Web Push part (US-11-001, TV1).
- * TODO(stub): TV2 hoàn thiện khi làm PWA (US-15-014): gộp phần cache/offline vào file này, giữ nguyên 2 handler dưới.
- * Payload (notification-service DeliveryServiceImpl): {"id","type","title","body","url"} – never health data.
+/* HomeCare Service Worker – US-15-014 (PWA shell + safe shift schedule cache, TV2) & US-11-001 (Web Push, TV1).
+ * R-17 / US-15-014 Business Rule: NEVER cache detailed health records, photos, identity documents, or auth tokens.
+ * Logout sends { type: 'HC_CLEAR_PWA_CACHE' } to wipe all caches immediately.
  */
+const SHELL_CACHE = 'hc-shell-v1';
+const SCHEDULE_CACHE = 'hc-schedule-v1';
+const SHELL_ASSETS = ['/', '/manifest.webmanifest', '/favicon.svg'];
+const NEVER_CACHE_PATTERNS = [
+  '/health-profile',
+  '/health-log',
+  '/vital-signs',
+  '/medications',
+  '/photos',
+  '/prescriptions',
+  '/consents',
+  '/accounts',
+  '/otp',
+  '/me/session',
+  '/logout',
+  '/oauth2',
+  '/login',
+];
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    caches
+      .open(SHELL_CACHE)
+      .then((cache) => cache.addAll(SHELL_ASSETS).catch(() => undefined))
+      .then(() => self.skipWaiting()),
+  );
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches
+      .keys()
+      .then((keys) =>
+        Promise.all(keys.filter((k) => k !== SHELL_CACHE && k !== SCHEDULE_CACHE).map((k) => caches.delete(k))),
+      )
+      .then(() => self.clients.claim()),
+  );
+});
+
+self.addEventListener('fetch', (event) => {
+  const req = event.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+  if (url.origin !== self.location.origin) return;
+  if (NEVER_CACHE_PATTERNS.some((p) => url.pathname.includes(p))) return;
+
+  // Cache today/tomorrow caregiver schedule (network-first, offline fallback) per US-15-014
+  if (url.pathname === '/api/v1/shifts/me') {
+    event.respondWith(
+      fetch(req)
+        .then((res) => {
+          if (res.ok) {
+            const copy = res.clone();
+            caches.open(SCHEDULE_CACHE).then((c) => c.put(req, copy));
+          }
+          return res;
+        })
+        .catch(() => caches.match(req).then((hit) => hit || Response.error())),
+    );
+    return;
+  }
+
+  // Static app shell assets (JS/CSS/fonts/navigation fallback)
+  if (req.mode === 'navigate' || url.pathname.startsWith('/assets/') || SHELL_ASSETS.includes(url.pathname)) {
+    event.respondWith(
+      fetch(req)
+        .then((res) => {
+          if (res.ok && !url.pathname.startsWith('/api/')) {
+            const copy = res.clone();
+            caches.open(SHELL_CACHE).then((c) => c.put(req, copy));
+          }
+          return res;
+        })
+        .catch(() =>
+          caches.match(req).then((hit) => hit || caches.match('/').then((root) => root || Response.error())),
+        ),
+    );
+  }
+});
+
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'HC_CLEAR_PWA_CACHE') {
+    event.waitUntil(caches.keys().then((keys) => Promise.all(keys.map((k) => caches.delete(k)))));
+  }
+});
+
 self.addEventListener('push', (event) => {
   let data = { title: 'HomeCare', body: '', url: '/' };
   try {
     data = Object.assign(data, event.data ? event.data.json() : {});
-  } catch (e) {
+  } catch {
     data.body = event.data ? event.data.text() : '';
   }
   const urgent = data.type === 'SOS' || data.type === 'VITAL_ALERT' || data.type === 'NO_SHOW';

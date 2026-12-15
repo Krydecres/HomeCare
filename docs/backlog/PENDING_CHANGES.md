@@ -1,7 +1,7 @@
 # PENDING_CHANGES — Thay đổi backlog chờ đưa lên Google Sheet
 
-Dùng file này khi AI hoặc thành viên **không sửa trực tiếp được Google Sheet**.
-Người điều khiển AI chuyển từng mục lên Sheet, sau đó xóa mục khỏi file này **trước khi merge PR**.
+Dùng file này khi AI hoặc thành viên **không sửa trực tiếp được Google Sheet** (R-25).
+Người điều khiển AI (TV2) chuyển từng mục lên Sheet trong ngày merge.
 
 ## Mẫu ghi
 
@@ -32,3 +32,4 @@ Người điều khiển AI chuyển từng mục lên Sheet, sau đó xóa mụ
 | src/i18n/vi.json | — | nav | 28 keys | Thêm careReport, healthJournal, liveShift, sos, reportIncident | C3 i18n keys | AI: Kilo (TV3) | 2026-12-14 |
 
 | 11_Naming_Registry | NM-0325..NM-0327 | Class-Config/Class-Mapper | (trống) | Đăng ký DemoDataConfig (care-record + incident), IncidentActionMapperImpl, IncidentMapperImpl, WelfareCheckMapperImpl | check-naming pass 100% | AI: Kilo (TV3) | 2026-12-14 |
+| 11_Naming_Registry | NM-0413 | Class-Mapper | (trống) | AccountMapperImpl cho identity-service | check-naming pass 100% | AI: Kilo (TV3) | 2026-12-15 |

@@ -1,4 +1,4 @@
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { createBrowserRouter, Link, type RouteObject } from 'react-router';
 import { AccountSettingsPage } from '@/features/account/pages/AccountSettingsPage';
@@ -72,6 +72,49 @@ function StatusPage({ kind }: { kind: 'forbidden' | 'notFound' }) {
 const LazyUiGallery = lazy(() =>
   import('@/shared/gallery/UiGalleryPage').then((mod) => ({ default: mod.UiGalleryPage })),
 );
+const LazyCustomerHome = lazy(() =>
+  import('@/features/home/pages/CustomerHomePage').then((m) => ({ default: m.CustomerHomePage })),
+);
+const LazyElderMode = lazy(() =>
+  import('@/features/home/pages/ElderModePage').then((m) => ({ default: m.ElderModePage })),
+);
+const LazyCareRecipientList = lazy(() =>
+  import('@/features/care-recipient/pages/CareRecipientListPage').then((m) => ({ default: m.CareRecipientListPage })),
+);
+const LazyCareRecipientForm = lazy(() =>
+  import('@/features/care-recipient/pages/CareRecipientFormPage').then((m) => ({ default: m.CareRecipientFormPage })),
+);
+const LazyServiceCatalog = lazy(() =>
+  import('@/features/catalog/pages/ServiceCatalogPage').then((m) => ({ default: m.ServiceCatalogPage })),
+);
+const LazyCaregiverPublicProfile = lazy(() =>
+  import('@/features/caregiver-profile/pages/CaregiverPublicProfilePage').then((m) => ({
+    default: m.CaregiverPublicProfilePage,
+  })),
+);
+const LazyReviewSubmit = lazy(() =>
+  import('@/features/review/pages/ReviewSubmitPage').then((m) => ({ default: m.ReviewSubmitPage })),
+);
+const LazyComplaint = lazy(() =>
+  import('@/features/review/pages/ComplaintPage').then((m) => ({ default: m.ComplaintPage })),
+);
+const LazyDisputeResolution = lazy(() =>
+  import('@/features/review/pages/DisputeResolutionPage').then((m) => ({ default: m.DisputeResolutionPage })),
+);
+const LazyServiceCatalogAdmin = lazy(() =>
+  import('@/features/admin/pages/ServiceCatalogAdminPage').then((m) => ({ default: m.ServiceCatalogAdminPage })),
+);
+const LazyServiceAreaAdmin = lazy(() =>
+  import('@/features/admin/pages/ServiceAreaAdminPage').then((m) => ({ default: m.ServiceAreaAdminPage })),
+);
+const LazyPolicyAdmin = lazy(() =>
+  import('@/features/admin/pages/PolicyAdminPage').then((m) => ({ default: m.PolicyAdminPage })),
+);
+const LazyReviewModeration = lazy(() =>
+  import('@/features/admin/pages/ReviewModerationPage').then((m) => ({ default: m.ReviewModerationPage })),
+);
+
+const withSuspense = (node: ReactNode) => <Suspense fallback={<HcLoading lines={6} />}>{node}</Suspense>;
 
 const placeholder = (path: string, wf: string): RouteObject => ({ path, element: <RoutePlaceholder wf={wf} /> });
 
@@ -81,11 +124,7 @@ export const routes: RouteObject[] = [
     ? [
         {
           path: '/dev/ui',
-          element: (
-            <Suspense fallback={<HcLoading lines={6} />}>
-              <LazyUiGallery />
-            </Suspense>
-          ),
+          element: withSuspense(<LazyUiGallery />),
         },
       ]
     : []),
@@ -109,7 +148,8 @@ export const routes: RouteObject[] = [
     path: '/customer',
     element: <RequireRole anyOf={['CUSTOMER', 'CAREGIVER_PENDING', 'CAREGIVER']} variant="customer" />,
     children: [
-      { index: true, element: <RoutePlaceholder wf="WF-C-01" /> },
+      { index: true, element: withSuspense(<LazyCustomerHome />) },
+      { path: 'services', element: withSuspense(<LazyServiceCatalog />) },
       { path: 'bookings', element: <BookingListPage /> },
       { path: 'bookings/new', element: <BookingWizardPage /> },
       { path: 'bookings/quote', element: <BookingQuotePage /> },
@@ -119,8 +159,13 @@ export const routes: RouteObject[] = [
       { path: 'bookings/:id/reschedule', element: <BookingReschedulePage /> },
       { path: 'payments', element: <PaymentHistoryPage /> },
       { path: 'payments/callback', element: <PaymentPage /> },
-      placeholder('care-recipients', 'WF-C-03'),
+      { path: 'care-recipients', element: withSuspense(<LazyCareRecipientList />) },
+      { path: 'care-recipients/new', element: withSuspense(<LazyCareRecipientForm />) },
+      { path: 'care-recipients/:id', element: withSuspense(<LazyCareRecipientForm />) },
       { path: 'care-recipients/:id/care-report', element: <CareReportPage /> },
+      { path: 'caregivers/:id', element: withSuspense(<LazyCaregiverPublicProfile />) },
+      { path: 'reviews/new', element: withSuspense(<LazyReviewSubmit />) },
+      { path: 'complaints', element: withSuspense(<LazyComplaint />) },
       { path: 'health-journal', element: <HealthJournalPage /> },
       { path: 'sos', element: <CustomerSosPage /> },
       { path: 'report-incident', element: <IncidentReportPage /> },
@@ -147,7 +192,7 @@ export const routes: RouteObject[] = [
   {
     path: '/elder',
     element: <RequireRole anyOf={['ELDER']} variant="elder" />,
-    children: [{ index: true, element: <RoutePlaceholder wf="WF-C-18" /> }],
+    children: [{ index: true, element: withSuspense(<LazyElderMode />) }],
   },
   {
     path: '/dispatch',
@@ -156,7 +201,7 @@ export const routes: RouteObject[] = [
       { index: true, element: <RoutePlaceholder wf="WF-D-01" /> },
       { path: 'incidents', element: <IncidentBoardPage /> },
       { path: 'incidents/:id', element: <IncidentDetailPage /> },
-      placeholder('complaints', 'WF-D-06'),
+      { path: 'complaints', element: withSuspense(<LazyDisputeResolution />) },
       { path: 'assisted-booking', element: <AssistedBookingPage /> },
       { path: 'conversations/:shiftId', element: <ConversationPage /> },
     ],
@@ -168,14 +213,14 @@ export const routes: RouteObject[] = [
       { index: true, element: <AdminDashboardPage /> },
       placeholder('caregiver-review', 'WF-A-02'),
       placeholder('partner-orgs', 'WF-A-10'),
-      placeholder('services', 'WF-A-03'),
-      placeholder('service-areas', 'WF-A-04'),
-      placeholder('policies', 'WF-A-05'),
+      { path: 'services', element: withSuspense(<LazyServiceCatalogAdmin />) },
+      { path: 'service-areas', element: withSuspense(<LazyServiceAreaAdmin />) },
+      { path: 'policies', element: withSuspense(<LazyPolicyAdmin />) },
       { path: 'users', element: <UserAdminPage /> },
       { path: 'audit-logs', element: <AuditLogPage /> },
       { path: 'reports', element: <WorkforceReportPage /> },
       { path: 'conversations/:shiftId', element: <ConversationPage /> },
-      placeholder('moderation', 'WF-A-09'),
+      { path: 'moderation', element: withSuspense(<LazyReviewModeration />) },
     ],
   },
   {

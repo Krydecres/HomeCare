@@ -31,6 +31,10 @@ spring:
     schemas: catalog
     default-schema: catalog
     create-schemas: false
+  data:
+    web:
+      pageable:
+        serialization-mode: via-dto
   rabbitmq:
     host: ${RABBITMQ_HOST:localhost}
     port: ${RABBITMQ_PORT:5672}
@@ -46,6 +50,12 @@ eureka:
 
 homecare:
   security:
+    # 10_API_Contract role "Khách vãng lai, mọi role" (API-SV07-001, 002, 009).
+    public-endpoints:
+      - GET /api/v1/services
+      - GET /api/v1/services/*
+      - GET /api/v1/service-areas
+    lookup-hash-key: ${HOMECARE_LOOKUP_HASH_KEY:}
     encryption-key: ${HOMECARE_ENCRYPTION_KEY:}
     jwt:
       issuer: ${KEYCLOAK_ISSUER:http://localhost:8180/realms/homecare}

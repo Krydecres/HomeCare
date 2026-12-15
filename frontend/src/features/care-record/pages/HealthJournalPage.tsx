@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 // WF-C-13 HealthJournal (US-02-005, API-SV10-015). NM-0272.
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { HcSosButton } from '@/shared/ui/buttons/HcSosButton';
 import { HcEmergencyBanner } from '@/shared/ui/domain/HcEmergencyBanner';
@@ -31,7 +31,7 @@ export function HealthJournalPage() {
   const [rows, setRows] = useState<VitalRow[]>([]);
   const [selectedVital, setSelectedVital] = useState<string>('');
 
-  async function load() {
+  const load = useCallback(async () => {
     try {
       setLoading(true);
       const {
@@ -58,12 +58,12 @@ export function HealthJournalPage() {
     } finally {
       setLoading(false);
     }
-  }
+  }, [t]);
 
   useEffect(() => {
     const timer = setTimeout(() => load(), 0);
     return () => clearTimeout(timer);
-  }, []);
+  }, [load]);
 
   const columns = [
     {
