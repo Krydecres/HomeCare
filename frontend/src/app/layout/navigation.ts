@@ -10,13 +10,20 @@ export const CUSTOMER_NAV: NavDef[] = [
   { to: '/customer', icon: 'home', labelKey: 'nav.home', end: true },
   { to: '/customer/bookings', icon: 'event_note', labelKey: 'nav.bookings' },
   { to: '/customer/care-recipients', icon: 'family_restroom', labelKey: 'nav.careRecipients' },
+  { to: '/customer/care-recipients/:id/care-report', icon: 'article', labelKey: 'nav.careReport' },
+  { to: '/customer/health-journal', icon: 'favorite', labelKey: 'nav.healthJournal' },
+  { to: '/customer/sos', icon: 'emergency', labelKey: 'nav.sos' },
+  { to: '/customer/report-incident', icon: 'report', labelKey: 'nav.reportIncident' },
   { to: '/customer/notifications', icon: 'notifications', labelKey: 'nav.notifications' },
 ];
 
 export const CAREGIVER_NAV: NavDef[] = [
   { to: '/caregiver', icon: 'home', labelKey: 'nav.home', end: true },
+  { to: '/caregiver/live-shift/:shiftId', icon: 'live_help', labelKey: 'nav.liveShift' },
   { to: '/caregiver/schedule', icon: 'calendar_month', labelKey: 'nav.schedule' },
   { to: '/caregiver/earnings', icon: 'payments', labelKey: 'nav.earnings' },
+  { to: '/caregiver/sos', icon: 'emergency', labelKey: 'nav.sos' },
+  { to: '/caregiver/report-incident', icon: 'report', labelKey: 'nav.reportIncident' },
   { to: '/caregiver/notifications', icon: 'notifications', labelKey: 'nav.notifications' },
 ];
 
