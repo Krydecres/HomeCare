@@ -1,0 +1,71 @@
+package vn.homecare.dispatch.service.impl;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import java.time.Instant;
+import java.util.Optional;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
+import vn.homecare.common.audit.AuditEventRecorder;
+import vn.homecare.common.exception.BusinessException;
+import vn.homecare.common.outbox.OutboxEventRecorder;
+import vn.homecare.dispatch.client.CaregiverCandidateClient;
+import vn.homecare.dispatch.client.CatalogRequirementClient;
+import vn.homecare.dispatch.dto.request.CreateDispatchRequest;
+import vn.homecare.dispatch.repository.BusySlotRepository;
+import vn.homecare.dispatch.repository.CaregiverSnapshotRepository;
+import vn.homecare.dispatch.repository.DispatchRequestRepository;
+import vn.homecare.dispatch.repository.ShiftOfferRepository;
+import vn.homecare.dispatch.service.OfferService;
+import vn.homecare.dispatch.service.WorkLimitService;
+
+class MatchingServiceImplTest {
+    private final DispatchRequestRepository dispatchRepository = mock(DispatchRequestRepository.class);
+    private final ShiftOfferRepository offers = mock(ShiftOfferRepository.class);
+    private final MatchingServiceImpl service = new MatchingServiceImpl(
+            dispatchRepository,
+            offers,
+            mock(BusySlotRepository.class),
+            mock(CaregiverSnapshotRepository.class),
+            mock(CaregiverCandidateClient.class),
+            mock(CatalogRequirementClient.class),
+            mock(OfferService.class),
+            mock(OutboxEventRecorder.class),
+            mock(AuditEventRecorder.class),
+            mock(WorkLimitService.class));
+
+    @Test
+    void rejectsShiftOverTwelveHoursBeforePersistingOrMatching() {
+        Instant start = Instant.parse("2026-12-20T00:00:00Z");
+        UUID shiftId = UUID.randomUUID();
+        when(dispatchRepository.findByShiftId(shiftId)).thenReturn(Optional.empty());
+        var input = new CreateDispatchRequest(
+                shiftId,
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                "CARE",
+                start,
+                start.plusSeconds(12 * 60 * 60L + 1),
+                10,
+                106,
+                false,
+                null,
+                java.util.List.of(),
+                false,
+                false,
+                false,
+                false,
+                java.util.List.of());
+
+        BusinessException error = assertThrows(BusinessException.class, () -> service.createAndMatch(input));
+
+        assertEquals(HttpStatus.BAD_REQUEST, error.getStatus());
+        assertEquals("SHIFT_HOURS_LIMIT", error.getErrorCode());
+        verifyNoInteractions(offers);
+    }
+}

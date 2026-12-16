@@ -10,7 +10,7 @@ name: homecare
 x-service-env: &service-env
   CONFIG_SERVER_URL: http://config-server:8888
   EUREKA_URL: http://discovery-server:8761/eureka
-  DB_URL: jdbc:postgresql://postgres:5432/homecare
+  DB_URL: ${DB_URL:-jdbc:postgresql://postgres:5432/homecare}
   RABBITMQ_HOST: rabbitmq
   RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?run scripts/init-dev-env.py}
   KEYCLOAK_ISSUER: http://localhost:8180/realms/homecare
@@ -115,7 +115,7 @@ services:
       postgres: { condition: service_healthy }
     environment:
       KC_DB: postgres
-      KC_DB_URL: jdbc:postgresql://postgres:5432/homecare
+      KC_DB_URL: ${DB_URL:-jdbc:postgresql://postgres:5432/homecare}
       KC_DB_SCHEMA: keycloak
       KC_DB_USERNAME: keycloak_svc
       KC_DB_PASSWORD: ${DB_PASSWORD_KEYCLOAK}
@@ -232,7 +232,7 @@ services:
   caregiver-service:
     <<: *service
     build: { context: ../backend, args: { MODULE: caregiver-service } }
-    environment: { <<: *service-env, DB_USERNAME: caregiver_svc, DB_PASSWORD: "${DB_PASSWORD_CAREGIVER}" }
+    environment: { <<: *service-env, DB_USERNAME: ${DB_USERNAME_CAREGIVER:-caregiver_svc}, DB_PASSWORD: "${DB_PASSWORD_CAREGIVER}" }
   catalog-service:
     <<: *service
     build: { context: ../backend, args: { MODULE: catalog-service } }

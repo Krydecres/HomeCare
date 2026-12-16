@@ -1,0 +1,68 @@
+package vn.homecare.dispatch.config;
+
+import org.springframework.amqp.core.Binding;
+import org.springframework.amqp.core.BindingBuilder;
+import org.springframework.amqp.core.Queue;
+import org.springframework.amqp.core.QueueBuilder;
+import org.springframework.amqp.core.TopicExchange;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+
+@Configuration
+public class DispatchEventConfiguration {
+    @Bean
+    Queue dispatchCaregiverSuspendedQueue() {
+        return QueueBuilder.durable("dispatch.caregiver.suspended").build();
+    }
+
+    @Bean
+    Queue dispatchBookingCancelledQueue() {
+        return QueueBuilder.durable("dispatch.booking.cancelled").build();
+    }
+
+    @Bean
+    Queue dispatchCareNoShowQueue() {
+        return QueueBuilder.durable("dispatch.care.no-show-detected").build();
+    }
+
+    @Bean
+    Queue dispatchCaregiverAvailabilityQueue() {
+        return QueueBuilder.durable("dispatch.caregiver.availability-changed").build();
+    }
+
+    @Bean
+    Binding dispatchCaregiverSuspendedBinding(
+            @Qualifier("dispatchCaregiverSuspendedQueue") Queue dispatchCaregiverSuspendedQueue,
+            TopicExchange homecareEventsExchange) {
+        return BindingBuilder.bind(dispatchCaregiverSuspendedQueue)
+                .to(homecareEventsExchange)
+                .with("caregiver.suspended");
+    }
+
+    @Bean
+    Binding dispatchBookingCancelledBinding(
+            @Qualifier("dispatchBookingCancelledQueue") Queue dispatchBookingCancelledQueue,
+            TopicExchange homecareEventsExchange) {
+        return BindingBuilder.bind(dispatchBookingCancelledQueue)
+                .to(homecareEventsExchange)
+                .with("booking.cancelled");
+    }
+
+    @Bean
+    Binding dispatchCareNoShowBinding(
+            @Qualifier("dispatchCareNoShowQueue") Queue dispatchCareNoShowQueue, TopicExchange homecareEventsExchange) {
+        return BindingBuilder.bind(dispatchCareNoShowQueue)
+                .to(homecareEventsExchange)
+                .with("care.no-show-detected");
+    }
+
+    @Bean
+    Binding dispatchCaregiverAvailabilityBinding(
+            @Qualifier("dispatchCaregiverAvailabilityQueue") Queue dispatchCaregiverAvailabilityQueue,
+            TopicExchange homecareEventsExchange) {
+        return BindingBuilder.bind(dispatchCaregiverAvailabilityQueue)
+                .to(homecareEventsExchange)
+                .with("caregiver.availability-changed");
+    }
+}
