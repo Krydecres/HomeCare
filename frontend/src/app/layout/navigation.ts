@@ -19,7 +19,7 @@ export const CUSTOMER_NAV: NavDef[] = [
 
 export const CAREGIVER_NAV: NavDef[] = [
   { to: '/caregiver', icon: 'home', labelKey: 'nav.home', end: true },
-  { to: '/caregiver/live-shift/11111111-1111-1111-1111-111111111111', icon: 'live_help', labelKey: 'nav.liveShift' },
+  { to: '/caregiver/live-shift/:shiftId', icon: 'live_help', labelKey: 'nav.liveShift' },
   { to: '/caregiver/schedule', icon: 'calendar_month', labelKey: 'nav.schedule' },
   { to: '/caregiver/earnings', icon: 'payments', labelKey: 'nav.earnings' },
   { to: '/caregiver/sos', icon: 'emergency', labelKey: 'nav.sos' },

@@ -34,7 +34,7 @@ export function LiveShiftPage() {
         data,
         error: err,
         response,
-      } = await apiClient.GET('/api/v1/shifts/{shiftId}/visit' as any as any, {
+      } = await apiClient.GET('/api/v1/shifts/{shiftId}/visit/live' as any as any, {
         params: { path: { shiftId: shiftIdStr } },
       });
       if (err || !data || !response.ok) throw new Error(t('state.errorTitle'));

@@ -17,7 +17,7 @@ const server = setupServer(
   http.get('*/api/v1/me/session', () =>
     HttpResponse.json({ accountId: 'cg-1', fullName: 'Nguyen Van C', roles: ['CAREGIVER'] }),
   ),
-  http.get('*/api/v1/shifts/:shiftId/visit', () =>
+  http.get('*/api/v1/shifts/:shiftId/visit/live', () =>
     HttpResponse.json({
       id: 'visit-1',
       shiftId: 'shift-1',

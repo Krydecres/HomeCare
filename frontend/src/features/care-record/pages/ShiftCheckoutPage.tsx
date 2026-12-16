@@ -24,7 +24,7 @@ export function ShiftCheckoutPage() {
   const load = useCallback(async () => {
     try {
       setLoading(true);
-      const { error: err, response } = await apiClient.GET('/api/v1/shifts/{shiftId}/visit' as any as any, {
+      const { error: err, response } = await apiClient.GET('/api/v1/shifts/{shiftId}/visit/live' as any as any, {
         params: { path: { shiftId: shiftIdStr } },
       });
       if (err || !response.ok) throw new Error(t('state.errorTitle'));
@@ -44,9 +44,9 @@ export function ShiftCheckoutPage() {
     setSubmitting(true);
     try {
       const { error: err, response } = await apiClient.POST(
-        '/api/v1/shifts/{shiftId}/visit/{visitId}/check-out' as any as any,
+        '/api/v1/visits/{visitId}/check-out' as any as any,
         {
-          params: { path: { shiftId: shiftIdStr, visitId: shiftIdStr } },
+          params: { path: { visitId: shiftIdStr } },
           body: { visitId: shiftIdStr, deviceTime: new Date().toISOString(), summary },
         },
       );

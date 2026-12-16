@@ -32,7 +32,7 @@ export function ShiftExecutionPage() {
   const load = useCallback(async () => {
     try {
       setLoading(true);
-      const { error: err, response } = await apiClient.GET('/api/v1/shifts/{shiftId}/visit' as any as any, {
+      const { error: err, response } = await apiClient.GET('/api/v1/shifts/{shiftId}/visit/live' as any as any, {
         params: { path: { shiftId: shiftIdStr } },
       });
       if (err || !response.ok) throw new Error(t('state.errorTitle'));
@@ -51,9 +51,9 @@ export function ShiftExecutionPage() {
   async function updateTask(taskId: string, result: string) {
     try {
       const { error: err, response } = await apiClient.PUT(
-        '/api/v1/shifts/{shiftId}/visit/{visitId}/tasks/{taskId}' as any as any,
+        '/api/v1/visits/{visitId}/tasks/{taskId}' as any as any,
         {
-          params: { path: { shiftId: shiftIdStr, visitId: shiftIdStr, taskId } },
+          params: { path: { visitId: shiftIdStr, taskId } },
           body: { visitId: shiftIdStr, careTaskId: taskId, result },
         },
       );
@@ -67,9 +67,9 @@ export function ShiftExecutionPage() {
   async function recordVitals() {
     try {
       const { error: err, response } = await apiClient.POST(
-        '/api/v1/shifts/{shiftId}/visit/{visitId}/vital-signs' as any as any,
+        '/api/v1/visits/{visitId}/vital-signs' as any as any,
         {
-          params: { path: { shiftId: shiftIdStr, visitId: shiftIdStr } },
+          params: { path: { visitId: shiftIdStr } },
           body: {
             visitId: shiftIdStr,
             vitalType: 'BP_SYS',
