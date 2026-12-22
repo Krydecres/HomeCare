@@ -30,13 +30,17 @@ public class BookingDemoConfig {
     public static final UUID DEMO_RECIPIENT_ELDERLY = UUID.fromString("22220000-0000-7000-8000-000000000001");
     public static final UUID DEMO_RECIPIENT_HOSPITAL = UUID.fromString("22220000-0000-7000-8000-000000000002");
     public static final UUID DEMO_RECIPIENT_MOTHER_BABY = UUID.fromString("22220000-0000-7000-8000-000000000003");
-    public static final UUID DEMO_SERVICE_CARE = UUID.fromString("33330000-0000-7000-8000-000000000001");
-    public static final UUID DEMO_SERVICE_MEDICAL = UUID.fromString("33330000-0000-7000-8000-000000000002");
-    public static final UUID DEMO_SERVICE_HOSPITAL = UUID.fromString("33330000-0000-7000-8000-000000000003");
+    public static final UUID DEMO_SERVICE_CARE = UUID.fromString("01936000-0000-7000-8000-000000000101");
+    public static final UUID DEMO_SERVICE_MEDICAL = UUID.fromString("01936000-0000-7000-8000-000000000102");
+    public static final UUID DEMO_SERVICE_MOTHER_BABY = UUID.fromString("01936000-0000-7000-8000-000000000103");
+    public static final UUID DEMO_SERVICE_HOSPITAL = UUID.fromString("01936000-0000-7000-8000-000000000104");
+    public static final String DEMO_WARD_CODE = "GL-QNN";
     public static final UUID DEMO_CAREGIVER_L3 = UUID.fromString("44440000-0000-7000-8000-000000000001");
     public static final UUID DEMO_CAREGIVER_L2 = UUID.fromString("44440000-0000-7000-8000-000000000002");
     public static final UUID DEMO_CONFIRMED_BOOKING_ID = UUID.fromString("66660000-0000-7000-8000-000000000003");
     public static final UUID DEMO_CONFIRMED_SHIFT_ID = UUID.fromString("77770000-0000-7000-8000-000000000003");
+    public static final UUID DEMO_IN_PROGRESS_BOOKING_ID = UUID.fromString("66660000-0000-7000-8000-000000000004");
+    public static final UUID DEMO_IN_PROGRESS_SHIFT_ID = UUID.fromString("77770000-0000-7000-8000-000000000004");
 
     private record DemoCase(
             UUID bookingId,
@@ -79,7 +83,7 @@ public class BookingDemoConfig {
                             UUID.fromString("77770000-0000-7000-8000-000000000002"),
                             "SH-DEMO02",
                             DEMO_RECIPIENT_MOTHER_BABY,
-                            DEMO_SERVICE_MEDICAL,
+                            DEMO_SERVICE_MOTHER_BABY,
                             BookingType.URGENT,
                             BookingStatus.SEARCHING,
                             ShiftStatus.SCHEDULED,
@@ -98,21 +102,21 @@ public class BookingDemoConfig {
                             BookingStatus.CONFIRMED,
                             ShiftStatus.ASSIGNED,
                             DEMO_CAREGIVER_L3,
-                            "BV Đa khoa Tỉnh Bình Định (cơ sở mẫu 1), Quy Nhơn",
+                            "Bệnh viện Đa khoa Tỉnh Gia Lai – Cơ sở Quy Nhơn (mẫu)",
                             810_000L,
                             48),
                     new DemoCase(
-                            UUID.fromString("66660000-0000-7000-8000-000000000004"),
+                            DEMO_IN_PROGRESS_BOOKING_ID,
                             "BK-DEMO04",
-                            UUID.fromString("77770000-0000-7000-8000-000000000004"),
+                            DEMO_IN_PROGRESS_SHIFT_ID,
                             "SH-DEMO04",
                             DEMO_RECIPIENT_ELDERLY,
                             DEMO_SERVICE_CARE,
                             BookingType.RECURRING,
                             BookingStatus.IN_PROGRESS,
                             ShiftStatus.CHECKED_IN,
-                            DEMO_CAREGIVER_L2,
-                            "BV Đa khoa Tỉnh Gia Lai (cơ sở mẫu 2)",
+                            DEMO_CAREGIVER_L3,
+                            "Số 36 Ngô Mây (mẫu), Phường Quy Nhơn Nam, Gia Lai",
                             490_000L,
                             -1),
                     new DemoCase(
@@ -125,7 +129,7 @@ public class BookingDemoConfig {
                             BookingType.ONE_TIME,
                             BookingStatus.COMPLETED,
                             ShiftStatus.COMPLETED,
-                            DEMO_CAREGIVER_L3,
+                            DEMO_CAREGIVER_L2,
                             "Số 88 Tây Sơn (mẫu), Phường Quy Nhơn Nam, Gia Lai",
                             490_000L,
                             -48),
@@ -140,7 +144,7 @@ public class BookingDemoConfig {
                             BookingStatus.CANCELLED,
                             ShiftStatus.CANCELLED,
                             null,
-                            "BV Đa khoa Tỉnh Bình Định (cơ sở mẫu 1), Quy Nhơn",
+                            "Bệnh viện Chỉnh hình & Phục hồi chức năng Quy Nhơn (Demo)",
                             810_000L,
                             72),
                     new DemoCase(
@@ -154,7 +158,7 @@ public class BookingDemoConfig {
                             BookingStatus.NO_MATCH,
                             ShiftStatus.CANCELLED,
                             null,
-                            "Khu vực lân cận Gia Lai (mẫu)",
+                            "Phường Quy Nhơn Bắc (mẫu), Tỉnh Gia Lai",
                             730_000L,
                             96));
 
@@ -172,7 +176,7 @@ public class BookingDemoConfig {
                             "[{\"code\":\"DEMO\",\"label\":\"Dữ liệu mẫu demo\",\"amountVnd\":" + c.amountVnd() + "}]",
                             c.amountVnd(),
                             null,
-                            "21550",
+                            DEMO_WARD_CODE,
                             c.location(),
                             "Đơn mẫu demo (dữ liệu giả định)",
                             BookingChannel.WEB,
