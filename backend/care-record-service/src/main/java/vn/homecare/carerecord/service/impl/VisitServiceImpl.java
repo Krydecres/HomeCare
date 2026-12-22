@@ -186,6 +186,9 @@ public class VisitServiceImpl implements VisitService {
                         request.note()));
 
         taskLogMapper.updateFromRequest(request, taskLog);
+        if (taskLog.getDoneAt() == null) {
+            taskLog.setDoneAt(Instant.now());
+        }
         taskLogRepository.save(taskLog);
 
         outboxRecorder.record("TaskLog", taskLog.getId(), "task-log.updated", taskLogMapper.toResponse(taskLog));

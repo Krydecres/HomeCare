@@ -24,8 +24,8 @@ public class VisitEventController {
     @PreAuthorize("hasRole('CAREGIVER')")
     public ResponseEntity<TaskLogResponse> updateTaskLog(
             @PathVariable UUID visitId, @PathVariable UUID taskId, @RequestBody UpdateTaskLogRequest request) {
-        UpdateTaskLogRequest adjusted =
-                new UpdateTaskLogRequest(visitId, taskId, request.result(), request.reason(), request.note(), null);
+        UpdateTaskLogRequest adjusted = new UpdateTaskLogRequest(
+                visitId, taskId, request.result(), request.reason(), request.note(), request.doneAt());
         return ResponseEntity.ok(visitService.updateTaskLog(visitId, adjusted));
     }
 
