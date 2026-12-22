@@ -9,6 +9,7 @@ infra/.env
 *.jks
 
 # Build output
+.cache/
 target/
 node_modules/
 dist/

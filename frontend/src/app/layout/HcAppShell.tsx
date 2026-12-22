@@ -50,7 +50,16 @@ export function HcAppShell({ variant, session }: { variant: ShellVariant; sessio
           modeLabel={
             isCaregiverAccount ? t(variant === 'caregiver' ? 'auth.modeCaregiver' : 'auth.modeCustomer') : undefined
           }
-          items={label(variant === 'caregiver' ? CAREGIVER_NAV : CUSTOMER_NAV)}
+          items={label(
+            variant === 'caregiver'
+              ? CAREGIVER_NAV
+              : CUSTOMER_NAV.filter(
+                  (item) =>
+                    item.to !== '/caregiver-setup' ||
+                    session.roles.includes('CAREGIVER_PENDING') ||
+                    session.roles.includes('CAREGIVER'),
+                ),
+          )}
           actions={<AccountMenu session={session} />}
         />
         {main}

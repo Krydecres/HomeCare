@@ -1,17 +1,10 @@
 # PENDING_CHANGES — Thay đổi backlog chờ đưa lên Google Sheet
 
-Dùng file này khi AI hoặc thành viên **không sửa trực tiếp được Google Sheet** (R-25).
-Người điều khiển AI (TV2) chuyển từng mục lên Sheet trong ngày merge.
+> Cập nhật 2026-12-22: theo xác nhận người dùng, các dòng API-SV06-039..054 (trong đó 042 và 054 Deprecated), NM-0413..0416, DD-0204..0236 và CL-0057 đã được nhập lên Google Sheet. API-SV06-007 roles/query và API-SV06-037 partnerShareBps cũng đã được sửa trên Sheet. Giữ ghi chú lịch sử bên dưới; không còn chờ đồng bộ các mục này.
 
-## Mẫu ghi
 
-| Sheet | ID / dòng | Cột | Giá trị cũ | Giá trị mới | Lý do | Người/AI | Ngày |
-|---|---|---|---|---|---|---|---|
-| 11_Naming_Registry | NM-0xxx | Tên hiện tại | createBooking | placeBooking | Thống nhất thuật ngữ | AI: Cursor (TV2) | 2026-xx-xx |
+## Đã đối chiếu Sheet ngày 2026-12-22
 
-## Thay đổi đang chờ
-
-_(Trống – các mục của TV5 đã được cập nhật trực tiếp lên Google Sheet ngày 2026-12-22, xem CL-0054.)_
-
-> Lưu ý R-36: PR này có bổ sung `@WebMvcTest` 403 và `@Profile("demo")` (tách riêng profile demo, không ảnh hưởng cấu hình mặc định/prod) cho `identity-service` (TV1) và `catalog-service`, `customer-service`, `review-service` (TV2) theo phạm vi enabler `US-15-005` và `US-15-009`. Đề nghị TV1/TV2 hậu kiểm; đồng thời TV4 cần đồng bộ `AffiliationContractResponse` (`API-SV06-037`) trước khi merge C4.
-Các mục đặt tên của C3 (TV3) đã được đồng bộ lên Google Sheet ngày 2026-12-22, xem CL-0055.
+- API-SV06-007, 033, 036, 037, 039..054; API-SV08-021..026; API-SV09-010..011 đã được đối chiếu. API-SV09-011 Deprecated vì trùng API-SV08-025.
+- NM-0413..0416, DD-0204..0236, CL-0057 và SV09 booking.confirmed đã có trên Sheet. DD-0232 được cập nhật caregiver_account_id.
+- OQ-045 vẫn mở về payload cho các consumer TV1.
