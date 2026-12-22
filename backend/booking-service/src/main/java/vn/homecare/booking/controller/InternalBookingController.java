@@ -5,6 +5,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import vn.homecare.booking.dto.response.InternalBookingResponse;
 import vn.homecare.booking.dto.response.InternalShiftResponse;
@@ -38,5 +39,18 @@ public class InternalBookingController {
     @PreAuthorize("hasRole('SYSTEM')")
     public InternalShiftResponse getShift(@PathVariable UUID id) {
         return shiftService.getInternalShift(id);
+    }
+
+    @GetMapping("/bookings/{id}/caregiver-profile-access")
+    @PreAuthorize("hasRole('SYSTEM')")
+    public boolean canViewCaregiverProfile(
+            @PathVariable UUID id, @RequestParam UUID accountId, @RequestParam UUID caregiverId) {
+        return bookingService.canViewCaregiverProfile(id, accountId, caregiverId);
+    }
+
+    @GetMapping("/bookings/{id}/caregiver-selection-access")
+    @PreAuthorize("hasRole('SYSTEM')")
+    public boolean canSelectCaregiver(@PathVariable UUID id, @RequestParam UUID accountId) {
+        return bookingService.canSelectCaregiver(id, accountId);
     }
 }

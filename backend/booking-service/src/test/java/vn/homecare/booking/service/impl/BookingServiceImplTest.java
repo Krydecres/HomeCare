@@ -510,6 +510,60 @@ class BookingServiceImplTest {
         assertThat(captor.getValue().selectedCaregiverId()).isNull();
     }
 
+    @Test
+    @DisplayName("API-SV08-024 / API-SV09-011: kiểm tra quyền xem hồ sơ & chọn nhân viên nội bộ")
+    void internalProfileAndSelectionAccessChecks() {
+        UUID bookingId = UUID.randomUUID();
+        UUID assignedCaregiver = UUID.randomUUID();
+        UUID otherCaregiver = UUID.randomUUID();
+        Booking booking = new Booking(
+                bookingId,
+                "BK-000099",
+                customerId,
+                recipientId,
+                serviceId,
+                BookingType.ONE_TIME,
+                1,
+                quoteId,
+                "[]",
+                300_000L,
+                null,
+                "21550",
+                "Nhà riêng",
+                null,
+                vn.homecare.booking.entity.BookingChannel.WEB,
+                null,
+                false,
+                null,
+                customerId);
+        booking.transitionTo(BookingStatus.CONFIRMED, customerId);
+        Shift shift = new Shift(
+                UUID.randomUUID(),
+                bookingId,
+                "SH-000099",
+                NOW.plus(2, ChronoUnit.HOURS),
+                NOW.plus(6, ChronoUnit.HOURS),
+                300_000L,
+                null,
+                customerId);
+        shift.assignCaregiver(assignedCaregiver, null, customerId);
+
+        when(bookingRepository.findById(bookingId)).thenReturn(Optional.of(booking));
+        when(shiftRepository.findByBookingIdOrderByStartAtAsc(bookingId)).thenReturn(List.of(shift));
+
+        assertThat(service.canViewCaregiverProfile(bookingId, customerId, assignedCaregiver))
+                .isTrue();
+        assertThat(service.canViewCaregiverProfile(bookingId, customerId, otherCaregiver))
+                .isFalse();
+        assertThat(service.canViewCaregiverProfile(bookingId, UUID.randomUUID(), assignedCaregiver))
+                .isFalse();
+        assertThat(service.canSelectCaregiver(bookingId, customerId)).isTrue();
+        assertThat(service.canSelectCaregiver(bookingId, UUID.randomUUID())).isFalse();
+
+        booking.transitionTo(BookingStatus.CANCELLED, customerId);
+        assertThat(service.canSelectCaregiver(bookingId, customerId)).isFalse();
+    }
+
     private Quote validQuote(Instant start, Instant end, Instant expiresAt, boolean medicalOrder) {
         CreateQuoteRequest req =
                 new CreateQuoteRequest(recipientId, serviceId, "ONE_TIME", start, end, "HOUR", null, null, null);

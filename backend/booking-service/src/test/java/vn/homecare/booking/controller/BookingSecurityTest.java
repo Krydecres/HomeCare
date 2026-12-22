@@ -27,9 +27,11 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import vn.homecare.booking.dto.response.CalendarFeedTokenResponse;
 import vn.homecare.booking.dto.response.InternalBookingResponse;
 import vn.homecare.booking.dto.response.InternalShiftResponse;
+import vn.homecare.booking.dto.response.NoMatchOptionsResponse;
 import vn.homecare.booking.service.BookingService;
 import vn.homecare.booking.service.CalendarFeedService;
 import vn.homecare.booking.service.CancellationService;
+import vn.homecare.booking.service.NoMatchService;
 import vn.homecare.booking.service.PrescriptionService;
 import vn.homecare.booking.service.QuoteService;
 import vn.homecare.booking.service.RescheduleService;
@@ -81,6 +83,9 @@ class BookingSecurityTest {
 
     @MockitoBean
     WaitlistService waitlistService;
+
+    @MockitoBean
+    NoMatchService noMatchService;
 
     private static MockHttpServletRequestBuilder json(MockHttpServletRequestBuilder builder, String body) {
         return builder.contentType(MediaType.APPLICATION_JSON).content(body);
@@ -169,10 +174,28 @@ class BookingSecurityTest {
         for (String role : new String[] {"CUSTOMER", "CAREGIVER", "DISPATCHER", "ADMIN", "ACCOUNTANT"}) {
             mvc.perform(get("/internal/v1/bookings/" + id).with(as(role))).andExpect(status().isForbidden());
             mvc.perform(get("/internal/v1/shifts/" + id).with(as(role))).andExpect(status().isForbidden());
+            mvc.perform(get("/internal/v1/bookings/" + id + "/caregiver-profile-access")
+                            .param("accountId", id.toString())
+                            .param("caregiverId", id.toString())
+                            .with(as(role)))
+                    .andExpect(status().isForbidden());
+            mvc.perform(get("/internal/v1/bookings/" + id + "/caregiver-selection-access")
+                            .param("accountId", id.toString())
+                            .with(as(role)))
+                    .andExpect(status().isForbidden());
         }
 
         mvc.perform(get("/internal/v1/bookings/" + id).with(as("SYSTEM"))).andExpect(status().isOk());
         mvc.perform(get("/internal/v1/shifts/" + id).with(as("SYSTEM"))).andExpect(status().isOk());
+        mvc.perform(get("/internal/v1/bookings/" + id + "/caregiver-profile-access")
+                        .param("accountId", id.toString())
+                        .param("caregiverId", id.toString())
+                        .with(as("SYSTEM")))
+                .andExpect(status().isOk());
+        mvc.perform(get("/internal/v1/bookings/" + id + "/caregiver-selection-access")
+                        .param("accountId", id.toString())
+                        .with(as("SYSTEM")))
+                .andExpect(status().isOk());
     }
 
     @Test
@@ -227,5 +250,43 @@ class BookingSecurityTest {
         when(calendarFeedService.createOrRotateToken(any()))
                 .thenReturn(new CalendarFeedTokenResponse(id, "/api/v1/calendar-feeds/tok.ics", Instant.now(), null));
         mvc.perform(post("/api/v1/calendar-feeds/tokens").with(as("CAREGIVER"))).andExpect(status().isCreated());
+    }
+
+    @Test
+    @DisplayName("US-15-005: kiểm tra 403 đầy đủ cho y lệnh, no-match options, chọn giờ thay thế, tìm lại & waitlist")
+    void prescriptionsAndNoMatchEndpointsEnforce403() throws Exception {
+        UUID id = UUID.randomUUID();
+        UUID slotId = UUID.randomUUID();
+        String rxBody = "{\"fileKey\":\"rx/1.pdf\",\"contentType\":\"application/pdf\","
+                + "\"issuedBy\":\"BS. Trần\",\"issuedDate\":\"2026-12-10\",\"validUntil\":\"2026-12-30\"}";
+        String relaxBody = "{\"relaxGenderPreference\":true,\"acceptNewCaregivers\":true}";
+
+        for (String role : new String[] {"CAREGIVER", "CAREGIVER_PENDING", "ELDER", "ACCOUNTANT", "ADMIN"}) {
+            mvc.perform(json(post("/api/v1/bookings/" + id + "/prescriptions"), rxBody)
+                            .with(as(role)))
+                    .andExpect(status().isForbidden());
+            mvc.perform(get("/api/v1/bookings/" + id + "/no-match-options").with(as(role)))
+                    .andExpect(status().isForbidden());
+            mvc.perform(post("/api/v1/bookings/" + id + "/alternative-slots/" + slotId + "/select")
+                            .with(as(role)))
+                    .andExpect(status().isForbidden());
+            mvc.perform(json(post("/api/v1/bookings/" + id + "/relaxed-search"), relaxBody)
+                            .with(as(role)))
+                    .andExpect(status().isForbidden());
+            mvc.perform(post("/api/v1/bookings/" + id + "/waitlist").with(as(role)))
+                    .andExpect(status().isForbidden());
+        }
+
+        for (String role : new String[] {"CAREGIVER_PENDING", "ELDER", "ACCOUNTANT", "PARTNER_ORG", "ADMIN"}) {
+            mvc.perform(get("/api/v1/bookings/" + id + "/prescriptions").with(as(role)))
+                    .andExpect(status().isForbidden());
+        }
+
+        when(noMatchService.getNoMatchOptions(any(), any()))
+                .thenReturn(new NoMatchOptionsResponse(List.of(), true, "1900-636-890", "GL-QNN"));
+        mvc.perform(get("/api/v1/bookings/" + id + "/no-match-options").with(as("CUSTOMER")))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/v1/bookings/" + id + "/prescriptions").with(as("CAREGIVER")))
+                .andExpect(status().isOk());
     }
 }

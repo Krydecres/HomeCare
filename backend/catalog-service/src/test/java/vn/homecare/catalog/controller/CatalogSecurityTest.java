@@ -161,4 +161,36 @@ class CatalogSecurityTest {
         mvc.perform(get("/internal/v1/policies/active").with(as("DISPATCHER"))).andExpect(status().isForbidden());
         mvc.perform(get("/internal/v1/policies/active").with(as("SYSTEM"))).andExpect(status().isOk());
     }
+
+    @Test
+    @DisplayName("US-15-005: kiểm tra 403 đầy đủ cho cập nhật giá/phụ phí admin và báo giá nội bộ")
+    void pricingAdminAndInternalQuoteEnforce403() throws Exception {
+        UUID id = UUID.randomUUID();
+        String pricesJson =
+                "{\"prices\":[{\"priceUnit\":\"HOUR\",\"caregiverLevel\":\"C1\",\"priceVnd\":100000,\"effectiveFrom\":\"2026-12-01\"}]}";
+        String surchargeJson =
+                "{\"surcharges\":[{\"surchargeType\":\"NIGHT\",\"rateBps\":2000,\"flatAmountVnd\":0,\"active\":true}]}";
+        String quoteJson = "{\"careServiceId\":\"" + id + "\",\"priceUnit\":\"HOUR\",\"quantity\":4,"
+                + "\"wardCode\":\"GL-QNN\",\"startTime\":\"2026-12-20T08:00:00Z\",\"staffCount\":1}";
+
+        for (String role : new String[] {"CUSTOMER", "CAREGIVER", "DISPATCHER", "ACCOUNTANT", "PARTNER_ORG"}) {
+            mvc.perform(put("/api/v1/admin/services/" + id + "/prices")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(pricesJson)
+                            .with(as(role)))
+                    .andExpect(status().isForbidden());
+            mvc.perform(get("/api/v1/admin/surcharges").with(as(role))).andExpect(status().isForbidden());
+            mvc.perform(put("/api/v1/admin/surcharges")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(surchargeJson)
+                            .with(as(role)))
+                    .andExpect(status().isForbidden());
+        }
+
+        mvc.perform(post("/internal/v1/pricing/quotes")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(quoteJson)
+                        .with(as("ADMIN")))
+                .andExpect(status().isForbidden());
+    }
 }

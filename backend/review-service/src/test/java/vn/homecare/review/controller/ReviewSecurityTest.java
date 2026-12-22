@@ -100,4 +100,42 @@ class ReviewSecurityTest {
         }
         mvc.perform(get("/api/v1/admin/review-moderation").with(as("ADMIN"))).andExpect(status().isOk());
     }
+
+    @Test
+    @DisplayName("US-15-005: kiểm tra 403 đầy đủ cho phản hồi khiếu nại, kháng nghị tranh chấp & báo cáo review")
+    void allRemainingReviewEndpointsEnforce403() throws Exception {
+        UUID id = UUID.randomUUID();
+        String respondJson = "{\"message\":\"Em đã liên hệ lại với gia đình\"}";
+        String appealJson = "{\"appealNote\":\"Xin xem xét lại bằng chứng GPS check-in\"}";
+        String reportJson = "{\"reason\":\"Đánh giá sai sự thật\"}";
+
+        for (String role : new String[] {"CUSTOMER", "ACCOUNTANT", "PARTNER_ORG", "ADMIN", "ELDER"}) {
+            mvc.perform(post("/api/v1/complaints/" + id + "/responses")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(respondJson)
+                            .with(as(role)))
+                    .andExpect(status().isForbidden());
+        }
+
+        for (String role : new String[] {"DISPATCHER", "ACCOUNTANT", "PARTNER_ORG", "ADMIN", "ELDER"}) {
+            mvc.perform(post("/api/v1/disputes/" + id + "/appeal")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(appealJson)
+                            .with(as(role)))
+                    .andExpect(status().isForbidden());
+        }
+
+        for (String role : new String[] {"CUSTOMER", "DISPATCHER", "ACCOUNTANT", "PARTNER_ORG", "ADMIN"}) {
+            mvc.perform(post("/api/v1/reviews/" + id + "/report")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(reportJson)
+                            .with(as(role)))
+                    .andExpect(status().isForbidden());
+        }
+
+        for (String role : new String[] {"CAREGIVER_PENDING", "ELDER", "ACCOUNTANT", "PARTNER_ORG"}) {
+            mvc.perform(get("/api/v1/caregivers/" + id + "/reviews").with(as(role)))
+                    .andExpect(status().isForbidden());
+        }
+    }
 }

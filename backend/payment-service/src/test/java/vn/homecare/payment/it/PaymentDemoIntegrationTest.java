@@ -32,6 +32,7 @@ import vn.homecare.payment.repository.PayoutRepository;
             "spring.flyway.schemas=payment",
             "spring.flyway.default-schema=payment",
             "spring.flyway.create-schemas=true",
+            "spring.flyway.locations=filesystem:src/main/resources/db/migration,filesystem:src/main/resources/db/demo",
             "KC_SECRET_PAYMENT_SERVICE=test-only",
             "homecare.outbox.poll-interval=PT1H",
             "homecare.payment.release-poll-delay=PT1H"

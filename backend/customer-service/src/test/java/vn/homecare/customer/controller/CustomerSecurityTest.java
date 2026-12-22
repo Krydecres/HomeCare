@@ -1,6 +1,7 @@
 package vn.homecare.customer.controller;
 
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -133,5 +134,81 @@ class CustomerSecurityTest {
                 .andExpect(status().isForbidden());
         mvc.perform(get("/internal/v1/care-recipients/" + id + "/care-context").with(as("SYSTEM")))
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("US-15-005: kiểm tra 403 đầy đủ cho địa chỉ, liên hệ khẩn cấp, đồng thuận, ưu tiên ghép & giám hộ")
+    void allCustomerRecipientSubResourcesEnforce403() throws Exception {
+        UUID id = UUID.randomUUID();
+        UUID addrId = UUID.randomUUID();
+        UUID cgId = UUID.randomUUID();
+        String addressJson = "{\"locationType\":\"HOME\",\"wardCode\":\"GL-QNN\",\"addressLine\":\"12 Nguyễn Huệ\"}";
+        String emergencyJson =
+                "{\"contacts\":[{\"fullName\":\"Anh Minh\",\"relationship\":\"Con\",\"phone\":\"0901234567\",\"priority\":1}]}";
+        String consentJson = "{\"consentType\":\"CARE\",\"granted\":true,\"method\":\"OTP\"}";
+        String matchPrefJson = "{\"preferredGender\":\"FEMALE\"}";
+        String cgPrefJson = "{\"preference\":\"FAVORITE\"}";
+        String inviteJson = "{\"phone\":\"0909888777\",\"guardianRole\":\"VIEWER\"}";
+
+        for (String role : new String[] {"CAREGIVER", "CAREGIVER_PENDING", "ADMIN", "ACCOUNTANT", "DISPATCHER"}) {
+            mvc.perform(get("/api/v1/care-recipients/" + id + "/addresses").with(as(role)))
+                    .andExpect(status().isForbidden());
+            mvc.perform(post("/api/v1/care-recipients/" + id + "/addresses")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(addressJson)
+                            .with(as(role)))
+                    .andExpect(status().isForbidden());
+            mvc.perform(put("/api/v1/care-recipients/" + id + "/addresses/" + addrId)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(addressJson)
+                            .with(as(role)))
+                    .andExpect(status().isForbidden());
+            mvc.perform(get("/api/v1/care-recipients/" + id + "/emergency-contacts")
+                            .with(as(role)))
+                    .andExpect(status().isForbidden());
+            mvc.perform(put("/api/v1/care-recipients/" + id + "/emergency-contacts")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(emergencyJson)
+                            .with(as(role)))
+                    .andExpect(status().isForbidden());
+            mvc.perform(get("/api/v1/care-recipients/" + id + "/consents").with(as(role)))
+                    .andExpect(status().isForbidden());
+            mvc.perform(post("/api/v1/care-recipients/" + id + "/consents")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(consentJson)
+                            .with(as(role)))
+                    .andExpect(status().isForbidden());
+            mvc.perform(get("/api/v1/care-recipients/" + id + "/matching-preferences")
+                            .with(as(role)))
+                    .andExpect(status().isForbidden());
+            mvc.perform(put("/api/v1/care-recipients/" + id + "/matching-preferences")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(matchPrefJson)
+                            .with(as(role)))
+                    .andExpect(status().isForbidden());
+            mvc.perform(get("/api/v1/customers/me/caregiver-preferences").with(as(role)))
+                    .andExpect(status().isForbidden());
+            mvc.perform(put("/api/v1/customers/me/caregiver-preferences/" + cgId)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(cgPrefJson)
+                            .with(as(role)))
+                    .andExpect(status().isForbidden());
+            mvc.perform(delete("/api/v1/customers/me/caregiver-preferences/" + cgId)
+                            .with(as(role)))
+                    .andExpect(status().isForbidden());
+            mvc.perform(get("/api/v1/care-recipients/" + id + "/guardian-invitations")
+                            .with(as(role)))
+                    .andExpect(status().isForbidden());
+            mvc.perform(post("/api/v1/care-recipients/" + id + "/guardian-invitations")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(inviteJson)
+                            .with(as(role)))
+                    .andExpect(status().isForbidden());
+            mvc.perform(post("/api/v1/guardian-invitations/tok123/accept").with(as(role)))
+                    .andExpect(status().isForbidden());
+            mvc.perform(delete("/api/v1/care-recipients/" + id + "/guardian-invitations/" + addrId)
+                            .with(as(role)))
+                    .andExpect(status().isForbidden());
+        }
     }
 }
