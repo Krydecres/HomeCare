@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
@@ -16,6 +17,7 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
@@ -45,11 +47,25 @@ class GlobalExceptionHandlerTest {
         String validate(@Valid @RequestBody SampleRequest request) {
             return request.name();
         }
+
+        @GetMapping("/uuid/{id}")
+        String uuid(@PathVariable UUID id) {
+            return id.toString();
+        }
     }
 
     private final MockMvc mvc = MockMvcBuilders.standaloneSetup(new SampleController())
             .setControllerAdvice(new GlobalExceptionHandler())
             .build();
+
+    @Test
+    @DisplayName("TC-US-15-004-15: UUID type mismatch → 400 INVALID_PARAMETER")
+    void uuidTypeMismatchIs400() throws Exception {
+        mvc.perform(get("/uuid/shift-1"))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.errorCode").value("INVALID_PARAMETER"));
+    }
 
     @Test
     @DisplayName("TC-US-15-004-5: BusinessException → ProblemDetail + errorCode")

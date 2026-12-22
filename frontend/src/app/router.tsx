@@ -10,6 +10,16 @@ import { ForgotPasswordPage } from '@/features/auth/pages/ForgotPasswordPage';
 import { LoginPage } from '@/features/auth/pages/LoginPage';
 import { RegisterPage } from '@/features/auth/pages/RegisterPage';
 import { SplashPage } from '@/features/auth/pages/SplashPage';
+import { LiveShiftPage } from '@/features/care-record/pages/LiveShiftPage';
+import { CareReportPage } from '@/features/care-record/pages/CareReportPage';
+import { HealthJournalPage } from '@/features/care-record/pages/HealthJournalPage';
+import { ShiftExecutionPage } from '@/features/care-record/pages/ShiftExecutionPage';
+import { ShiftCheckoutPage } from '@/features/care-record/pages/ShiftCheckoutPage';
+import { CustomerSosPage } from '@/features/incident/pages/CustomerSosPage';
+import { CaregiverSosPage } from '@/features/incident/pages/CaregiverSosPage';
+import { IncidentReportPage } from '@/features/incident/pages/IncidentReportPage';
+import { IncidentBoardPage } from '@/features/incident/pages/IncidentBoardPage';
+import { IncidentDetailPage } from '@/features/incident/pages/IncidentDetailPage';
 import { ManualRefundPage } from '@/features/accounting/pages/ManualRefundPage';
 import { PayoutApprovalPage } from '@/features/accounting/pages/PayoutApprovalPage';
 import { ReconciliationPage } from '@/features/accounting/pages/ReconciliationPage';
@@ -152,9 +162,13 @@ export const routes: RouteObject[] = [
       { path: 'care-recipients', element: withSuspense(<LazyCareRecipientList />) },
       { path: 'care-recipients/new', element: withSuspense(<LazyCareRecipientForm />) },
       { path: 'care-recipients/:id', element: withSuspense(<LazyCareRecipientForm />) },
+      { path: 'care-recipients/:id/care-report', element: <CareReportPage /> },
       { path: 'caregivers/:id', element: withSuspense(<LazyCaregiverPublicProfile />) },
       { path: 'reviews/new', element: withSuspense(<LazyReviewSubmit />) },
       { path: 'complaints', element: withSuspense(<LazyComplaint />) },
+      { path: 'health-journal', element: <HealthJournalPage /> },
+      { path: 'sos', element: <CustomerSosPage /> },
+      { path: 'report-incident', element: <IncidentReportPage /> },
       { path: 'notifications', element: <NotificationCenterPage /> },
       { path: 'conversations/:shiftId', element: <ConversationPage /> },
     ],
@@ -164,7 +178,12 @@ export const routes: RouteObject[] = [
     element: <RequireRole anyOf={['CAREGIVER']} variant="caregiver" />,
     children: [
       { index: true, element: <RoutePlaceholder wf="WF-N-05" /> },
-      placeholder('schedule', 'WF-N-06'),
+      { path: 'live-shift/:shiftId', element: <LiveShiftPage /> },
+      { path: 'schedule', element: <RoutePlaceholder wf="WF-N-06" /> },
+      { path: 'shifts/:shiftId/execution', element: <ShiftExecutionPage /> },
+      { path: 'shifts/:shiftId/checkout', element: <ShiftCheckoutPage /> },
+      { path: 'sos', element: <CaregiverSosPage /> },
+      { path: 'report-incident', element: <IncidentReportPage /> },
       { path: 'earnings', element: <WalletPage /> },
       { path: 'notifications', element: <NotificationCenterPage /> },
       { path: 'conversations/:shiftId', element: <ConversationPage /> },
@@ -180,7 +199,8 @@ export const routes: RouteObject[] = [
     element: <RequireRole anyOf={['DISPATCHER']} variant="dispatcher" />,
     children: [
       { index: true, element: <RoutePlaceholder wf="WF-D-01" /> },
-      placeholder('incidents', 'WF-D-03'),
+      { path: 'incidents', element: <IncidentBoardPage /> },
+      { path: 'incidents/:id', element: <IncidentDetailPage /> },
       { path: 'complaints', element: withSuspense(<LazyDisputeResolution />) },
       { path: 'assisted-booking', element: <AssistedBookingPage /> },
       { path: 'conversations/:shiftId', element: <ConversationPage /> },
