@@ -85,5 +85,17 @@ class BookingDemoIntegrationTest {
                 String.class,
                 BookingDemoConfig.DEMO_CONFIRMED_BOOKING_ID);
         assertThat(encLoc).startsWith("v2:");
+
+        String wardCode = jdbc.queryForObject(
+                "SELECT ward_code FROM booking.bookings WHERE id = ?",
+                String.class,
+                BookingDemoConfig.DEMO_CONFIRMED_BOOKING_ID);
+        assertThat(wardCode).isEqualTo(BookingDemoConfig.DEMO_WARD_CODE);
+
+        String serviceId = jdbc.queryForObject(
+                "SELECT care_service_id::text FROM booking.bookings WHERE id = ?",
+                String.class,
+                BookingDemoConfig.DEMO_CONFIRMED_BOOKING_ID);
+        assertThat(serviceId).isEqualTo(BookingDemoConfig.DEMO_SERVICE_HOSPITAL.toString());
     }
 }

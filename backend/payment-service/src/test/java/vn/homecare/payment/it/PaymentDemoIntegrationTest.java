@@ -88,5 +88,9 @@ class PaymentDemoIntegrationTest {
         String encBank =
                 jdbc.queryForObject("SELECT account_number_enc FROM payment.bank_accounts LIMIT 1", String.class);
         assertThat(encBank).startsWith("v2:");
+
+        String partnerOrgId = jdbc.queryForObject(
+                "SELECT partner_org_id::text FROM payment.partner_settlements LIMIT 1", String.class);
+        assertThat(partnerOrgId).isEqualTo("0193f0a2-0000-7000-8000-00000000a001");
     }
 }
