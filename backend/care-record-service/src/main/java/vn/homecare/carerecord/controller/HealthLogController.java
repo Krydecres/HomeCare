@@ -1,8 +1,11 @@
 package vn.homecare.carerecord.controller;
 
+import jakarta.validation.Valid;
 import java.util.UUID;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
 import vn.homecare.carerecord.dto.request.HealthLogRequest;
 import vn.homecare.carerecord.dto.response.HealthLogResponse;
@@ -23,8 +26,8 @@ class LiveVisitController {
     @GetMapping
     @PreAuthorize("hasAnyRole('CUSTOMER', 'ELDER', 'DISPATCHER')")
     public ResponseEntity<vn.homecare.carerecord.dto.response.LiveVisitResponse> getLiveVisit(
-            @PathVariable UUID shiftId) {
-        return ResponseEntity.ok(healthLogService.getLiveVisit(shiftId));
+            @AuthenticationPrincipal Jwt jwt, @PathVariable UUID shiftId) {
+        return ResponseEntity.ok(healthLogService.getLiveVisit(jwt, shiftId));
     }
 }
 
@@ -43,9 +46,9 @@ class HealthLogController {
     @GetMapping
     @PreAuthorize("hasRole('CUSTOMER')")
     public ResponseEntity<HealthLogResponse> getHealthLog(
-            @PathVariable UUID id, @ModelAttribute HealthLogRequest request) {
+            @AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @Valid @ModelAttribute HealthLogRequest request) {
         HealthLogRequest adjusted = new HealthLogRequest(
                 id, request.vitalType(), request.fromAt(), request.toAt(), request.page(), request.pageSize());
-        return ResponseEntity.ok(healthLogService.getHealthLog(adjusted));
+        return ResponseEntity.ok(healthLogService.getHealthLog(jwt, adjusted));
     }
 }

@@ -6,7 +6,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 import java.time.Instant;
-import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -14,6 +13,11 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.oauth2.jwt.Jwt;
+import vn.homecare.carerecord.client.CaregiverProfileClient;
+import vn.homecare.carerecord.client.CustomerCareRecipientClient;
+import vn.homecare.carerecord.client.dto.CaregiverIdResponse;
 import vn.homecare.carerecord.dto.request.*;
 import vn.homecare.carerecord.dto.response.*;
 import vn.homecare.carerecord.entity.*;
@@ -71,11 +75,19 @@ class VisitServiceImplTest {
     @Mock
     private OutboxEventRecorder outboxRecorder;
 
+    @Mock
+    private CaregiverProfileClient caregiverClient;
+
+    @Mock
+    private CustomerCareRecipientClient customerClient;
+
     private VisitServiceImpl service;
 
     private final UUID shiftId = UUID.randomUUID();
     private final UUID visitId = UUID.randomUUID();
     private final UUID caregiverId = UUID.randomUUID();
+    private final UUID accountId = UUID.randomUUID();
+    private final Jwt caregiverJwt = mockJwt("CAREGIVER", accountId);
 
     @BeforeEach
     void setUp() {
@@ -94,19 +106,31 @@ class VisitServiceImplTest {
                 visitReportMapper,
                 visitPhotoRepository,
                 locationPingRepository,
-                outboxRecorder);
+                outboxRecorder,
+                caregiverClient,
+                customerClient);
+
+        when(caregiverClient.resolveCaregiverId(accountId)).thenReturn(new CaregiverIdResponse(caregiverId));
+    }
+
+    private static Jwt mockJwt(String role, UUID subject) {
+        Jwt jwt = mock(Jwt.class);
+        when(jwt.getSubject()).thenReturn(subject.toString());
+        when(jwt.getClaimAsString("role")).thenReturn(role);
+        return jwt;
     }
 
     @Test
-    void checkIn_shouldThrow_whenShiftNotFound() {
-        when(visitRepository.findByShiftId(shiftId)).thenReturn(Optional.empty());
+    void checkIn_shouldThrow403_whenShiftNotAssignedToCaregiver() {
+        Visit visit = new Visit(visitId, shiftId, UUID.randomUUID(), 1, VisitStatus.SCHEDULED);
+        when(visitRepository.findByShiftId(shiftId)).thenReturn(Optional.of(visit));
 
         CheckInRequest request = new CheckInRequest(shiftId, 10.0, 20.0, "GPS_FACE", null, null, Instant.now());
 
-        assertThatThrownBy(() -> service.checkIn(shiftId, request))
+        assertThatThrownBy(() -> service.checkIn(caregiverJwt, shiftId, request))
                 .isInstanceOf(BusinessException.class)
-                .satisfies(ex ->
-                        assertThat(((BusinessException) ex).getErrorCode()).isEqualTo("SHIFT_NOT_ASSIGNED_TO_YOU"));
+                .satisfies(
+                        ex -> assertThat(((BusinessException) ex).getStatus()).isEqualTo(HttpStatus.FORBIDDEN));
     }
 
     @Test
@@ -130,7 +154,7 @@ class VisitServiceImplTest {
         when(vitalSignsRepository.save(any(VitalSigns.class))).thenReturn(vital);
         when(vitalSignsMapper.toResponse(any(VitalSigns.class))).thenReturn(response);
 
-        VitalSignsResponse result = service.recordVitalSigns(visitId, request);
+        VitalSignsResponse result = service.recordVitalSigns(caregiverJwt, visitId, request);
 
         assertThat(result).isEqualTo(response);
         verify(vitalSignsRepository).save(any(VitalSigns.class));
@@ -138,24 +162,27 @@ class VisitServiceImplTest {
     }
 
     @Test
-    void updateTaskLog_shouldThrow_whenVisitNotFound() {
-        when(visitRepository.findById(visitId)).thenReturn(Optional.empty());
+    void updateTaskLog_shouldThrow403_whenVisitNotAssigned() {
+        Visit visit = new Visit(visitId, shiftId, UUID.randomUUID(), 1, VisitStatus.CHECKED_IN);
+        when(visitRepository.findById(visitId)).thenReturn(Optional.of(visit));
 
         UpdateTaskLogRequest request =
                 new UpdateTaskLogRequest(visitId, UUID.randomUUID(), TaskResult.DONE, null, null, null);
 
-        assertThatThrownBy(() -> service.updateTaskLog(visitId, request))
+        assertThatThrownBy(() -> service.updateTaskLog(caregiverJwt, visitId, request))
                 .isInstanceOf(BusinessException.class)
-                .satisfies(ex ->
-                        assertThat(((BusinessException) ex).getErrorCode()).isEqualTo("VISIT_NOT_FOUND"));
+                .satisfies(
+                        ex -> assertThat(((BusinessException) ex).getStatus()).isEqualTo(HttpStatus.FORBIDDEN));
     }
 
     @Test
-    void getLocationPings_shouldReturnEmptyList_whenNoPings() {
-        when(locationPingRepository.findByShiftIdOrderByRecordedAtDesc(shiftId)).thenReturn(List.of());
+    void getLocationPings_shouldThrow403_whenShiftNotAssigned() {
+        Visit visit = new Visit(visitId, shiftId, UUID.randomUUID(), 1, VisitStatus.CHECKED_IN);
+        when(visitRepository.findByShiftId(shiftId)).thenReturn(Optional.of(visit));
 
-        List<LocationPingResponse> result = service.getLocationPings(shiftId);
-
-        assertThat(result).isEmpty();
+        assertThatThrownBy(() -> service.getLocationPings(caregiverJwt, shiftId))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(
+                        ex -> assertThat(((BusinessException) ex).getStatus()).isEqualTo(HttpStatus.FORBIDDEN));
     }
 }

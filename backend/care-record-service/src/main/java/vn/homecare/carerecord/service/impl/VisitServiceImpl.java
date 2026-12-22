@@ -5,8 +5,12 @@ import java.util.List;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import vn.homecare.carerecord.client.CaregiverProfileClient;
+import vn.homecare.carerecord.client.CustomerCareRecipientClient;
+import vn.homecare.carerecord.client.dto.CareRecipientOwnershipResponse;
 import vn.homecare.carerecord.dto.request.*;
 import vn.homecare.carerecord.dto.response.*;
 import vn.homecare.carerecord.entity.*;
@@ -35,6 +39,8 @@ public class VisitServiceImpl implements VisitService {
     private final VisitPhotoRepository visitPhotoRepository;
     private final LocationPingRepository locationPingRepository;
     private final OutboxEventRecorder outboxRecorder;
+    private final CaregiverProfileClient caregiverClient;
+    private final CustomerCareRecipientClient customerClient;
 
     public VisitServiceImpl(
             VisitRepository visitRepository,
@@ -51,7 +57,9 @@ public class VisitServiceImpl implements VisitService {
             VisitReportMapper visitReportMapper,
             VisitPhotoRepository visitPhotoRepository,
             LocationPingRepository locationPingRepository,
-            OutboxEventRecorder outboxRecorder) {
+            OutboxEventRecorder outboxRecorder,
+            CaregiverProfileClient caregiverClient,
+            CustomerCareRecipientClient customerClient) {
         this.visitRepository = visitRepository;
         this.visitMapper = visitMapper;
         this.taskLogRepository = taskLogRepository;
@@ -67,11 +75,76 @@ public class VisitServiceImpl implements VisitService {
         this.visitPhotoRepository = visitPhotoRepository;
         this.locationPingRepository = locationPingRepository;
         this.outboxRecorder = outboxRecorder;
+        this.caregiverClient = caregiverClient;
+        this.customerClient = customerClient;
+    }
+
+    private UUID accountId(Jwt jwt) {
+        return UUID.fromString(jwt.getSubject());
+    }
+
+    private boolean isCustomerOrElder(Jwt jwt) {
+        String role = jwt.getClaimAsString("role");
+        return role != null && (role.equals("CUSTOMER") || role.equals("ELDER"));
+    }
+
+    private boolean isCaregiver(Jwt jwt) {
+        String role = jwt.getClaimAsString("role");
+        return role != null && role.equals("CAREGIVER");
+    }
+
+    private UUID resolveCaregiverId(Jwt jwt) {
+        try {
+            return caregiverClient.resolveCaregiverId(accountId(jwt)).caregiverId();
+        } catch (BusinessException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new BusinessException(
+                    HttpStatus.SERVICE_UNAVAILABLE,
+                    "CAREGIVER_SERVICE_UNAVAILABLE",
+                    "Không thể tra cứu caregiver từ caregiver-service");
+        }
+    }
+
+    private void requireCaregiverOwnsShift(Jwt jwt, UUID shiftId) {
+        Visit visit = visitRepository
+                .findByShiftId(shiftId)
+                .orElseThrow(() -> new BusinessException(
+                        HttpStatus.NOT_FOUND, "SHIFT_NOT_ASSIGNED_TO_YOU", "Ca chưa được giao cho bạn"));
+        UUID caregiverId = resolveCaregiverId(jwt);
+        if (!visit.getCaregiverId().equals(caregiverId)) {
+            throw new BusinessException(
+                    HttpStatus.FORBIDDEN, "SHIFT_NOT_ASSIGNED_TO_YOU", "Ca không được giao cho bạn");
+        }
+    }
+
+    private void requireCaregiverOwnsVisit(Jwt jwt, UUID visitId) {
+        Visit visit = visitRepository
+                .findById(visitId)
+                .orElseThrow(() -> new BusinessException(HttpStatus.NOT_FOUND, "VISIT_NOT_FOUND", "Không tìm thấy ca"));
+        UUID caregiverId = resolveCaregiverId(jwt);
+        if (!visit.getCaregiverId().equals(caregiverId)) {
+            throw new BusinessException(
+                    HttpStatus.FORBIDDEN, "VISIT_NOT_ASSIGNED_TO_YOU", "Ca không được giao cho bạn");
+        }
+    }
+
+    private void requireCareRecipientOwned(Jwt jwt, UUID careRecipientId) {
+        if (isCustomerOrElder(jwt)) {
+            CareRecipientOwnershipResponse owned = customerClient.checkOwnership(careRecipientId);
+            if (owned == null || !owned.owned()) {
+                throw new BusinessException(
+                        HttpStatus.FORBIDDEN,
+                        "CARE_RECIPIENT_NOT_OWNED",
+                        "Tài khoản không phải chủ/giám hộ của người được chăm sóc " + careRecipientId);
+            }
+        }
     }
 
     @Override
     @Transactional
-    public VisitResponse enRoute(UUID shiftId, EnRouteRequest request) {
+    public VisitResponse enRoute(Jwt jwt, UUID shiftId, EnRouteRequest request) {
+        requireCaregiverOwnsShift(jwt, shiftId);
         Visit visit = visitRepository
                 .findByShiftId(shiftId)
                 .orElseThrow(() -> new BusinessException(
@@ -87,7 +160,8 @@ public class VisitServiceImpl implements VisitService {
 
     @Override
     @Transactional
-    public void locationPing(UUID shiftId, LocationPingRequest request) {
+    public void locationPing(Jwt jwt, UUID shiftId, LocationPingRequest request) {
+        requireCaregiverOwnsShift(jwt, shiftId);
         Visit visit = visitRepository
                 .findByShiftId(shiftId)
                 .orElseThrow(() -> new BusinessException(HttpStatus.NOT_FOUND, "SHIFT_NOT_FOUND", "Không tìm thấy ca"));
@@ -113,7 +187,8 @@ public class VisitServiceImpl implements VisitService {
 
     @Override
     @Transactional
-    public VisitResponse checkIn(UUID shiftId, CheckInRequest request) {
+    public VisitResponse checkIn(Jwt jwt, UUID shiftId, CheckInRequest request) {
+        requireCaregiverOwnsShift(jwt, shiftId);
         Visit visit = visitRepository
                 .findByShiftId(shiftId)
                 .orElseThrow(() -> new BusinessException(
@@ -143,8 +218,15 @@ public class VisitServiceImpl implements VisitService {
 
     @Override
     @Transactional(readOnly = true)
-    public CheckInCodeResponse getCheckInCode(UUID shiftId) {
-        // Generated 6-digit code; in production this would be stored in check_in_codes table
+    public CheckInCodeResponse getCheckInCode(Jwt jwt, UUID shiftId) {
+        Visit visit = visitRepository
+                .findByShiftId(shiftId)
+                .orElseThrow(() -> new BusinessException(HttpStatus.NOT_FOUND, "SHIFT_NOT_FOUND", "Không tìm thấy ca"));
+
+        if (isCaregiver(jwt)) {
+            requireCaregiverOwnsShift(jwt, shiftId);
+        }
+
         String code = String.format("%06d", (int) (Math.random() * 1_000_000));
         Instant expiresAt = Instant.now().plusSeconds(300);
         return new CheckInCodeResponse(code, expiresAt);
@@ -169,7 +251,8 @@ public class VisitServiceImpl implements VisitService {
 
     @Override
     @Transactional
-    public TaskLogResponse updateTaskLog(UUID visitId, UpdateTaskLogRequest request) {
+    public TaskLogResponse updateTaskLog(Jwt jwt, UUID visitId, UpdateTaskLogRequest request) {
+        requireCaregiverOwnsVisit(jwt, visitId);
         Visit visit = visitRepository
                 .findById(visitId)
                 .orElseThrow(() -> new BusinessException(HttpStatus.NOT_FOUND, "VISIT_NOT_FOUND", "Không tìm thấy ca"));
@@ -198,7 +281,8 @@ public class VisitServiceImpl implements VisitService {
 
     @Override
     @Transactional
-    public VitalSignsResponse recordVitalSigns(UUID visitId, RecordVitalSignsRequest request) {
+    public VitalSignsResponse recordVitalSigns(Jwt jwt, UUID visitId, RecordVitalSignsRequest request) {
+        requireCaregiverOwnsVisit(jwt, visitId);
         Visit visit = visitRepository
                 .findById(visitId)
                 .orElseThrow(() -> new BusinessException(HttpStatus.NOT_FOUND, "VISIT_NOT_FOUND", "Không tìm thấy ca"));
@@ -222,7 +306,8 @@ public class VisitServiceImpl implements VisitService {
 
     @Override
     @Transactional
-    public MedicationLogResponse recordMedication(UUID visitId, RecordMedicationRequest request) {
+    public MedicationLogResponse recordMedication(Jwt jwt, UUID visitId, RecordMedicationRequest request) {
+        requireCaregiverOwnsVisit(jwt, visitId);
         Visit visit = visitRepository
                 .findById(visitId)
                 .orElseThrow(() -> new BusinessException(HttpStatus.NOT_FOUND, "VISIT_NOT_FOUND", "Không tìm thấy ca"));
@@ -244,8 +329,8 @@ public class VisitServiceImpl implements VisitService {
 
     @Override
     @Transactional
-    public PresignedUploadResponse createPhotoUpload(UUID visitId, CreatePhotoUploadRequest request) {
-        // Presigned URL would come from file storage service; here we return a placeholder
+    public PresignedUploadResponse createPhotoUpload(Jwt jwt, UUID visitId, CreatePhotoUploadRequest request) {
+        requireCaregiverOwnsVisit(jwt, visitId);
         String fileKey = "photos/" + visitId + "/" + UUID.randomUUID() + ".jpg";
         String uploadUrl = "http://localhost:9000/uploads/" + fileKey;
         return new PresignedUploadResponse(uploadUrl, fileKey);
@@ -253,7 +338,8 @@ public class VisitServiceImpl implements VisitService {
 
     @Override
     @Transactional
-    public CareNoteResponse createCareNote(UUID visitId, CreateCareNoteRequest request) {
+    public CareNoteResponse createCareNote(Jwt jwt, UUID visitId, CreateCareNoteRequest request) {
+        requireCaregiverOwnsVisit(jwt, visitId);
         Visit visit = visitRepository
                 .findById(visitId)
                 .orElseThrow(() -> new BusinessException(HttpStatus.NOT_FOUND, "VISIT_NOT_FOUND", "Không tìm thấy ca"));
@@ -266,7 +352,8 @@ public class VisitServiceImpl implements VisitService {
 
     @Override
     @Transactional
-    public VisitReportResponse checkOutReport(UUID visitId, CheckOutRequest request) {
+    public VisitReportResponse checkOutReport(Jwt jwt, UUID visitId, CheckOutRequest request) {
+        requireCaregiverOwnsVisit(jwt, visitId);
         Visit visit = visitRepository
                 .findById(visitId)
                 .orElseThrow(() -> new BusinessException(HttpStatus.NOT_FOUND, "VISIT_NOT_FOUND", "Không tìm thấy ca"));
@@ -282,7 +369,8 @@ public class VisitServiceImpl implements VisitService {
 
     @Override
     @Transactional
-    public VisitResponse refuseService(UUID visitId, ServiceRefusalRequest request) {
+    public VisitResponse refuseService(Jwt jwt, UUID visitId, ServiceRefusalRequest request) {
+        requireCaregiverOwnsVisit(jwt, visitId);
         Visit visit = visitRepository
                 .findById(visitId)
                 .orElseThrow(() -> new BusinessException(HttpStatus.NOT_FOUND, "VISIT_NOT_FOUND", "Không tìm thấy ca"));
@@ -295,7 +383,8 @@ public class VisitServiceImpl implements VisitService {
 
     @Override
     @Transactional
-    public AbuseReportResponse reportAbuse(UUID visitId, AbuseReportRequest request) {
+    public AbuseReportResponse reportAbuse(Jwt jwt, UUID visitId, AbuseReportRequest request) {
+        requireCaregiverOwnsVisit(jwt, visitId);
         Visit visit = visitRepository
                 .findById(visitId)
                 .orElseThrow(() -> new BusinessException(HttpStatus.NOT_FOUND, "VISIT_NOT_FOUND", "Không tìm thấy ca"));
@@ -309,7 +398,15 @@ public class VisitServiceImpl implements VisitService {
 
     @Override
     @Transactional(readOnly = true)
-    public List<LocationPingResponse> getLocationPings(UUID shiftId) {
+    public List<LocationPingResponse> getLocationPings(Jwt jwt, UUID shiftId) {
+        Visit visit = visitRepository
+                .findByShiftId(shiftId)
+                .orElseThrow(() -> new BusinessException(HttpStatus.NOT_FOUND, "SHIFT_NOT_FOUND", "Không tìm thấy ca"));
+
+        if (isCaregiver(jwt)) {
+            requireCaregiverOwnsShift(jwt, shiftId);
+        }
+
         return locationPingRepository.findByShiftIdOrderByRecordedAtDesc(shiftId).stream()
                 .map(p -> new LocationPingResponse(
                         p.getId(),

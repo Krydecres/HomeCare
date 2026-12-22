@@ -14,7 +14,13 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.oauth2.jwt.Jwt;
 import vn.homecare.common.exception.BusinessException;
+import vn.homecare.common.outbox.OutboxEventRecorder;
+import vn.homecare.incident.client.CaregiverProfileClient;
+import vn.homecare.incident.client.CustomerCareRecipientClient;
+import vn.homecare.incident.client.dto.CaregiverIdResponse;
 import vn.homecare.incident.dto.request.*;
 import vn.homecare.incident.dto.response.*;
 import vn.homecare.incident.entity.*;
@@ -41,12 +47,21 @@ class IncidentServiceImplTest {
     private IncidentActionMapper incidentActionMapper;
 
     @Mock
-    private vn.homecare.common.outbox.OutboxEventRecorder outboxRecorder;
+    private OutboxEventRecorder outboxRecorder;
+
+    @Mock
+    private CaregiverProfileClient caregiverClient;
+
+    @Mock
+    private CustomerCareRecipientClient customerClient;
 
     private IncidentServiceImpl service;
 
     private final UUID incidentId = UUID.randomUUID();
     private final UUID reporterId = UUID.randomUUID();
+    private final UUID accountId = UUID.randomUUID();
+    private final Jwt customerJwt = mockJwt("CUSTOMER", accountId);
+    private final Jwt caregiverJwt = mockJwt("CAREGIVER", accountId);
 
     @BeforeEach
     void setUp() {
@@ -56,7 +71,16 @@ class IncidentServiceImplTest {
                 incidentReportRepository,
                 incidentMapper,
                 incidentActionMapper,
-                outboxRecorder);
+                outboxRecorder,
+                caregiverClient,
+                customerClient);
+    }
+
+    private static Jwt mockJwt(String role, UUID subject) {
+        Jwt jwt = mock(Jwt.class);
+        when(jwt.getSubject()).thenReturn(subject.toString());
+        when(jwt.getClaimAsString("role")).thenReturn(role);
+        return jwt;
     }
 
     @Test
@@ -80,10 +104,11 @@ class IncidentServiceImplTest {
                 null,
                 Instant.now());
 
+        when(caregiverClient.resolveCaregiverId(accountId)).thenReturn(new CaregiverIdResponse(UUID.randomUUID()));
         when(incidentRepository.save(any(Incident.class))).thenReturn(incident);
         when(incidentMapper.toResponse(any(Incident.class))).thenReturn(response);
 
-        IncidentResponse result = service.raiseSos(request);
+        IncidentResponse result = service.raiseSos(caregiverJwt, request);
 
         assertThat(result).isEqualTo(response);
         verify(incidentRepository).save(any(Incident.class));
@@ -91,24 +116,24 @@ class IncidentServiceImplTest {
     }
 
     @Test
-    void addAction_shouldThrow_whenIncidentClosed() {
+    void addAction_shouldThrow400_whenIncidentClosed() {
         Incident closed = new Incident(
                 incidentId, "INC-123", IncidentType.MEDICAL, IncidentPriority.P2, IncidentStatus.CLOSED, reporterId);
         when(incidentRepository.findById(incidentId)).thenReturn(Optional.of(closed));
 
         AddIncidentActionRequest request = new AddIncidentActionRequest("CHECK_PATIENT", null);
 
-        assertThatThrownBy(() -> service.addAction(incidentId, request))
+        assertThatThrownBy(() -> service.addAction(caregiverJwt, incidentId, request))
                 .isInstanceOf(BusinessException.class)
-                .satisfies(ex ->
-                        assertThat(((BusinessException) ex).getErrorCode()).isEqualTo("INCIDENT_CLOSED"));
+                .satisfies(
+                        ex -> assertThat(((BusinessException) ex).getStatus()).isEqualTo(HttpStatus.BAD_REQUEST));
     }
 
     @Test
     void searchIncidents_shouldReturnList() {
         when(incidentRepository.findAll()).thenReturn(List.of());
         List<IncidentSummaryResponse> result =
-                service.searchIncidents(new IncidentSearchRequest(null, null, null, null, null));
+                service.searchIncidents(customerJwt, new IncidentSearchRequest(null, null, null, null, null));
         assertThat(result).isEmpty();
     }
 }

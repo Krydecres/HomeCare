@@ -1,6 +1,7 @@
 package vn.homecare.carerecord.service.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
@@ -11,6 +12,12 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.oauth2.jwt.Jwt;
+import vn.homecare.carerecord.client.CaregiverProfileClient;
+import vn.homecare.carerecord.client.CustomerCareRecipientClient;
+import vn.homecare.carerecord.client.dto.CareRecipientOwnershipResponse;
+import vn.homecare.carerecord.dto.request.ProposeCarePlanChangeRequest;
 import vn.homecare.carerecord.dto.request.UpsertCarePlanRequest;
 import vn.homecare.carerecord.dto.response.CarePlanResponse;
 import vn.homecare.carerecord.entity.CarePlan;
@@ -18,6 +25,7 @@ import vn.homecare.carerecord.entity.CarePlanStatus;
 import vn.homecare.carerecord.mapper.CarePlanMapper;
 import vn.homecare.carerecord.repository.CarePlanRepository;
 import vn.homecare.common.event.EventEnvelope;
+import vn.homecare.common.exception.BusinessException;
 import vn.homecare.common.outbox.OutboxEventRecorder;
 
 /** Unit test for CarePlanServiceImpl. */
@@ -33,28 +41,57 @@ class CarePlanServiceImplTest {
     @Mock
     private OutboxEventRecorder outboxRecorder;
 
+    @Mock
+    private CustomerCareRecipientClient customerClient;
+
+    @Mock
+    private CaregiverProfileClient caregiverClient;
+
     private CarePlanServiceImpl service;
 
     private final UUID careRecipientId = UUID.randomUUID();
+    private final UUID accountId = UUID.randomUUID();
+    private final Jwt customerJwt = mockJwt("CUSTOMER", accountId);
+    private final Jwt caregiverJwt = mockJwt("CAREGIVER", UUID.randomUUID());
 
     @BeforeEach
     void setUp() {
-        service = new CarePlanServiceImpl(carePlanRepository, carePlanMapper, outboxRecorder);
+        service = new CarePlanServiceImpl(
+                carePlanRepository, carePlanMapper, outboxRecorder, customerClient, caregiverClient);
+    }
+
+    private static Jwt mockJwt(String role, UUID subject) {
+        Jwt jwt = mock(Jwt.class);
+        when(jwt.getSubject()).thenReturn(subject.toString());
+        when(jwt.getClaimAsString("role")).thenReturn(role);
+        return jwt;
     }
 
     @Test
-    void getCarePlan_shouldReturnPlan_whenExists() {
+    void getCarePlan_shouldReturnPlan_whenCustomerOwns() {
         CarePlan plan = new CarePlan(careRecipientId, 1, CarePlanStatus.ACTIVE, Instant.now());
         CarePlanResponse response = new CarePlanResponse(careRecipientId, 1, "ACTIVE", null);
 
+        when(customerClient.checkOwnership(careRecipientId)).thenReturn(new CareRecipientOwnershipResponse(true));
         when(carePlanRepository.findTopByCareRecipientIdOrderByPlanVersionDesc(careRecipientId))
                 .thenReturn(java.util.Optional.of(plan));
         when(carePlanMapper.toResponse(plan)).thenReturn(response);
 
-        CarePlanResponse result = service.getCarePlan(careRecipientId);
+        CarePlanResponse result = service.getCarePlan(customerJwt, careRecipientId);
 
         assertThat(result).isEqualTo(response);
+        verify(customerClient).checkOwnership(careRecipientId);
         verify(carePlanRepository).findTopByCareRecipientIdOrderByPlanVersionDesc(careRecipientId);
+    }
+
+    @Test
+    void getCarePlan_shouldThrow403_whenCustomerDoesNotOwn() {
+        when(customerClient.checkOwnership(careRecipientId)).thenReturn(new CareRecipientOwnershipResponse(false));
+
+        assertThatThrownBy(() -> service.getCarePlan(customerJwt, careRecipientId))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(
+                        ex -> assertThat(((BusinessException) ex).getStatus()).isEqualTo(HttpStatus.FORBIDDEN));
     }
 
     @Test
@@ -64,15 +101,38 @@ class CarePlanServiceImplTest {
         CarePlanResponse response = new CarePlanResponse(careRecipientId, 1, "DRAFT", null);
         EventEnvelope<CarePlanResponse> envelope = mock(EventEnvelope.class);
 
+        when(customerClient.checkOwnership(careRecipientId)).thenReturn(new CareRecipientOwnershipResponse(true));
         when(carePlanRepository.findTopByCareRecipientIdOrderByPlanVersionDesc(careRecipientId))
                 .thenReturn(java.util.Optional.empty());
         when(carePlanMapper.toResponse(any())).thenReturn(response);
         when(outboxRecorder.record(any(), any(), any(), any())).thenReturn((EventEnvelope) envelope);
 
-        CarePlanResponse result = service.upsertCarePlan(careRecipientId, request);
+        CarePlanResponse result = service.upsertCarePlan(customerJwt, careRecipientId, request);
 
         assertThat(result).isEqualTo(response);
         verify(carePlanRepository).save(any(CarePlan.class));
         verify(outboxRecorder).record(any(), any(), any(), any());
+    }
+
+    @Test
+    void proposeChange_shouldThrow403_whenNotCaregiver() {
+        ProposeCarePlanChangeRequest request = new ProposeCarePlanChangeRequest(careRecipientId, 2, "change", null);
+
+        assertThatThrownBy(() -> service.proposeChange(customerJwt, careRecipientId, request))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(
+                        ex -> assertThat(((BusinessException) ex).getStatus()).isEqualTo(HttpStatus.FORBIDDEN));
+    }
+
+    @Test
+    void proposeChange_shouldThrow503_whenCaregiverServiceDown() {
+        when(caregiverClient.resolveCaregiverId(any(UUID.class))).thenThrow(new RuntimeException("service down"));
+
+        ProposeCarePlanChangeRequest request = new ProposeCarePlanChangeRequest(careRecipientId, 2, "change", null);
+
+        assertThatThrownBy(() -> service.proposeChange(caregiverJwt, careRecipientId, request))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex ->
+                        assertThat(((BusinessException) ex).getStatus()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE));
     }
 }
