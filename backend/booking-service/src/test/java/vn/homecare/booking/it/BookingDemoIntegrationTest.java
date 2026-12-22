@@ -32,6 +32,7 @@ import vn.homecare.booking.repository.BookingRepository;
             "spring.flyway.schemas=booking",
             "spring.flyway.default-schema=booking",
             "spring.flyway.create-schemas=true",
+            "spring.flyway.locations=filesystem:src/main/resources/db/migration,filesystem:src/main/resources/db/demo",
             "KC_SECRET_BOOKING_SERVICE=test-only",
             "homecare.outbox.poll-interval=PT1H",
             "homecare.booking.expiry-poll-delay=PT1H",

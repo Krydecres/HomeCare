@@ -19,15 +19,19 @@ import vn.homecare.caregiver.dto.response.PartnerContractResponse;
 import vn.homecare.caregiver.dto.response.PartnerOrgOptionResponse;
 import vn.homecare.caregiver.dto.response.PartnerOrgResponse;
 import vn.homecare.caregiver.dto.response.PartnerOrgSummaryResponse;
+import vn.homecare.caregiver.entity.CaregiverStatus;
+import vn.homecare.caregiver.entity.CheckType;
 import vn.homecare.caregiver.entity.PartnerApprover;
 import vn.homecare.caregiver.entity.PartnerContract;
 import vn.homecare.caregiver.entity.PartnerOrgStatus;
 import vn.homecare.caregiver.entity.PartnerOrganization;
 import vn.homecare.caregiver.repository.CaregiverRepository;
+import vn.homecare.caregiver.repository.CaregiverSuspensionRepository;
 import vn.homecare.caregiver.repository.PartnerApproverRepository;
 import vn.homecare.caregiver.repository.PartnerContractRepository;
 import vn.homecare.caregiver.repository.PartnerOrganizationRepository;
 import vn.homecare.caregiver.repository.StaffAffiliationRepository;
+import vn.homecare.caregiver.repository.VerificationCheckRepository;
 import vn.homecare.common.audit.AuditEventRecorder;
 import vn.homecare.common.exception.BusinessException;
 import vn.homecare.common.outbox.OutboxEventRecorder;
@@ -39,6 +43,8 @@ public class PartnerOrganizationServiceImpl implements vn.homecare.caregiver.ser
     private final PartnerApproverRepository approverRepository;
     private final CaregiverRepository caregiverRepository;
     private final StaffAffiliationRepository affiliationRepository;
+    private final VerificationCheckRepository checkRepository;
+    private final CaregiverSuspensionRepository suspensionRepository;
     private final AuditEventRecorder audit;
     private final OutboxEventRecorder outbox;
 
@@ -48,6 +54,8 @@ public class PartnerOrganizationServiceImpl implements vn.homecare.caregiver.ser
             PartnerApproverRepository approverRepository,
             CaregiverRepository caregiverRepository,
             StaffAffiliationRepository affiliationRepository,
+            VerificationCheckRepository checkRepository,
+            CaregiverSuspensionRepository suspensionRepository,
             AuditEventRecorder audit,
             OutboxEventRecorder outbox) {
         this.partnerRepository = partnerRepository;
@@ -55,6 +63,8 @@ public class PartnerOrganizationServiceImpl implements vn.homecare.caregiver.ser
         this.approverRepository = approverRepository;
         this.caregiverRepository = caregiverRepository;
         this.affiliationRepository = affiliationRepository;
+        this.checkRepository = checkRepository;
+        this.suspensionRepository = suspensionRepository;
         this.audit = audit;
         this.outbox = outbox;
     }
@@ -235,13 +245,29 @@ public class PartnerOrganizationServiceImpl implements vn.homecare.caregiver.ser
                                 HttpStatus.NOT_FOUND,
                                 "NO_ACTIVE_AFFILIATION",
                                 "Cơ sở đối tác chưa có hợp đồng đang hiệu lực."));
+        var caregiver = caregiverRepository
+                .findById(caregiverId)
+                .orElseThrow(() ->
+                        new BusinessException(HttpStatus.NOT_FOUND, "CAREGIVER_NOT_FOUND", "Nhân viên không tồn tại."));
         return new AffiliationContractResponse(
                 caregiverId,
+                caregiver.getAccountId(),
+                caregiver.getFullName(),
+                caregiver.getLevel().name(),
                 affiliation.getPartnerOrgId(),
-                affiliation.getStatus(),
+                requirePartner(affiliation.getPartnerOrgId()).getName(),
                 contract.getHospitalShareBps(),
-                contract.getEffectiveFrom(),
-                contract.getEffectiveTo());
+                checkRepository.findByCaregiverId(caregiverId).stream()
+                        .anyMatch(
+                                check -> check.getCheckType() == CheckType.EKYC && "MATCHED".equals(check.getResult())),
+                (caregiver.getStatus() == CaregiverStatus.SUSPENDED || caregiver.getStatus() == CaregiverStatus.REVOKED)
+                        && suspensionRepository
+                                .findFirstByCaregiverIdOrderBySuspendedAtDesc(caregiverId)
+                                .map(suspension -> suspension
+                                        .getReasonCode()
+                                        .toUpperCase(java.util.Locale.ROOT)
+                                        .contains("FRAUD"))
+                                .orElse(false));
     }
 
     private PartnerOrganization requirePartner(UUID id) {

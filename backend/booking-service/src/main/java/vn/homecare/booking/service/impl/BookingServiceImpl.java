@@ -483,6 +483,31 @@ public class BookingServiceImpl implements BookingService {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public boolean canViewCaregiverProfile(UUID bookingId, UUID accountId, UUID caregiverId) {
+        Booking booking = bookingRepository.findById(bookingId).orElse(null);
+        if (booking == null || !booking.getCustomerId().equals(accountId)) {
+            return false;
+        }
+        if (caregiverId.equals(booking.getSelectedCaregiverId())) {
+            return true;
+        }
+        return shiftRepository.findByBookingIdOrderByStartAtAsc(bookingId).stream()
+                .filter(s -> s.getStatus() != ShiftStatus.CANCELLED)
+                .anyMatch(s -> caregiverId.equals(s.getCaregiverId()) || caregiverId.equals(s.getBackupCaregiverId()));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean canSelectCaregiver(UUID bookingId, UUID accountId) {
+        Booking booking = bookingRepository.findById(bookingId).orElse(null);
+        if (booking == null || !booking.getCustomerId().equals(accountId)) {
+            return false;
+        }
+        return booking.getStatus() != BookingStatus.CANCELLED && booking.getStatus() != BookingStatus.COMPLETED;
+    }
+
+    @Override
     @Transactional
     public void handlePaymentSucceeded(UUID bookingId) {
         Booking booking = bookingRepository.findById(bookingId).orElse(null);
@@ -695,7 +720,8 @@ public class BookingServiceImpl implements BookingService {
                         "careServiceId", booking.getCareServiceId(),
                         "priceVnd", shift.getPriceVnd(),
                         "policyVersion", booking.getPolicyVersion(),
-                        "wardCode", booking.getWardCode()));
+                        "wardCode", booking.getWardCode(),
+                        "completedAt", now.toString()));
 
         boolean allDone = shiftRepository.findByBookingIdOrderByStartAtAsc(booking.getId()).stream()
                 .allMatch(

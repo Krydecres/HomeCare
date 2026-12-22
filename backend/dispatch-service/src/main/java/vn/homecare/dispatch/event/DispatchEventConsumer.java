@@ -1,5 +1,6 @@
 package vn.homecare.dispatch.event;
 
+import java.util.List;
 import org.springframework.amqp.AmqpRejectAndDontRequeueException;
 import org.springframework.amqp.core.Message;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
@@ -8,6 +9,9 @@ import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 import vn.homecare.common.event.EventEnvelope;
 import vn.homecare.common.event.IdempotentConsumer;
+import vn.homecare.dispatch.client.CareContextClient;
+import vn.homecare.dispatch.client.CatalogRequirementClient;
+import vn.homecare.dispatch.dto.request.CreateDispatchRequest;
 import vn.homecare.dispatch.entity.DispatchStatus;
 import vn.homecare.dispatch.repository.DispatchRequestRepository;
 import vn.homecare.dispatch.service.MatchingService;
@@ -18,16 +22,61 @@ public class DispatchEventConsumer {
     private final IdempotentConsumer idempotentConsumer;
     private final DispatchRequestRepository dispatchRepository;
     private final MatchingService matchingService;
+    private final CareContextClient careContextClient;
+    private final CatalogRequirementClient catalogRequirementClient;
 
     public DispatchEventConsumer(
             JsonMapper jsonMapper,
             IdempotentConsumer idempotentConsumer,
             DispatchRequestRepository dispatchRepository,
-            MatchingService matchingService) {
+            MatchingService matchingService,
+            CareContextClient careContextClient,
+            CatalogRequirementClient catalogRequirementClient) {
         this.jsonMapper = jsonMapper;
         this.idempotentConsumer = idempotentConsumer;
         this.dispatchRepository = dispatchRepository;
         this.matchingService = matchingService;
+        this.careContextClient = careContextClient;
+        this.catalogRequirementClient = catalogRequirementClient;
+    }
+
+    @RabbitListener(queues = "dispatch.booking.confirmed")
+    public void bookingConfirmed(Message message) {
+        EventEnvelope<BookingConfirmedEvent> event = read(message, new TypeReference<>() {});
+        var booking = event.payload();
+        require(booking != null
+                && booking.bookingId() != null
+                && booking.careRecipientId() != null
+                && booking.careServiceId() != null
+                && booking.shifts() != null);
+        idempotentConsumer.runOnce(event.eventId(), "dispatch.booking.confirmed", () -> {
+            var context = careContextClient.getCareContext(booking.careRecipientId());
+            var requirements = catalogRequirementClient.getRequirements(booking.careServiceId());
+            require(context != null
+                    && context.latitude() != null
+                    && context.longitude() != null
+                    && requirements != null);
+            for (var shift : booking.shifts()) {
+                require(shift.shiftId() != null && shift.startAt() != null && shift.endAt() != null);
+                matchingService.createAndMatch(new CreateDispatchRequest(
+                        shift.shiftId(),
+                        booking.bookingId(),
+                        booking.careServiceId(),
+                        requirements.serviceCode(),
+                        shift.startAt(),
+                        shift.endAt(),
+                        context.latitude(),
+                        context.longitude(),
+                        "URGENT".equals(booking.bookingType()),
+                        null,
+                        requirements.requiredSkills(),
+                        requirements.medicalLicenseRequired(),
+                        false,
+                        context.livesAlone(),
+                        "HIGH".equals(context.dependencyLevel()),
+                        List.of()));
+            }
+        });
     }
 
     @RabbitListener(queues = "dispatch.caregiver.suspended")

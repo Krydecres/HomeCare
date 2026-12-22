@@ -12,6 +12,17 @@ import org.springframework.context.annotation.Configuration;
 @Configuration
 public class DispatchEventConfiguration {
     @Bean
+    Queue dispatchBookingConfirmedQueue() {
+        return QueueBuilder.durable("dispatch.booking.confirmed").build();
+    }
+
+    @Bean
+    Binding dispatchBookingConfirmedBinding(
+            @Qualifier("dispatchBookingConfirmedQueue") Queue queue, TopicExchange homecareEventsExchange) {
+        return BindingBuilder.bind(queue).to(homecareEventsExchange).with("booking.confirmed");
+    }
+
+    @Bean
     Queue dispatchCaregiverSuspendedQueue() {
         return QueueBuilder.durable("dispatch.caregiver.suspended").build();
     }

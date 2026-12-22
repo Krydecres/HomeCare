@@ -1,0 +1,4 @@
+# Demo profile for US-15-009: activates isolated demo seed scripts & IdentityDemoConfig (never loaded in prod).
+spring:
+  flyway:
+    locations: classpath:db/migration,classpath:db/demo

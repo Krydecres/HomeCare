@@ -16,6 +16,7 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.support.RestClientAdapter;
 import org.springframework.web.service.invoker.HttpServiceProxyFactory;
 import vn.homecare.dispatch.client.BookingOwnershipClient;
+import vn.homecare.dispatch.client.CareContextClient;
 import vn.homecare.dispatch.client.CaregiverAccountClient;
 import vn.homecare.dispatch.client.CaregiverCandidateClient;
 import vn.homecare.dispatch.client.CatalogRequirementClient;
@@ -67,6 +68,13 @@ public class DispatchClientConfig {
     public CatalogRequirementClient catalogRequirementClient(
             RestClient.Builder builder, OAuth2ClientHttpRequestInterceptor interceptor) {
         return create(builder, interceptor, "http://catalog-service", CatalogRequirementClient.class);
+    }
+
+    @Bean
+    @Profile("!stub")
+    public CareContextClient careContextClient(
+            RestClient.Builder builder, OAuth2ClientHttpRequestInterceptor interceptor) {
+        return create(builder, interceptor, "http://customer-service", CareContextClient.class);
     }
 
     @Bean

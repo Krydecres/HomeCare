@@ -1,12 +1,14 @@
 package vn.homecare.caregiver.dto.response;
 
-import java.time.LocalDate;
 import java.util.UUID;
 
 public record AffiliationContractResponse(
         UUID caregiverId,
+        UUID caregiverAccountId,
+        String caregiverFullName,
+        String caregiverLevel,
         UUID partnerOrgId,
-        String affiliationStatus,
-        Integer hospitalShareBps,
-        LocalDate contractEffectiveFrom,
-        LocalDate contractEffectiveTo) {}
+        String partnerOrgName,
+        Integer partnerShareBps,
+        boolean ekycVerified,
+        boolean fraudSuspended) {}

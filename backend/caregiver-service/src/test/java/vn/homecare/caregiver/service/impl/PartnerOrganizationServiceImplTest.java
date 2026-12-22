@@ -37,6 +37,8 @@ class PartnerOrganizationServiceImplTest {
                 approverRepository,
                 mock(CaregiverRepository.class),
                 mock(StaffAffiliationRepository.class),
+                mock(vn.homecare.caregiver.repository.VerificationCheckRepository.class),
+                mock(vn.homecare.caregiver.repository.CaregiverSuspensionRepository.class),
                 mock(AuditEventRecorder.class),
                 mock(OutboxEventRecorder.class));
     }

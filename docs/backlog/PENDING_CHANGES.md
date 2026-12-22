@@ -1,5 +1,12 @@
 # PENDING_CHANGES — Thay đổi backlog chờ đưa lên Google Sheet
 
+## TV4 sau khi cập nhật main C3 (2026-12-22)
+
+- `11_Naming_Registry`: cập nhật NM-0414 với `CaregiverDocumentsPage`, `CaregiverSkillTestPage`, `PartnerStaffPage`, `PartnerRoleChangeRequestsPage`. Cập nhật NM-0415 với `BookingConfirmedEvent`, `ConfirmedShiftPayload`, `CareContextClient`, `CareContextClientStub`, `CareContextView`. NM-0417 thuộc C3, không dùng cho TV4. Các tên đã được thêm vào CSV cục bộ; cần đồng bộ lên Google Sheet.
+- `09_Service_Catalog` SV09: consumer `booking.confirmed` đã được nối RabbitMQ queue `dispatch.booking.confirmed`, dùng API-SV05-017 và API-SV07-019 để lấy ngữ cảnh, yêu cầu dịch vụ rồi ghép từng ca.
+- `10_API_Contract` API-SV06-037: `AffiliationContractResponse` đã đổi JSON field sang `partnerShareBps` cùng các trường payment-service yêu cầu. Cần ghi thay đổi hợp đồng và thông báo TV5 theo R-36 trước khi merge.
+- `15_Change_Log`: ghi merge main `3b67029` vào C4, hai trang đối tác, menu nhân viên, consumer `booking.confirmed`, DTO payment và 64 test 403.
+
 Dùng file này khi AI hoặc thành viên **không sửa trực tiếp được Google Sheet**.
 Người điều khiển AI chuyển từng mục lên Sheet, sau đó xóa mục khỏi file này **trước khi merge PR**.
 
@@ -85,3 +92,7 @@ Gói C2 đã đồng bộ các mục riêng lên Sheet ngày 2026-12-14 (CL-0050
 - Kết quả `mvn -pl caregiver-service,dispatch-service -am test`: BUILD SUCCESS; common 36, caregiver 30, dispatch 20 tests; 0 failure/error/skip. Có Docker/Testcontainers cho integration test. Spotless đã áp dụng cho test mới; cần chạy `spotless:check` xác nhận cuối.
 - Cập nhật backlog cần ghi vào Google Sheet `15_Change_Log`: đề xuất CL-0053, 2026-12-16, Người sửa `AI`, người/công cụ `Codex (TV4)`, Sheet `Repo (caregiver-service, dispatch-service), 15`, Dòng/ID `15 test class mới cho ServiceImpl; 20/20 ServiceImpl có test class`, Nội dung `Bổ sung unit tests JUnit + Mockito cho 15 ServiceImpl còn thiếu; chạy backend subset có Testcontainers: common 36, caregiver 30, dispatch 20 tests pass`, Lý do `Hoàn thành cổng unit test ServiceImpl theo AGENTS.md`.
 - Workbook mở được bằng tài khoản Google đã đăng nhập nhưng phiên điều khiển hiện tại không thao tác được lưới cell để lưu thay đổi; chưa xác nhận dữ liệu lên Sheet. Mục CL-0053 được ghi tại đây theo AGENTS mục 6 để đồng bộ sau.
+_(Trống – các mục của TV5 đã được cập nhật trực tiếp lên Google Sheet ngày 2026-12-22, xem CL-0054.)_
+
+> Lưu ý R-36: PR này có bổ sung `@WebMvcTest` 403 và `@Profile("demo")` (tách riêng profile demo, không ảnh hưởng cấu hình mặc định/prod) cho `identity-service` (TV1) và `catalog-service`, `customer-service`, `review-service` (TV2) theo phạm vi enabler `US-15-005` và `US-15-009`. Đề nghị TV1/TV2 hậu kiểm; đồng thời TV4 cần đồng bộ `AffiliationContractResponse` (`API-SV06-037`) trước khi merge C4.
+Các mục đặt tên của C3 (TV3) đã được đồng bộ lên Google Sheet ngày 2026-12-22, xem CL-0055.

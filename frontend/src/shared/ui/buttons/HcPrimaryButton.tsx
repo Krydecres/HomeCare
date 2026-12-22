@@ -25,8 +25,8 @@ export function HcPrimaryButton({
       type={type}
       disabled={disabled || loading}
       aria-busy={loading || undefined}
-      className={`hc-pressable inline-flex cursor-pointer items-center justify-center gap-hc-sm whitespace-nowrap rounded-hc-sm bg-hc-primary px-hc-lg text-hc-body font-semibold text-hc-on-primary shadow-hc-card hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-50 ${
-        dense ? 'h-hc-button-dense px-hc-md' : 'h-hc-button'
+      className={`hc-pressable inline-flex cursor-pointer items-center justify-center gap-hc-sm min-w-0 max-w-full rounded-hc-sm bg-hc-primary px-hc-lg text-hc-body font-semibold text-hc-on-primary shadow-hc-card hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-50 ${
+        dense ? 'min-h-hc-button-dense px-hc-md' : 'min-h-hc-button'
       } ${fullWidth ? 'w-full' : ''} ${className}`}
       {...rest}
     >
@@ -35,7 +35,7 @@ export function HcPrimaryButton({
       ) : (
         icon && <HcIcon name={icon} dense />
       )}
-      <span>{children}</span>
+      <span className="min-w-0 break-words">{children}</span>
     </button>
   );
 }

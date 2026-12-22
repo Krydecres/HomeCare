@@ -25,6 +25,10 @@ public interface BookingService {
 
     InternalBookingResponse getInternalBooking(UUID bookingId);
 
+    boolean canViewCaregiverProfile(UUID bookingId, UUID accountId, UUID caregiverId);
+
+    boolean canSelectCaregiver(UUID bookingId, UUID accountId);
+
     void handlePaymentSucceeded(UUID bookingId);
 
     void handlePaymentFailed(UUID bookingId, String reason);
