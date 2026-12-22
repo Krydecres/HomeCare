@@ -81,7 +81,7 @@ class IncidentIntegrationTest {
                                 .authorities(new SimpleGrantedAuthority("ROLE_CAREGIVER")))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"incidentType":"Y_TE_KHAN_CAP","priority":"P1","silent":false,
+                                {"incidentType":"SOS","priority":"P1","silent":false,
                                  "atHospital":false,"lat":10.8231,"lng":106.6297}
                                 """))
                 .andExpect(status().isCreated())
@@ -89,7 +89,7 @@ class IncidentIntegrationTest {
                 .andExpect(jsonPath("$.status").value("OPEN"));
 
         assertThat(jdbc.queryForObject(
-                        "select count(*) from incident.incidents where incident_type = 'Y_TE_KHAN_CAP'", Long.class))
+                        "select count(*) from incident.incidents where incident_type = 'SOS'", Long.class))
                 .isPositive();
     }
 
@@ -103,7 +103,7 @@ class IncidentIntegrationTest {
                                 .authorities(new SimpleGrantedAuthority("ROLE_CAREGIVER")))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"incidentType":"AN_TOAN_NHAN_VIEN","priority":"P3",
+                                {"incidentType":"SAFETY","priority":"P3",
                                  "careRecipientId":"%s","shiftId":"%s"}
                                 """.formatted(UUID.randomUUID(), UUID.randomUUID())))
                 .andExpect(status().isCreated())
