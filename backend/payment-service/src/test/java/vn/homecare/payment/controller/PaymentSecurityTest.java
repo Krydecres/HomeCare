@@ -190,4 +190,62 @@ class PaymentSecurityTest {
         when(partnerSettlementService.listPartnerSettlements(any(), any())).thenReturn(Page.empty());
         mvc.perform(get("/api/v1/partner/settlements").with(as("PARTNER_ORG"))).andExpect(status().isOk());
     }
+
+    @Test
+    @DisplayName("US-15-005: kiểm tra 403 đầy đủ cho mọi endpoint thanh toán, ví, hóa đơn, tip, duyệt chi & đối soát")
+    void allRemainingPaymentEndpointsEnforce403() throws Exception {
+        UUID id = UUID.randomUUID();
+        String paidBody = "{\"externalBatchRef\":\"VCB-BATCH-01\"}";
+        String reconResolveBody = "{\"resolutionNote\":\"Đã khớp sao kê ngân hàng\"}";
+        String discrepancyBody = "{\"shiftId\":\"" + id + "\",\"expectedShareVnd\":50000,\"note\":\"Chênh lệch 1 ca\"}";
+        String addPayBody = "{\"amountVnd\":100000,\"gateway\":\"VNPAY\",\"reason\":\"Gia hạn 1 giờ\"}";
+        String tipBody =
+                "{\"bookingId\":\"" + id + "\",\"shiftId\":\"" + id + "\",\"amountVnd\":50000,\"gateway\":\"MOMO\"}";
+
+        for (String role : new String[] {
+            "CUSTOMER", "CAREGIVER", "CAREGIVER_PENDING", "ELDER", "DISPATCHER", "PARTNER_ORG", "ADMIN"
+        }) {
+            mvc.perform(post("/api/v1/admin/payout-batches/" + id + "/approval").with(as(role)))
+                    .andExpect(status().isForbidden());
+            mvc.perform(json(post("/api/v1/admin/payout-batches/" + id + "/paid"), paidBody)
+                            .with(as(role)))
+                    .andExpect(status().isForbidden());
+            mvc.perform(post("/api/v1/admin/refunds/" + id + "/approval").with(as(role)))
+                    .andExpect(status().isForbidden());
+            mvc.perform(get("/api/v1/admin/reconciliation-exceptions").with(as(role)))
+                    .andExpect(status().isForbidden());
+            mvc.perform(json(post("/api/v1/admin/reconciliation-exceptions/" + id + "/resolution"), reconResolveBody)
+                            .with(as(role)))
+                    .andExpect(status().isForbidden());
+        }
+
+        for (String role : new String[] {"CAREGIVER", "CAREGIVER_PENDING", "ELDER", "DISPATCHER", "PARTNER_ORG"}) {
+            mvc.perform(get("/api/v1/invoices/" + id).with(as(role))).andExpect(status().isForbidden());
+        }
+
+        for (String role :
+                new String[] {"CUSTOMER", "CAREGIVER", "CAREGIVER_PENDING", "ELDER", "DISPATCHER", "ACCOUNTANT", "ADMIN"
+                }) {
+            mvc.perform(get("/api/v1/partner/settlements/2026-11/lines").with(as(role)))
+                    .andExpect(status().isForbidden());
+            mvc.perform(json(post("/api/v1/partner/settlements/2026-11/discrepancies"), discrepancyBody)
+                            .with(as(role)))
+                    .andExpect(status().isForbidden());
+        }
+
+        for (String role : new String[] {
+            "CAREGIVER", "CAREGIVER_PENDING", "ELDER", "DISPATCHER", "ACCOUNTANT", "PARTNER_ORG", "ADMIN"
+        }) {
+            mvc.perform(json(post("/api/v1/bookings/" + id + "/additional-payments"), addPayBody)
+                            .with(as(role)))
+                    .andExpect(status().isForbidden());
+            mvc.perform(json(post("/api/v1/tips"), tipBody).with(as(role))).andExpect(status().isForbidden());
+        }
+
+        for (String role : new String[] {
+            "CUSTOMER", "CAREGIVER_PENDING", "ELDER", "DISPATCHER", "ACCOUNTANT", "PARTNER_ORG", "ADMIN"
+        }) {
+            mvc.perform(get("/api/v1/wallets/me/earnings").with(as(role))).andExpect(status().isForbidden());
+        }
+    }
 }

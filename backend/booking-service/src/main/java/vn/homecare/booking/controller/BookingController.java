@@ -19,20 +19,24 @@ import vn.homecare.booking.dto.request.BookingSearchRequest;
 import vn.homecare.booking.dto.request.CancelBookingRequest;
 import vn.homecare.booking.dto.request.CreateBookingRequest;
 import vn.homecare.booking.dto.request.RebookRequest;
+import vn.homecare.booking.dto.request.RelaxedSearchRequest;
 import vn.homecare.booking.dto.request.RescheduleBookingRequest;
 import vn.homecare.booking.dto.request.UploadPrescriptionRequest;
 import vn.homecare.booking.dto.response.BookingDetailResponse;
 import vn.homecare.booking.dto.response.BookingResponse;
 import vn.homecare.booking.dto.response.BookingSummaryResponse;
 import vn.homecare.booking.dto.response.CancellationResultResponse;
+import vn.homecare.booking.dto.response.NoMatchOptionsResponse;
 import vn.homecare.booking.dto.response.PrescriptionResponse;
 import vn.homecare.booking.dto.response.QuoteResponse;
+import vn.homecare.booking.dto.response.WaitlistEntryResponse;
 import vn.homecare.booking.service.BookingService;
 import vn.homecare.booking.service.CancellationService;
+import vn.homecare.booking.service.NoMatchService;
 import vn.homecare.booking.service.PrescriptionService;
 import vn.homecare.booking.service.RescheduleService;
 
-/** Booking creation, listing, detail, cancellation, rescheduling, rebook & prescriptions (API-SV08-002..008). */
+/** Booking creation, listing, detail, cancellation, rescheduling, rebook, prescriptions & no-match recovery (API-SV08-002..008, 021..026). */
 @RestController
 @RequestMapping("/api/v1/bookings")
 public class BookingController {
@@ -41,16 +45,19 @@ public class BookingController {
     private final CancellationService cancellationService;
     private final RescheduleService rescheduleService;
     private final PrescriptionService prescriptionService;
+    private final NoMatchService noMatchService;
 
     public BookingController(
             BookingService bookingService,
             CancellationService cancellationService,
             RescheduleService rescheduleService,
-            PrescriptionService prescriptionService) {
+            PrescriptionService prescriptionService,
+            NoMatchService noMatchService) {
         this.bookingService = bookingService;
         this.cancellationService = cancellationService;
         this.rescheduleService = rescheduleService;
         this.prescriptionService = prescriptionService;
+        this.noMatchService = noMatchService;
     }
 
     @PostMapping
@@ -112,5 +119,32 @@ public class BookingController {
     @PreAuthorize("hasAnyRole('CUSTOMER', 'CAREGIVER', 'DISPATCHER')")
     public List<PrescriptionResponse> listPrescriptions(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
         return prescriptionService.listPrescriptions(jwt, id);
+    }
+
+    @GetMapping("/{id}/no-match-options")
+    @PreAuthorize("hasAnyRole('CUSTOMER', 'DISPATCHER')")
+    public NoMatchOptionsResponse getNoMatchOptions(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
+        return noMatchService.getNoMatchOptions(jwt, id);
+    }
+
+    @PostMapping("/{id}/alternative-slots/{slotId}/select")
+    @PreAuthorize("hasAnyRole('CUSTOMER', 'DISPATCHER')")
+    public BookingResponse selectAlternativeSlot(
+            @AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @PathVariable UUID slotId) {
+        return noMatchService.selectAlternativeSlot(jwt, id, slotId);
+    }
+
+    @PostMapping("/{id}/relaxed-search")
+    @PreAuthorize("hasAnyRole('CUSTOMER', 'DISPATCHER')")
+    public BookingResponse triggerRelaxedSearch(
+            @AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @Valid @RequestBody RelaxedSearchRequest request) {
+        return noMatchService.triggerRelaxedSearch(jwt, id, request);
+    }
+
+    @PostMapping("/{id}/waitlist")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAnyRole('CUSTOMER', 'DISPATCHER')")
+    public WaitlistEntryResponse joinBookingWaitlist(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
+        return noMatchService.joinBookingWaitlist(jwt, id);
     }
 }
