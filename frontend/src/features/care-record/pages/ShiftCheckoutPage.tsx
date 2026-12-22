@@ -43,13 +43,10 @@ export function ShiftCheckoutPage() {
   async function handleCheckout() {
     setSubmitting(true);
     try {
-      const { error: err, response } = await apiClient.POST(
-        '/api/v1/visits/{visitId}/check-out' as any as any,
-        {
-          params: { path: { visitId: shiftIdStr } },
-          body: { visitId: shiftIdStr, deviceTime: new Date().toISOString(), summary },
-        },
-      );
+      const { error: err, response } = await apiClient.POST('/api/v1/visits/{visitId}/check-out' as any as any, {
+        params: { path: { visitId: shiftIdStr } },
+        body: { visitId: shiftIdStr, deviceTime: new Date().toISOString(), summary },
+      });
       if (err || !response.ok) throw new Error(t('state.errorTitle'));
     } catch (e) {
       setError(e instanceof Error ? e.message : t('state.errorHint'));

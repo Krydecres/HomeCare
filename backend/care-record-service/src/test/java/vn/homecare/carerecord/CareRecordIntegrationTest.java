@@ -81,6 +81,12 @@ class CareRecordIntegrationTest {
         UUID shiftId = UUID.randomUUID();
         UUID caregiverId = UUID.randomUUID();
 
+        jdbc.update("""
+                insert into care_record.visits (id, shift_id, caregiver_id, care_plan_version, status,
+                  created_at, updated_at, version)
+                values (?, ?, ?, 1, 'SCHEDULED', now(), now(), 0)
+                """, UUID.randomUUID(), shiftId, caregiverId);
+
         mvc.perform(post("/api/v1/shifts/{shiftId}/visit/check-in", shiftId)
                         .with(jwt().jwt(j ->
                                         j.subject(caregiverId.toString()).claim("accountId", caregiverId.toString()))
@@ -93,15 +99,27 @@ class CareRecordIntegrationTest {
                 .andExpect(status().isOk());
 
         assertThat(jdbc.queryForObject(
-                        "select count(*) from care_record.visits where shift_id = ?", Long.class, shiftId))
-                .isPositive();
+                        "select status from care_record.visits where shift_id = ?", String.class, shiftId))
+                .isEqualTo("CHECKED_IN");
     }
 
     @Test
     @DisplayName("TC-US-08-004: tick công việc, ghi task-log, care.checked-out, care.report-ready")
     void updateTaskAndCheckoutRecordsEvents() throws Exception {
         UUID visitId = UUID.randomUUID();
+        UUID careRecipientId = UUID.randomUUID();
         UUID taskId = UUID.randomUUID();
+
+        jdbc.update("""
+                insert into care_record.care_plans (care_recipient_id, plan_version, status,
+                  created_at, updated_at, version)
+                values (?, 1, 'ACTIVE', now(), now(), 0)
+                """, careRecipientId);
+        jdbc.update("""
+                insert into care_record.care_tasks (id, care_plan_id, care_plan_version, name,
+                  scheduled_time, required, created_at, updated_at, version)
+                values (?, ?, 1, 'Vệ sinh thân', '09:00', true, now(), now(), 0)
+                """, taskId, careRecipientId);
 
         // Insert visit first
         jdbc.update("""
