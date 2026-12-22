@@ -35,6 +35,7 @@ import { HcLoading } from '@/shared/ui/states/HcLoading';
 import { RequireRole } from './RequireRole';
 import { RequireSession } from './RequireSession';
 import { RoutePlaceholder } from './RoutePlaceholder';
+import { tv4CaregiverRoutes, tv4DispatchRoutes, tv4SetupRoutes } from './tv4Routes';
 
 /**
  * Routes by role (US-15-008, 13_RBAC). Each area is guarded by RequireRole and framed by HcAppShell.
@@ -109,6 +110,19 @@ const withSuspense = (node: ReactNode) => <Suspense fallback={<HcLoading lines={
 const placeholder = (path: string, wf: string): RouteObject => ({ path, element: <RoutePlaceholder wf={wf} /> });
 
 export const routes: RouteObject[] = [
+  tv4SetupRoutes,
+  {
+    path: '/customer/bookings/:bookingId/no-caregiver',
+    element: <RequireRole anyOf={['CUSTOMER', 'CAREGIVER_PENDING', 'CAREGIVER']} variant="customer" />,
+    children: [
+      {
+        index: true,
+        lazy: async () => ({
+          Component: (await import('@/features/booking/pages/NoCaregiverAvailablePage')).NoCaregiverAvailablePage,
+        }),
+      },
+    ],
+  },
   { path: '/', element: <SplashPage /> },
   ...(import.meta.env.DEV
     ? [
@@ -163,8 +177,7 @@ export const routes: RouteObject[] = [
     path: '/caregiver',
     element: <RequireRole anyOf={['CAREGIVER']} variant="caregiver" />,
     children: [
-      { index: true, element: <RoutePlaceholder wf="WF-N-05" /> },
-      placeholder('schedule', 'WF-N-06'),
+      ...tv4CaregiverRoutes,
       { path: 'earnings', element: <WalletPage /> },
       { path: 'notifications', element: <NotificationCenterPage /> },
       { path: 'conversations/:shiftId', element: <ConversationPage /> },
@@ -179,7 +192,7 @@ export const routes: RouteObject[] = [
     path: '/dispatch',
     element: <RequireRole anyOf={['DISPATCHER']} variant="dispatcher" />,
     children: [
-      { index: true, element: <RoutePlaceholder wf="WF-D-01" /> },
+      ...tv4DispatchRoutes,
       placeholder('incidents', 'WF-D-03'),
       { path: 'complaints', element: withSuspense(<LazyDisputeResolution />) },
       { path: 'assisted-booking', element: <AssistedBookingPage /> },
@@ -191,8 +204,18 @@ export const routes: RouteObject[] = [
     element: <RequireRole anyOf={['ADMIN']} variant="admin" />,
     children: [
       { index: true, element: <AdminDashboardPage /> },
-      placeholder('caregiver-review', 'WF-A-02'),
-      placeholder('partner-orgs', 'WF-A-10'),
+      {
+        path: 'caregiver-review',
+        lazy: async () => ({
+          Component: (await import('@/features/admin/pages/CaregiverReviewPage')).CaregiverReviewPage,
+        }),
+      },
+      {
+        path: 'partner-orgs',
+        lazy: async () => ({
+          Component: (await import('@/features/partner-admin/pages/PartnerOrgManagementPage')).PartnerOrgManagementPage,
+        }),
+      },
       { path: 'services', element: withSuspense(<LazyServiceCatalogAdmin />) },
       { path: 'service-areas', element: withSuspense(<LazyServiceAreaAdmin />) },
       { path: 'policies', element: withSuspense(<LazyPolicyAdmin />) },
@@ -217,7 +240,12 @@ export const routes: RouteObject[] = [
     path: '/partner',
     element: <RequireRole anyOf={['PARTNER_ORG']} variant="partnerOrg" />,
     children: [
-      { index: true, element: <RoutePlaceholder wf="WF-P-01" /> },
+      {
+        index: true,
+        lazy: async () => ({
+          Component: (await import('@/features/partner/pages/PartnerStaffApprovalPage')).PartnerStaffApprovalPage,
+        }),
+      },
       placeholder('role-change-requests', 'WF-P-01'),
       placeholder('staff', 'WF-P-01'),
       { path: 'revenue', element: <PartnerRevenuePage /> },

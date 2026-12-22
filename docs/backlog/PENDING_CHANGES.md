@@ -11,6 +11,15 @@ Người điều khiển AI chuyển từng mục lên Sheet, sau đó xóa mụ
 
 ## Thay đổi đang chờ
 
+### Bổ sung TV4 sau rà soát tích hợp
+
+- `10_API_Contract`: API-SV06-007 dùng POST `/api/v1/caregivers/me/tests/{testCode}/attempts` với query `sessionId` bắt buộc. API-SV06-039..054 đã thêm từng dòng Approved vào CSV cục bộ, chờ đồng bộ Google Sheet.
+- `12_Data_Dictionary`: DD-0204..0236 đã thêm 33 bảng TV4 vào CSV cục bộ theo Flyway, gồm `dispatch_preferences`. Mục cũ DD-0204..0235 thiếu bảng này.
+- `11_Naming_Registry`: NM-0413..0416 đã có trong CSV cục bộ, vẫn chờ đồng bộ Google Sheet.
+- `15_Change_Log`: cần ghi bản sửa route 17 trang TV4, API-SV06-007, test tích hợp PostgreSQL và test 403.
+- R-35/R-36: `frontend/src/app/router.tsx` đã gắn route TV4 dưới guard role hiện có. TV1 sở hữu file này và cần được báo, review luồng cấp role CAREGIVER trước khi merge. Không thay đổi logic cấp role trong lần sửa này.
+- TV5: API-SV08-021..024 cho không có nhân viên, giờ thay thế, tìm lại và xác minh quyền xem hồ sơ vẫn cần booking-service cài đặt theo hợp đồng. Stub TV4 từ chối truy cập khi TV5 chưa có API.
+
 | Sheet | ID / dòng | Cột | Giá trị cũ | Giá trị mới | Lý do | Người/AI | Ngày |
 |---|---|---|---|---|---|---|---|
 | 10_API_Contract | API-SV09-010 (đề xuất) | Method / Path / DTO / Role | Chưa có | POST `/internal/v1/dispatch-requests`; request `CreateDispatchRequest`; response `DispatchRequestResponse`; `SYSTEM`, chỉ `azp=booking-service` | Booking cần khởi tạo/tái khởi tạo tìm nhân viên theo R-37; API chưa có trong export hiện tại | AI: Codex (TV4) | 2026-12-11 |

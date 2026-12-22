@@ -68,7 +68,10 @@ export function CaregiverSkillTestPage() {
   });
   const submit = useMutation({
     mutationFn: () =>
-      caregiverApi.post<Result>(`/api/v1/caregivers/me/tests/sessions/${session!.sessionId}/submit`, { answers }),
+      caregiverApi.post<Result>(
+        `/api/v1/caregivers/me/tests/${encodeURIComponent(session!.testCode)}/attempts?sessionId=${session!.sessionId}`,
+        { answers },
+      ),
     onSuccess: (data) => {
       setResult(data);
       setSession(null);

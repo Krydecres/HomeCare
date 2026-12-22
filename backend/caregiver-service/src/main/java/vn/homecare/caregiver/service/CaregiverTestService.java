@@ -16,4 +16,7 @@ public interface CaregiverTestService {
     CaregiverTestSessionResponse start(UUID accountId, String testCode);
 
     TestAttemptResponse submit(UUID accountId, UUID sessionId, SubmitTestAttemptRequest request);
+
+    TestAttemptResponse submitForTest(
+            UUID accountId, String testCode, UUID sessionId, SubmitTestAttemptRequest request);
 }

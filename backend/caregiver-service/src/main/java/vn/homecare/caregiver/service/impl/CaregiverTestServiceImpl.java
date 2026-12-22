@@ -141,6 +141,18 @@ public class CaregiverTestServiceImpl implements CaregiverTestService {
 
     @Override
     @Transactional
+    public TestAttemptResponse submitForTest(
+            UUID accountId, String testCode, UUID sessionId, SubmitTestAttemptRequest request) {
+        Caregiver caregiver = requireCaregiver(accountId);
+        CaregiverTestSession session = sessionRepository
+                .findByIdAndCaregiverId(sessionId, caregiver.getId())
+                .orElseThrow(() -> failure(HttpStatus.NOT_FOUND, "TEST_SESSION_NOT_FOUND"));
+        if (!session.getTestCode().equals(testCode)) throw failure(HttpStatus.NOT_FOUND, "TEST_SESSION_NOT_FOUND");
+        return submit(accountId, sessionId, request);
+    }
+
+    @Override
+    @Transactional
     public TestAttemptResponse submit(UUID accountId, UUID sessionId, SubmitTestAttemptRequest request) {
         Caregiver caregiver = requireCaregiver(accountId);
         CaregiverTestSession session = sessionRepository

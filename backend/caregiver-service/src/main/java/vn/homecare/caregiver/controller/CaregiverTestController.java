@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import vn.homecare.caregiver.dto.request.CreateCaregiverTestRequest;
@@ -44,6 +45,16 @@ public class CaregiverTestController {
             @PathVariable UUID sessionId,
             @Valid @RequestBody SubmitTestAttemptRequest request) {
         return service.submit(accountId(jwt), sessionId, request);
+    }
+
+    @PostMapping("/me/tests/{testCode}/attempts")
+    @PreAuthorize("hasAnyRole('CAREGIVER_PENDING','CAREGIVER')")
+    public TestAttemptResponse submitForTest(
+            @AuthenticationPrincipal Jwt jwt,
+            @PathVariable String testCode,
+            @RequestParam UUID sessionId,
+            @Valid @RequestBody SubmitTestAttemptRequest request) {
+        return service.submitForTest(accountId(jwt), testCode, sessionId, request);
     }
 
     @GetMapping("/tests")
