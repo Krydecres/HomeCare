@@ -16,6 +16,7 @@ import vn.homecare.carerecord.dto.response.*;
 import vn.homecare.carerecord.entity.*;
 import vn.homecare.carerecord.mapper.*;
 import vn.homecare.carerecord.repository.*;
+import vn.homecare.carerecord.security.CareRecordActor;
 import vn.homecare.carerecord.service.VisitService;
 import vn.homecare.common.exception.BusinessException;
 import vn.homecare.common.outbox.OutboxEventRecorder;
@@ -80,17 +81,15 @@ public class VisitServiceImpl implements VisitService {
     }
 
     private UUID accountId(Jwt jwt) {
-        return UUID.fromString(jwt.getSubject());
+        return CareRecordActor.accountId(jwt);
     }
 
     private boolean isCustomerOrElder(Jwt jwt) {
-        String role = jwt.getClaimAsString("role");
-        return role != null && (role.equals("CUSTOMER") || role.equals("ELDER"));
+        return CareRecordActor.hasRole(jwt, "CUSTOMER") || CareRecordActor.hasRole(jwt, "ELDER");
     }
 
     private boolean isCaregiver(Jwt jwt) {
-        String role = jwt.getClaimAsString("role");
-        return role != null && role.equals("CAREGIVER");
+        return CareRecordActor.hasRole(jwt, "CAREGIVER");
     }
 
     private UUID resolveCaregiverId(Jwt jwt) {

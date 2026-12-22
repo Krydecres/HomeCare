@@ -15,6 +15,7 @@ import vn.homecare.carerecord.entity.VitalThresholds;
 import vn.homecare.carerecord.entity.VitalType;
 import vn.homecare.carerecord.mapper.VitalThresholdsMapper;
 import vn.homecare.carerecord.repository.VitalThresholdsRepository;
+import vn.homecare.carerecord.security.CareRecordActor;
 import vn.homecare.carerecord.service.VitalThresholdsService;
 import vn.homecare.common.exception.BusinessException;
 
@@ -39,13 +40,11 @@ public class VitalThresholdsServiceImpl implements VitalThresholdsService {
     }
 
     private boolean isCustomerOrElder(Jwt jwt) {
-        String role = jwt.getClaimAsString("role");
-        return role != null && (role.equals("CUSTOMER") || role.equals("ELDER"));
+        return CareRecordActor.hasRole(jwt, "CUSTOMER") || CareRecordActor.hasRole(jwt, "ELDER");
     }
 
     private boolean isCaregiver(Jwt jwt) {
-        String role = jwt.getClaimAsString("role");
-        return role != null && role.equals("CAREGIVER");
+        return CareRecordActor.hasRole(jwt, "CAREGIVER");
     }
 
     private void requireCareRecipientOwned(Jwt jwt, UUID careRecipientId) {
@@ -63,7 +62,7 @@ public class VitalThresholdsServiceImpl implements VitalThresholdsService {
     private void requireCaregiverExists(Jwt jwt) {
         if (isCaregiver(jwt)) {
             try {
-                caregiverClient.resolveCaregiverId(UUID.fromString(jwt.getSubject()));
+                caregiverClient.resolveCaregiverId(CareRecordActor.accountId(jwt));
             } catch (BusinessException e) {
                 throw e;
             } catch (Exception e) {

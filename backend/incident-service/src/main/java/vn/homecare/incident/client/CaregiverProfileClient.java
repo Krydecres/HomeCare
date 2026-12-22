@@ -8,6 +8,6 @@ import vn.homecare.incident.client.dto.CaregiverIdResponse;
 /** Tra cứu caregiverId từ accountId qua caregiver-service (API-SV06-040, R-07). */
 public interface CaregiverProfileClient {
 
-    @GetExchange("/internal/v1/caregivers/by-account/{accountId}")
+    @GetExchange("/internal/v1/caregivers/accounts/{accountId}/id")
     CaregiverIdResponse resolveCaregiverId(@PathVariable UUID accountId);
 }

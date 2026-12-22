@@ -18,6 +18,7 @@ import vn.homecare.incident.dto.response.*;
 import vn.homecare.incident.entity.*;
 import vn.homecare.incident.mapper.*;
 import vn.homecare.incident.repository.*;
+import vn.homecare.incident.security.IncidentActor;
 import vn.homecare.incident.service.IncidentService;
 
 /** SOS + sự cố (API-SV14-001→007). */
@@ -53,22 +54,19 @@ public class IncidentServiceImpl implements IncidentService {
     }
 
     private UUID accountId(Jwt jwt) {
-        return UUID.fromString(jwt.getSubject());
+        return IncidentActor.accountId(jwt);
     }
 
     private boolean isCustomerOrElder(Jwt jwt) {
-        String role = jwt.getClaimAsString("role");
-        return role != null && (role.equals("CUSTOMER") || role.equals("ELDER"));
+        return IncidentActor.hasRole(jwt, "CUSTOMER") || IncidentActor.hasRole(jwt, "ELDER");
     }
 
     private boolean isCaregiver(Jwt jwt) {
-        String role = jwt.getClaimAsString("role");
-        return role != null && role.equals("CAREGIVER");
+        return IncidentActor.hasRole(jwt, "CAREGIVER");
     }
 
     private boolean isDispatcher(Jwt jwt) {
-        String role = jwt.getClaimAsString("role");
-        return role != null && role.equals("DISPATCHER");
+        return IncidentActor.hasRole(jwt, "DISPATCHER");
     }
 
     private void requireCareRecipientOwned(Jwt jwt, UUID careRecipientId) {

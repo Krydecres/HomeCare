@@ -63,7 +63,11 @@ class CarePlanServiceImplTest {
     private static Jwt mockJwt(String role, UUID subject) {
         Jwt jwt = mock(Jwt.class);
         when(jwt.getSubject()).thenReturn(subject.toString());
-        when(jwt.getClaimAsString("role")).thenReturn(role);
+        when(jwt.getClaimAsString("accountId")).thenReturn(subject.toString());
+        java.util.Map<String, Object> claims = new java.util.HashMap<>();
+        claims.put("roles", java.util.List.of(role));
+        claims.put("accountId", subject.toString());
+        when(jwt.getClaims()).thenReturn(claims);
         return jwt;
     }
 

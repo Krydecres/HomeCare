@@ -17,6 +17,7 @@ import vn.homecare.carerecord.entity.Visit;
 import vn.homecare.carerecord.entity.VitalType;
 import vn.homecare.carerecord.repository.VisitRepository;
 import vn.homecare.carerecord.repository.VitalSignsRepository;
+import vn.homecare.carerecord.security.CareRecordActor;
 import vn.homecare.carerecord.service.HealthLogService;
 import vn.homecare.carerecord.service.VisitService;
 import vn.homecare.common.exception.BusinessException;
@@ -45,17 +46,15 @@ public class HealthLogServiceImpl implements HealthLogService {
     }
 
     private UUID accountId(Jwt jwt) {
-        return UUID.fromString(jwt.getSubject());
+        return CareRecordActor.accountId(jwt);
     }
 
     private boolean isCustomerOrElder(Jwt jwt) {
-        String role = jwt.getClaimAsString("role");
-        return role != null && (role.equals("CUSTOMER") || role.equals("ELDER"));
+        return CareRecordActor.hasRole(jwt, "CUSTOMER") || CareRecordActor.hasRole(jwt, "ELDER");
     }
 
     private boolean isCaregiver(Jwt jwt) {
-        String role = jwt.getClaimAsString("role");
-        return role != null && role.equals("CAREGIVER");
+        return CareRecordActor.hasRole(jwt, "CAREGIVER");
     }
 
     private void requireCareRecipientOwned(Jwt jwt, UUID careRecipientId) {

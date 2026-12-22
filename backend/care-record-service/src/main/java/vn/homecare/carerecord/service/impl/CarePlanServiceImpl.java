@@ -17,7 +17,9 @@ import vn.homecare.carerecord.entity.CarePlan;
 import vn.homecare.carerecord.entity.CarePlanStatus;
 import vn.homecare.carerecord.mapper.CarePlanMapper;
 import vn.homecare.carerecord.repository.CarePlanRepository;
+import vn.homecare.carerecord.security.CareRecordActor;
 import vn.homecare.carerecord.service.CarePlanService;
+import vn.homecare.common.security.KeycloakRoleConverter;
 import vn.homecare.common.event.EventEnvelope;
 import vn.homecare.common.exception.BusinessException;
 import vn.homecare.common.outbox.OutboxEventRecorder;
@@ -46,18 +48,15 @@ public class CarePlanServiceImpl implements CarePlanService {
     }
 
     private UUID accountId(Jwt jwt) {
-        return UUID.fromString(jwt.getSubject());
+        return CareRecordActor.accountId(jwt);
     }
 
     private boolean isCustomerOrElder(Jwt jwt) {
-        return jwt.getClaimAsString("role") != null
-                && (jwt.getClaimAsString("role").equals("CUSTOMER")
-                        || jwt.getClaimAsString("role").equals("ELDER"));
+        return CareRecordActor.hasRole(jwt, "CUSTOMER") || CareRecordActor.hasRole(jwt, "ELDER");
     }
 
     private boolean isCaregiver(Jwt jwt) {
-        return jwt.getClaimAsString("role") != null
-                && jwt.getClaimAsString("role").equals("CAREGIVER");
+        return CareRecordActor.hasRole(jwt, "CAREGIVER");
     }
 
     private void requireCareRecipientOwned(Jwt jwt, UUID careRecipientId) {
