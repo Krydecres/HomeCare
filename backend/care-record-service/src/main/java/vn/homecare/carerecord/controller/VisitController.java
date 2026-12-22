@@ -7,27 +7,18 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import vn.homecare.carerecord.dto.request.*;
 import vn.homecare.carerecord.dto.response.*;
-import vn.homecare.carerecord.service.HealthLogService;
 import vn.homecare.carerecord.service.VisitService;
 
-/** Thực hiện ca – các endpoint scoped theo shift (API-SV10-004, 005, 006, 007, 014). */
+/** Thực hiện ca – các endpoint scoped theo shift (API-SV10-004, 005, 006, 007). */
 @RestController
 @RequestMapping("/api/v1/shifts/{shiftId}/visit")
 @PreAuthorize("hasRole('CAREGIVER')")
 public class VisitController {
 
     private final VisitService visitService;
-    private final HealthLogService healthLogService;
 
-    public VisitController(VisitService visitService, HealthLogService healthLogService) {
+    public VisitController(VisitService visitService) {
         this.visitService = visitService;
-        this.healthLogService = healthLogService;
-    }
-
-    @GetMapping("/live")
-    @PreAuthorize("hasAnyRole('CUSTOMER', 'ELDER', 'CAREGIVER', 'DISPATCHER')")
-    public ResponseEntity<LiveVisitResponse> getLiveVisit(@PathVariable UUID shiftId) {
-        return ResponseEntity.ok(healthLogService.getLiveVisit(shiftId));
     }
 
     @PostMapping("/en-route")

@@ -25,7 +25,7 @@ import vn.homecare.common.config.CommonSecurityAutoConfiguration;
 import vn.homecare.common.config.CommonWebAutoConfiguration;
 
 /** 13_RBAC + R-35: kiểm tra 403 Forbidden cho role không được phép gọi API care-record. */
-@WebMvcTest({VisitController.class, VisitEventController.class})
+@WebMvcTest({VisitController.class, VisitEventController.class, LiveVisitController.class})
 @ImportAutoConfiguration({CommonSecurityAutoConfiguration.class, CommonWebAutoConfiguration.class})
 class CareRecordSecurityTest {
 

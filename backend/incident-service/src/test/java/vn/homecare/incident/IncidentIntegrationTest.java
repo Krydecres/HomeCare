@@ -27,7 +27,7 @@ import org.testcontainers.utility.DockerImageName;
 import vn.homecare.common.outbox.OutboxEventRecorder;
 import vn.homecare.common.outbox.OutboxPublisher;
 
-@Testcontainers
+@Testcontainers(disabledWithoutDocker = true)
 @SpringBootTest(
         properties = {
             "eureka.client.enabled=false",

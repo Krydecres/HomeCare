@@ -24,7 +24,7 @@ import vn.homecare.incident.service.IncidentService;
 import vn.homecare.incident.service.WelfareCheckService;
 
 /** 13_RBAC + R-35: kiểm tra 403 Forbidden cho role không được phép gọi API incident. */
-@WebMvcTest({IncidentController.class, WelfareCheckController.class})
+@WebMvcTest({IncidentController.class, WelfareCheckController.class, IncidentBoardController.class})
 @ImportAutoConfiguration({CommonSecurityAutoConfiguration.class, CommonWebAutoConfiguration.class})
 class IncidentSecurityTest {
 
@@ -61,7 +61,7 @@ class IncidentSecurityTest {
     void dispatcherCannotRaiseSos() throws Exception {
         mvc.perform(post("/api/v1/sos")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"incidentType\":\"Y_TE_KHAN_CAP\",\"priority\":\"P1\"}")
+                        .content("{\"incidentType\":\"SOS\",\"priority\":\"P1\",\"silent\":false,\"atHospital\":false}")
                         .with(as("DISPATCHER")))
                 .andExpect(status().isForbidden());
     }
@@ -77,7 +77,8 @@ class IncidentSecurityTest {
     void anonymousRejected() throws Exception {
         mvc.perform(post("/api/v1/sos")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"incidentType\":\"Y_TE_KHAN_CAP\",\"priority\":\"P1\"}"))
+                        .content(
+                                "{\"incidentType\":\"SOS\",\"priority\":\"P1\",\"silent\":false,\"atHospital\":false}"))
                 .andExpect(status().isUnauthorized());
     }
 }

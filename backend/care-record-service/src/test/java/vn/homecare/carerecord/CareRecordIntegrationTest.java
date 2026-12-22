@@ -29,7 +29,7 @@ import vn.homecare.carerecord.dto.request.*;
 import vn.homecare.common.outbox.OutboxEventRecorder;
 import vn.homecare.common.outbox.OutboxPublisher;
 
-@Testcontainers
+@Testcontainers(disabledWithoutDocker = true)
 @SpringBootTest(
         properties = {
             "eureka.client.enabled=false",
