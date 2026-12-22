@@ -185,6 +185,7 @@ public class CandidateSearchServiceImpl implements vn.homecare.caregiver.service
                                                         .toLocalDate())));
         return new CandidateResponse(
                 caregiver.getId(),
+                caregiver.getAccountId(),
                 caregiver.getCaregiverType().name(),
                 caregiver.getLevel().name(),
                 caregiver.getPartnerOrgId(),

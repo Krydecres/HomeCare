@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test;
 import vn.homecare.common.audit.AuditEventRecorder;
 import vn.homecare.common.outbox.OutboxEventRecorder;
 import vn.homecare.dispatch.repository.DispatchRequestRepository;
+import vn.homecare.dispatch.repository.CaregiverSnapshotRepository;
 import vn.homecare.dispatch.repository.ShiftOfferRepository;
 import vn.homecare.dispatch.service.WorkLimitService;
 
@@ -19,6 +20,7 @@ class OfferServiceImplTest {
     private final OfferServiceImpl service = new OfferServiceImpl(
             offers,
             dispatches,
+            mock(CaregiverSnapshotRepository.class),
             mock(WorkLimitService.class),
             mock(OutboxEventRecorder.class),
             mock(AuditEventRecorder.class));

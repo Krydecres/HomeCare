@@ -107,6 +107,9 @@ public class ManualDispatchServiceImpl implements ManualDispatchService {
             return new AssignmentResponse(
                     shiftId, candidate.caregiverId(), "OFFER_SENT", Instant.now(), assignmentRequest.reason());
         }
+        if (candidate.caregiverAccountId() == null) {
+            throw new BusinessException(HttpStatus.CONFLICT, "CAREGIVER_ACCOUNT_MISSING", "Thiếu mã tài khoản nhân viên.");
+        }
         workLimitService.reserve(
                 candidate.caregiverId(), dispatch.getShiftId(), dispatch.getStartAt(), dispatch.getEndAt());
         dispatch.setStatus(DispatchStatus.ASSIGNED);
@@ -128,7 +131,9 @@ public class ManualDispatchServiceImpl implements ManualDispatchService {
                         "bookingId",
                         dispatch.getBookingId(),
                         "caregiverId",
-                        candidate.caregiverId()));
+                        candidate.caregiverId(),
+                        "caregiverAccountId",
+                        candidate.caregiverAccountId()));
         audit.record("MANUAL_DISPATCH_ASSIGNED", "DispatchRequest", dispatch.getId(), assignmentRequest.reason());
         return new AssignmentResponse(
                 shiftId, candidate.caregiverId(), "ASSIGNED", Instant.now(), assignmentRequest.reason());

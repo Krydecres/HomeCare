@@ -18,6 +18,7 @@ import vn.homecare.dispatch.entity.DispatchStatus;
 import vn.homecare.dispatch.entity.OfferStatus;
 import vn.homecare.dispatch.entity.ShiftOffer;
 import vn.homecare.dispatch.repository.DispatchRequestRepository;
+import vn.homecare.dispatch.repository.CaregiverSnapshotRepository;
 import vn.homecare.dispatch.repository.ShiftOfferRepository;
 import vn.homecare.dispatch.service.OfferService;
 import vn.homecare.dispatch.service.WorkLimitService;
@@ -26,6 +27,7 @@ import vn.homecare.dispatch.service.WorkLimitService;
 public class OfferServiceImpl implements OfferService {
     private final ShiftOfferRepository offerRepository;
     private final DispatchRequestRepository dispatchRepository;
+    private final CaregiverSnapshotRepository snapshotRepository;
     private final WorkLimitService workLimitService;
     private final OutboxEventRecorder outbox;
     private final AuditEventRecorder audit;
@@ -33,11 +35,13 @@ public class OfferServiceImpl implements OfferService {
     public OfferServiceImpl(
             ShiftOfferRepository offerRepository,
             DispatchRequestRepository dispatchRepository,
+            CaregiverSnapshotRepository snapshotRepository,
             WorkLimitService workLimitService,
             OutboxEventRecorder outbox,
             AuditEventRecorder audit) {
         this.offerRepository = offerRepository;
         this.dispatchRepository = dispatchRepository;
+        this.snapshotRepository = snapshotRepository;
         this.workLimitService = workLimitService;
         this.outbox = outbox;
         this.audit = audit;
@@ -82,6 +86,14 @@ public class OfferServiceImpl implements OfferService {
         request.setStatus(DispatchStatus.ASSIGNED);
         request.setSelectedCaregiverId(caregiverId);
         dispatchRepository.save(request);
+        UUID caregiverAccountId = snapshotRepository
+                .findByDispatchRequestIdAndCaregiverId(request.getId(), caregiverId)
+                .map(snapshot -> snapshot.getCaregiverAccountId())
+                .orElseThrow(() -> new BusinessException(
+                        HttpStatus.CONFLICT, "CAREGIVER_ACCOUNT_MISSING", "Thiếu mã tài khoản nhân viên."));
+        if (caregiverAccountId == null) {
+            throw new BusinessException(HttpStatus.CONFLICT, "CAREGIVER_ACCOUNT_MISSING", "Thiếu mã tài khoản nhân viên.");
+        }
         offerRepository.findByDispatchRequestIdOrderByScoreDesc(request.getId()).stream()
                 .filter(o -> !o.getId().equals(offerId) && o.getStatus() == OfferStatus.SENT)
                 .forEach(o -> {
@@ -99,7 +111,9 @@ public class OfferServiceImpl implements OfferService {
                         "bookingId",
                         request.getBookingId(),
                         "caregiverId",
-                        caregiverId));
+                        caregiverId,
+                        "caregiverAccountId",
+                        caregiverAccountId));
         audit.record("DISPATCH_OFFER_ACCEPTED", "DispatchRequest", request.getId(), "Caregiver accepted offer");
         return response(offer, request);
     }

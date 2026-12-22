@@ -20,6 +20,9 @@ public class CaregiverSnapshot extends DispatchBaseEntity {
     @Column(name = "caregiver_id", nullable = false)
     private UUID caregiverId;
 
+    @Column(name = "caregiver_account_id")
+    private UUID caregiverAccountId;
+
     @Column(name = "caregiver_type", nullable = false, length = 30)
     private String caregiverType;
 

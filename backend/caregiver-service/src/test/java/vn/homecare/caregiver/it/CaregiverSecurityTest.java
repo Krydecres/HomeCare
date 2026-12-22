@@ -75,7 +75,6 @@ class CaregiverSecurityTest extends CaregiverIntegrationTest {
                 arguments("GET", "/api/v1/caregivers/{caregiverId}/public-profile"),
                 arguments("GET", "/api/v1/caregivers/me/reputation"),
                 arguments("POST", "/api/v1/caregivers/me/tests/{testCode}/sessions"),
-                arguments("POST", "/api/v1/caregivers/me/tests/sessions/{sessionId}/submit"),
                 arguments("POST", "/api/v1/caregivers/me/tests/{testCode}/attempts"),
                 arguments("GET", "/api/v1/caregivers/tests"),
                 arguments("POST", "/api/v1/caregivers/admin/tests"),

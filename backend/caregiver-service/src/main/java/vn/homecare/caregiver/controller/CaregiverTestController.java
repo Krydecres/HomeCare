@@ -38,15 +38,6 @@ public class CaregiverTestController {
         return service.start(accountId(jwt), testCode);
     }
 
-    @PostMapping("/me/tests/sessions/{sessionId}/submit")
-    @PreAuthorize("hasAnyRole('CAREGIVER_PENDING','CAREGIVER')")
-    public TestAttemptResponse submit(
-            @AuthenticationPrincipal Jwt jwt,
-            @PathVariable UUID sessionId,
-            @Valid @RequestBody SubmitTestAttemptRequest request) {
-        return service.submit(accountId(jwt), sessionId, request);
-    }
-
     @PostMapping("/me/tests/{testCode}/attempts")
     @PreAuthorize("hasAnyRole('CAREGIVER_PENDING','CAREGIVER')")
     public TestAttemptResponse submitForTest(

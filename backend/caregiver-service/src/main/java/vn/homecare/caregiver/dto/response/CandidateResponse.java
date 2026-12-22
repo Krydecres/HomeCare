@@ -5,6 +5,7 @@ import java.util.UUID;
 
 public record CandidateResponse(
         UUID caregiverId,
+        UUID caregiverAccountId,
         String caregiverType,
         String level,
         UUID partnerOrgId,

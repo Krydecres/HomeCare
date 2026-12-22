@@ -316,6 +316,7 @@ public class MatchingServiceImpl implements MatchingService {
                     .orElseGet(CaregiverSnapshot::new);
             snapshot.setDispatchRequestId(request.getId());
             snapshot.setCaregiverId(candidate.caregiverId());
+            snapshot.setCaregiverAccountId(candidate.caregiverAccountId());
             snapshot.setCaregiverType(candidate.caregiverType());
             snapshot.setLevel(candidate.level());
             snapshot.setPartnerOrgId(candidate.partnerOrgId());

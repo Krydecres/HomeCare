@@ -1,5 +1,8 @@
 # PENDING_CHANGES — Thay đổi backlog chờ đưa lên Google Sheet
 
+> Cập nhật 2026-12-22: theo xác nhận người dùng, các dòng API-SV06-039..054 (trong đó 042 và 054 Deprecated), NM-0413..0416, DD-0204..0236 và CL-0057 đã được nhập lên Google Sheet. API-SV06-007 roles/query và API-SV06-037 partnerShareBps cũng đã được sửa trên Sheet. Giữ ghi chú lịch sử bên dưới; không còn chờ đồng bộ các mục này.
+
+
 ## TV4 sau khi cập nhật main C3 (2026-12-22)
 
 - `11_Naming_Registry`: cập nhật NM-0414 với `CaregiverDocumentsPage`, `CaregiverSkillTestPage`, `PartnerStaffPage`, `PartnerRoleChangeRequestsPage`. Cập nhật NM-0415 với `BookingConfirmedEvent`, `ConfirmedShiftPayload`, `CareContextClient`, `CareContextClientStub`, `CareContextView`. NM-0417 thuộc C3, không dùng cho TV4. Các tên đã được thêm vào CSV cục bộ; cần đồng bộ lên Google Sheet.
