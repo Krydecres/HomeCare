@@ -17,8 +17,8 @@ import vn.homecare.dispatch.entity.DispatchRequest;
 import vn.homecare.dispatch.entity.DispatchStatus;
 import vn.homecare.dispatch.entity.OfferStatus;
 import vn.homecare.dispatch.entity.ShiftOffer;
-import vn.homecare.dispatch.repository.DispatchRequestRepository;
 import vn.homecare.dispatch.repository.CaregiverSnapshotRepository;
+import vn.homecare.dispatch.repository.DispatchRequestRepository;
 import vn.homecare.dispatch.repository.ShiftOfferRepository;
 import vn.homecare.dispatch.service.OfferService;
 import vn.homecare.dispatch.service.WorkLimitService;
@@ -92,7 +92,8 @@ public class OfferServiceImpl implements OfferService {
                 .orElseThrow(() -> new BusinessException(
                         HttpStatus.CONFLICT, "CAREGIVER_ACCOUNT_MISSING", "Thiếu mã tài khoản nhân viên."));
         if (caregiverAccountId == null) {
-            throw new BusinessException(HttpStatus.CONFLICT, "CAREGIVER_ACCOUNT_MISSING", "Thiếu mã tài khoản nhân viên.");
+            throw new BusinessException(
+                    HttpStatus.CONFLICT, "CAREGIVER_ACCOUNT_MISSING", "Thiếu mã tài khoản nhân viên.");
         }
         offerRepository.findByDispatchRequestIdOrderByScoreDesc(request.getId()).stream()
                 .filter(o -> !o.getId().equals(offerId) && o.getStatus() == OfferStatus.SENT)

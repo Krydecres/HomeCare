@@ -108,7 +108,8 @@ public class ManualDispatchServiceImpl implements ManualDispatchService {
                     shiftId, candidate.caregiverId(), "OFFER_SENT", Instant.now(), assignmentRequest.reason());
         }
         if (candidate.caregiverAccountId() == null) {
-            throw new BusinessException(HttpStatus.CONFLICT, "CAREGIVER_ACCOUNT_MISSING", "Thiếu mã tài khoản nhân viên.");
+            throw new BusinessException(
+                    HttpStatus.CONFLICT, "CAREGIVER_ACCOUNT_MISSING", "Thiếu mã tài khoản nhân viên.");
         }
         workLimitService.reserve(
                 candidate.caregiverId(), dispatch.getShiftId(), dispatch.getStartAt(), dispatch.getEndAt());

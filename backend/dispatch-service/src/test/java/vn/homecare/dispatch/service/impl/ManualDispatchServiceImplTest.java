@@ -1,14 +1,25 @@
 package vn.homecare.dispatch.service.impl;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.time.Instant;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import vn.homecare.common.audit.AuditEventRecorder;
 import vn.homecare.common.outbox.OutboxEventRecorder;
 import vn.homecare.dispatch.dto.request.DispatchQueueRequest;
+import vn.homecare.dispatch.dto.request.ManualAssignRequest;
+import vn.homecare.dispatch.dto.response.CandidateResponse;
+import vn.homecare.dispatch.entity.DispatchRequest;
 import vn.homecare.dispatch.repository.CaregiverSnapshotRepository;
 import vn.homecare.dispatch.repository.DispatchRequestRepository;
 import vn.homecare.dispatch.repository.ManualAssignmentRepository;
@@ -18,14 +29,16 @@ import vn.homecare.dispatch.service.WorkLimitService;
 
 class ManualDispatchServiceImplTest {
     private final DispatchRequestRepository dispatchRepository = mock(DispatchRequestRepository.class);
+    private final MatchingService matching = mock(MatchingService.class);
+    private final OutboxEventRecorder outbox = mock(OutboxEventRecorder.class);
     private final ManualDispatchServiceImpl service = new ManualDispatchServiceImpl(
             dispatchRepository,
             mock(CaregiverSnapshotRepository.class),
             mock(ManualAssignmentRepository.class),
-            mock(MatchingService.class),
+            matching,
             mock(OfferService.class),
             mock(WorkLimitService.class),
-            mock(OutboxEventRecorder.class),
+            outbox,
             mock(AuditEventRecorder.class));
 
     @Test
@@ -33,5 +46,30 @@ class ManualDispatchServiceImplTest {
         when(dispatchRepository.findAll()).thenReturn(List.of());
 
         assertTrue(service.queue(new DispatchQueueRequest(null, null, 0, 20)).isEmpty());
+    }
+
+    @Test
+    void manualAssignmentPublishesProfileAndAccountIds() {
+        UUID shiftId = UUID.randomUUID(), caregiverId = UUID.randomUUID(), accountId = UUID.randomUUID();
+        DispatchRequest request = new DispatchRequest();
+        request.setId(UUID.randomUUID());
+        request.setShiftId(shiftId);
+        request.setBookingId(UUID.randomUUID());
+        request.setStartAt(Instant.now().plusSeconds(3600));
+        request.setEndAt(Instant.now().plusSeconds(7200));
+        CandidateResponse candidate = new CandidateResponse(
+                caregiverId, accountId, "NURSE", "C1", null, 5, 100, 1, 90, List.of(), false, true, true);
+        when(dispatchRepository.findByShiftId(shiftId)).thenReturn(Optional.of(request));
+        when(matching.candidates(shiftId)).thenReturn(List.of(candidate));
+
+        service.assign(
+                shiftId, UUID.randomUUID(), new ManualAssignRequest(caregiverId, "Xác nhận qua điện thoại", true));
+
+        ArgumentCaptor<Map> payload = ArgumentCaptor.forClass(Map.class);
+        verify(outbox).record(eq("DispatchRequest"), any(), eq("dispatch.assigned"), payload.capture());
+        org.junit.jupiter.api.Assertions.assertEquals(
+                caregiverId, payload.getValue().get("caregiverId"));
+        org.junit.jupiter.api.Assertions.assertEquals(
+                accountId, payload.getValue().get("caregiverAccountId"));
     }
 }
