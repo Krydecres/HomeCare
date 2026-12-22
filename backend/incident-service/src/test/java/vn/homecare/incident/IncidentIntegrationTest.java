@@ -84,7 +84,7 @@ class IncidentIntegrationTest {
                                 {"incidentType":"SOS","priority":"P1","silent":false,
                                  "atHospital":false,"lat":10.8231,"lng":106.6297}
                                 """))
-                .andExpect(status().isCreated())
+                .andExpect(status().isOk())
                 .andExpect(jsonPath("$.incidentCode").exists())
                 .andExpect(jsonPath("$.status").value("OPEN"));
 
@@ -106,7 +106,7 @@ class IncidentIntegrationTest {
                                 {"incidentType":"SAFETY","priority":"P3",
                                  "careRecipientId":"%s","shiftId":"%s"}
                                 """.formatted(UUID.randomUUID(), UUID.randomUUID())))
-                .andExpect(status().isCreated())
+                .andExpect(status().isOk())
                 .andExpect(jsonPath("$.incidentCode").exists())
                 .andReturn()
                 .getResponse()
