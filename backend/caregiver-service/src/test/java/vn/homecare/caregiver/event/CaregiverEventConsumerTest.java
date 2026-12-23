@@ -44,11 +44,9 @@ class CaregiverEventConsumerTest {
         UUID eventId = UUID.randomUUID();
         UUID shiftId = UUID.randomUUID();
         UUID caregiverId = UUID.randomUUID();
-        String json =
-                """
+        String json = """
                 {"eventId":"%s","eventType":"shift.started","version":1,"occurredAt":"%s","payload":{"shiftId":"%s","caregiverId":"%s"}}
-                """
-                        .formatted(eventId, Instant.now(), shiftId, caregiverId);
+                """.formatted(eventId, Instant.now(), shiftId, caregiverId);
         MessageProperties props = new MessageProperties();
         props.setMessageId(eventId.toString());
         Message message = new Message(json.getBytes(StandardCharsets.UTF_8), props);

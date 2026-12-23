@@ -76,7 +76,8 @@ public class CaregiverEventConsumer {
         idempotentConsumer.runOnce(
                 event.eventId(),
                 "caregiver.shift.started",
-                () -> availabilityService.disableUrgentForShiftStart(event.payload().caregiverId()));
+                () -> availabilityService.disableUrgentForShiftStart(
+                        event.payload().caregiverId()));
     }
 
     private <T> EventEnvelope<T> read(Message message, TypeReference<EventEnvelope<T>> type) {
