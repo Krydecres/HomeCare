@@ -79,6 +79,7 @@ describe('Package C2 Customer & Elder Pages (WF-C-01..04, WF-C-12..14, WF-C-18)'
     renderRoute('/customer/caregivers/cg-1?bookingId=booking-1');
 
     expect(await screen.findByText('Trần Văn M.', {}, { timeout: 10000 })).toBeInTheDocument();
+    expect(await screen.findByText('120 ca đã hoàn thành')).toBeInTheDocument();
     expect(await screen.findByText(/Điểm uy tín hệ thống: 94.5\/100/)).toBeInTheDocument();
     expect(await screen.findByText('Khách hàng N.***')).toBeInTheDocument();
 

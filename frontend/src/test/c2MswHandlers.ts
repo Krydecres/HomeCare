@@ -202,6 +202,7 @@ export const c2MswHandlers = [
       licenseLastFour: '1234',
       ratingAverage: 4.9,
       reviewCount: 42,
+      completedShiftCount: 120,
       reputationScore: 94,
     }),
   ),

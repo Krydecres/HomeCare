@@ -394,6 +394,7 @@ public class CaregiverProfileServiceImpl implements vn.homecare.caregiver.servic
                 caregiver.getLevel().name(),
                 caregiver.getRatingAverage(),
                 caregiver.getReviewCount(),
+                caregiver.getCompletedShiftCount(),
                 caregiver.getReputationScore(),
                 badges,
                 skillRepository.findByCaregiverId(caregiverId).stream()

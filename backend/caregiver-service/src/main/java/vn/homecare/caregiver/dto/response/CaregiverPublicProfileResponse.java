@@ -12,6 +12,7 @@ public record CaregiverPublicProfileResponse(
         String level,
         double ratingAverage,
         int reviewCount,
+        int completedShiftCount,
         int reputationScore,
         List<String> badges,
         List<String> verifiedSkills,

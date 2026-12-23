@@ -30,6 +30,7 @@ type PublicProfile = {
   level: string;
   ratingAverage: number;
   reviewCount: number;
+  completedShiftCount: number;
   reputationScore: number;
   badges: string[];
   verifiedSkills: string[];
@@ -130,6 +131,9 @@ export function CaregiverPublicProfilePage() {
               <p className="m-0 text-hc-body text-hc-text-secondary">
                 {profile.title ?? profile.caregiverType} ·{' '}
                 {t('ui.yearsExp', { years: profile.verifiedYearsExperience })}
+              </p>
+              <p className="m-0 text-hc-body text-hc-text-secondary">
+                {t('caregiverProfile.completedShifts', { count: profile.completedShiftCount })}
               </p>
               <div className="flex flex-wrap items-center gap-hc-md">
                 <HcRatingStars value={profile.ratingAverage} count={profile.reviewCount} />

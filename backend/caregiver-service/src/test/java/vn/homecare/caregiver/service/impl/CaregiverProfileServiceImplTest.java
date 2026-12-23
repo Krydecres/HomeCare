@@ -102,6 +102,7 @@ class CaregiverProfileServiceImplTest {
         caregiver.setId(caregiverId);
         caregiver.setFullName("Nguyễn Thị Hồng");
         caregiver.setStatus(CaregiverStatus.ACTIVE);
+        caregiver.setCompletedShiftCount(120);
         WorkHistory verified = new WorkHistory();
         verified.setVerified("VERIFIED");
         verified.setFromDate(LocalDate.of(2020, 1, 1));
@@ -128,5 +129,6 @@ class CaregiverProfileServiceImplTest {
         assertEquals(5, profile.verifiedYearsExperience());
         assertTrue(profile.badges().contains("EXPERIENCE_VERIFIED:5"));
         assertEquals(List.of("VITAL_SIGNS"), profile.verifiedSkills());
+        assertEquals(120, profile.completedShiftCount());
     }
 }

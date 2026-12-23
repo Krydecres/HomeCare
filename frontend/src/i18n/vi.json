@@ -874,6 +874,7 @@
     "licenseVerified": "Chứng chỉ hành nghề đã xác minh",
     "criminalRecordClear": "Lý lịch tư pháp đã xác minh",
     "licenseLastFour": "Số chứng chỉ kết thúc bằng {{lastFour}}",
+    "completedShifts": "{{count}} ca đã hoàn thành",
     "favoriteBtn": "Thêm vào Yêu thích",
     "favoritedBtn": "Đã Yêu thích",
     "blockBtn": "Chặn ghép ca",
