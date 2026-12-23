@@ -38,4 +38,6 @@ public interface VisitService {
             Jwt jwt, UUID visitId, AbuseReportRequest request);
 
     List<LocationPingResponse> getLocationPings(Jwt jwt, UUID shiftId);
+
+    void handleDispatchAssigned(UUID shiftId, UUID careRecipientId);
 }

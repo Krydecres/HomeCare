@@ -10,6 +10,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import vn.homecare.carerecord.client.CaregiverProfileClient;
 import vn.homecare.carerecord.client.CustomerCareRecipientClient;
+import vn.homecare.carerecord.client.ObjectStorageClient;
 import vn.homecare.carerecord.client.ShiftClient;
 import vn.homecare.carerecord.client.dto.CareContextResponse;
 import vn.homecare.carerecord.dto.request.*;
@@ -45,6 +46,7 @@ public class VisitServiceImpl implements VisitService {
     private final CaregiverProfileClient caregiverClient;
     private final CustomerCareRecipientClient customerClient;
     private final ShiftClient shiftClient;
+    private final ObjectStorageClient objectStorageClient;
     private final CheckInCodeRepository checkInCodeRepository;
     private final EkycProvider ekycProvider;
 
@@ -67,6 +69,7 @@ public class VisitServiceImpl implements VisitService {
             CaregiverProfileClient caregiverClient,
             CustomerCareRecipientClient customerClient,
             ShiftClient shiftClient,
+            ObjectStorageClient objectStorageClient,
             CheckInCodeRepository checkInCodeRepository,
             EkycProvider ekycProvider) {
         this.visitRepository = visitRepository;
@@ -87,6 +90,7 @@ public class VisitServiceImpl implements VisitService {
         this.caregiverClient = caregiverClient;
         this.customerClient = customerClient;
         this.shiftClient = shiftClient;
+        this.objectStorageClient = objectStorageClient;
         this.checkInCodeRepository = checkInCodeRepository;
         this.ekycProvider = ekycProvider;
     }
@@ -410,8 +414,8 @@ public class VisitServiceImpl implements VisitService {
     @Transactional
     public PresignedUploadResponse createPhotoUpload(Jwt jwt, UUID visitId, CreatePhotoUploadRequest request) {
         requireCaregiverOwnsVisit(jwt, visitId);
-        String fileKey = "photos/" + visitId + "/" + UUID.randomUUID() + ".jpg";
-        String uploadUrl = "http://localhost:9000/uploads/" + fileKey;
+        String fileKey = "photos/" + visitId + "/" + java.util.UUID.randomUUID() + ".jpg";
+        String uploadUrl = objectStorageClient.presignedUploadUrl(fileKey);
         return new PresignedUploadResponse(uploadUrl, fileKey);
     }
 
@@ -505,6 +509,17 @@ public class VisitServiceImpl implements VisitService {
         } catch (Exception e) {
             return null;
         }
+    }
+
+    @Override
+    @Transactional
+    public void handleDispatchAssigned(UUID shiftId, UUID careRecipientId) {
+        if (visitRepository.findByShiftId(shiftId).isPresent()) {
+            return; // idempotent
+        }
+        Visit visit = new Visit(
+                UUID.randomUUID(), shiftId, null, 1, VisitStatus.SCHEDULED);
+        visitRepository.save(visit);
     }
 
     private Double extractLng(String locationJson) {

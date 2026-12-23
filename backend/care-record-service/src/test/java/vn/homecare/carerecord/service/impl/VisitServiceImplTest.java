@@ -24,6 +24,7 @@ import vn.homecare.carerecord.dto.response.*;
 import vn.homecare.carerecord.entity.*;
 import vn.homecare.carerecord.mapper.*;
 import vn.homecare.carerecord.repository.*;
+import vn.homecare.carerecord.client.ObjectStorageClient;
 import vn.homecare.carerecord.security.EkycProvider;
 import vn.homecare.common.exception.BusinessException;
 import vn.homecare.common.outbox.OutboxEventRecorder;
@@ -87,6 +88,9 @@ class VisitServiceImplTest {
     private ShiftClient shiftClient;
 
     @Mock
+    private ObjectStorageClient objectStorageClient;
+
+    @Mock
     private CheckInCodeRepository checkInCodeRepository;
 
     @Mock
@@ -121,6 +125,7 @@ class VisitServiceImplTest {
                 caregiverClient,
                 customerClient,
                 shiftClient,
+                objectStorageClient,
                 checkInCodeRepository,
                 ekycProvider);
 
