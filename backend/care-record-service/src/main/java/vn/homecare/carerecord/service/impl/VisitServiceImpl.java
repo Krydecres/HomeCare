@@ -17,6 +17,7 @@ import vn.homecare.carerecord.entity.*;
 import vn.homecare.carerecord.mapper.*;
 import vn.homecare.carerecord.repository.*;
 import vn.homecare.carerecord.security.CareRecordActor;
+import vn.homecare.carerecord.security.EkycProvider;
 import vn.homecare.carerecord.service.VisitService;
 import vn.homecare.common.exception.BusinessException;
 import vn.homecare.common.outbox.OutboxEventRecorder;
@@ -42,6 +43,8 @@ public class VisitServiceImpl implements VisitService {
     private final OutboxEventRecorder outboxRecorder;
     private final CaregiverProfileClient caregiverClient;
     private final CustomerCareRecipientClient customerClient;
+    private final CheckInCodeRepository checkInCodeRepository;
+    private final EkycProvider ekycProvider;
 
     public VisitServiceImpl(
             VisitRepository visitRepository,
@@ -60,7 +63,9 @@ public class VisitServiceImpl implements VisitService {
             LocationPingRepository locationPingRepository,
             OutboxEventRecorder outboxRecorder,
             CaregiverProfileClient caregiverClient,
-            CustomerCareRecipientClient customerClient) {
+            CustomerCareRecipientClient customerClient,
+            CheckInCodeRepository checkInCodeRepository,
+            EkycProvider ekycProvider) {
         this.visitRepository = visitRepository;
         this.visitMapper = visitMapper;
         this.taskLogRepository = taskLogRepository;
@@ -78,7 +83,11 @@ public class VisitServiceImpl implements VisitService {
         this.outboxRecorder = outboxRecorder;
         this.caregiverClient = caregiverClient;
         this.customerClient = customerClient;
+        this.checkInCodeRepository = checkInCodeRepository;
+        this.ekycProvider = ekycProvider;
     }
+
+    private static final double CHECKIN_RADIUS_M = 200.0;
 
     private UUID accountId(Jwt jwt) {
         return CareRecordActor.accountId(jwt);
@@ -90,6 +99,28 @@ public class VisitServiceImpl implements VisitService {
 
     private boolean isCaregiver(Jwt jwt) {
         return CareRecordActor.hasRole(jwt, "CAREGIVER");
+    }
+
+    /** Công thức Haversine: khoảng cách (m) giữa 2 tọa độ kinh độ/vĩ độ. */
+    static double haversineMeters(double lat1, double lng1, double lat2, double lng2) {
+        final double R = 6_371_000.0;
+        double phi1 = Math.toRadians(lat1);
+        double phi2 = Math.toRadians(lat2);
+        double dPhi = Math.toRadians(lat2 - lat1);
+        double dLambda = Math.toRadians(lng2 - lng1);
+        double a = Math.sin(dPhi / 2) * Math.sin(dPhi / 2)
+                + Math.cos(phi1) * Math.cos(phi2) * Math.sin(dLambda / 2) * Math.sin(dLambda / 2);
+        return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    private void requireWithinGpsRadius(Double lat, Double lng, Double targetLat, Double targetLng) {
+        if (lat == null || lng == null || targetLat == null || targetLng == null) {
+            return;
+        }
+        if (haversineMeters(lat, lng, targetLat, targetLng) > CHECKIN_RADIUS_M) {
+            throw new BusinessException(
+                    HttpStatus.FORBIDDEN, "GPS_OUT_OF_RADIUS", "Vị trí check-in nằm ngoài bán kính 200m");
+        }
     }
 
     private UUID resolveCaregiverId(Jwt jwt) {
@@ -198,9 +229,28 @@ public class VisitServiceImpl implements VisitService {
             return visitMapper.toResponse(visit);
         }
 
+        requireWithinGpsRadius(request.lat(), request.lng(), null, null);
+
+        if (request.sixDigitCode() != null && !request.sixDigitCode().isBlank()) {
+            CheckInCode code = checkInCodeRepository
+                    .findByShiftId(shiftId)
+                    .orElseThrow(() -> new BusinessException(
+                            HttpStatus.BAD_REQUEST, "CHECKIN_CODE_NOT_FOUND", "Mã check-in không tồn tại"));
+            if (code.getExpiresAt().isBefore(Instant.now())) {
+                throw new BusinessException(HttpStatus.BAD_REQUEST, "CHECKIN_CODE_EXPIRED", "Mã check-in đã hết hạn");
+            }
+            if (!code.getCodeHash().equals(request.sixDigitCode())) {
+                throw new BusinessException(
+                        HttpStatus.BAD_REQUEST, "CHECKIN_CODE_INVALID", "Mã check-in không chính xác");
+            }
+            code.touch();
+            checkInCodeRepository.save(code);
+        }
+
+        Double faceScore = request.faceImageKey() != null ? ekycProvider.verifyFace(request.faceImageKey()) : null;
+        visit.setFaceMatchScore(faceScore != null ? java.math.BigDecimal.valueOf(faceScore) : null);
         visit.setCheckinAt(Instant.now());
         visit.setCheckinMethod(CheckInMethod.valueOf(request.checkinMethod()));
-        visit.setFaceMatchScore(request.faceImageKey() != null ? java.math.BigDecimal.valueOf(0.95) : null);
         visit.setLateMinutes(
                 request.deviceTime() != null
                         ? (int) java.time.Duration.between(visit.getCheckinAt(), request.deviceTime())
@@ -228,6 +278,7 @@ public class VisitServiceImpl implements VisitService {
 
         String code = String.format("%06d", (int) (Math.random() * 1_000_000));
         Instant expiresAt = Instant.now().plusSeconds(300);
+        checkInCodeRepository.save(new CheckInCode(shiftId, code, expiresAt));
         return new CheckInCodeResponse(code, expiresAt);
     }
 

@@ -23,6 +23,7 @@ import vn.homecare.carerecord.dto.response.*;
 import vn.homecare.carerecord.entity.*;
 import vn.homecare.carerecord.mapper.*;
 import vn.homecare.carerecord.repository.*;
+import vn.homecare.carerecord.security.EkycProvider;
 import vn.homecare.common.exception.BusinessException;
 import vn.homecare.common.outbox.OutboxEventRecorder;
 
@@ -81,6 +82,12 @@ class VisitServiceImplTest {
     @Mock
     private CustomerCareRecipientClient customerClient;
 
+    @Mock
+    private CheckInCodeRepository checkInCodeRepository;
+
+    @Mock
+    private EkycProvider ekycProvider;
+
     private VisitServiceImpl service;
 
     private final UUID shiftId = UUID.randomUUID();
@@ -108,7 +115,9 @@ class VisitServiceImplTest {
                 locationPingRepository,
                 outboxRecorder,
                 caregiverClient,
-                customerClient);
+                customerClient,
+                checkInCodeRepository,
+                ekycProvider);
 
         when(caregiverClient.resolveCaregiverId(accountId)).thenReturn(new CaregiverIdResponse(caregiverId));
     }

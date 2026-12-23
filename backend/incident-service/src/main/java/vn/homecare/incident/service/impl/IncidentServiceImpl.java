@@ -65,6 +65,15 @@ public class IncidentServiceImpl implements IncidentService {
         return IncidentActor.hasRole(jwt, "CAREGIVER");
     }
 
+    private boolean isOwnedByAccount(UUID careRecipientId, Jwt jwt) {
+        try {
+            CareRecipientOwnershipResponse owned = customerClient.checkOwnership(careRecipientId);
+            return owned != null && owned.owned();
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
     private boolean isDispatcher(Jwt jwt) {
         return IncidentActor.hasRole(jwt, "DISPATCHER");
     }
@@ -155,8 +164,7 @@ public class IncidentServiceImpl implements IncidentService {
             incidents = incidentRepository.findByStatus(IncidentStatus.valueOf(request.status()));
         } else if (isCustomerOrElder(jwt)) {
             incidents = incidentRepository.findAll().stream()
-                    .filter(i -> i.getCareRecipientId() != null
-                            && i.getCareRecipientId().equals(UUID.fromString(jwt.getSubject())))
+                    .filter(i -> i.getCareRecipientId() != null && isOwnedByAccount(i.getCareRecipientId(), jwt))
                     .collect(Collectors.toList());
         } else {
             incidents = incidentRepository.findAll();

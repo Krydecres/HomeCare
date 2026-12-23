@@ -19,7 +19,6 @@ import vn.homecare.carerecord.mapper.CarePlanMapper;
 import vn.homecare.carerecord.repository.CarePlanRepository;
 import vn.homecare.carerecord.security.CareRecordActor;
 import vn.homecare.carerecord.service.CarePlanService;
-import vn.homecare.common.security.KeycloakRoleConverter;
 import vn.homecare.common.event.EventEnvelope;
 import vn.homecare.common.exception.BusinessException;
 import vn.homecare.common.outbox.OutboxEventRecorder;
