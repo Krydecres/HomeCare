@@ -68,6 +68,15 @@ class CaregiverIntegrationTest {
     @Autowired
     JsonMapper json;
 
+    @Autowired
+    vn.homecare.caregiver.repository.CaregiverRepository caregiverRepository;
+
+    @Autowired
+    vn.homecare.caregiver.repository.LeaveRequestRepository leaveRequestRepository;
+
+    @org.springframework.test.context.bean.override.mockito.MockitoBean
+    vn.homecare.caregiver.client.BookingLeaveClient bookingLeaveClient;
+
     @Test
     void testSessionCanBeSubmittedOnlyByItsOwnerAndOnlyOnce() throws Exception {
         String owner = UUID.randomUUID().toString();
@@ -148,5 +157,67 @@ class CaregiverIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body))
                 .andExpect(status().isConflict());
+    }
+
+    @Test
+    void partialLeaveShiftCancelPersistsPendingLeaveInDbAndDoesNotDuplicateOnRetry() throws Exception {
+        UUID accountId = UUID.randomUUID();
+        vn.homecare.caregiver.entity.Caregiver caregiver = new vn.homecare.caregiver.entity.Caregiver();
+        caregiver.setAccountId(accountId);
+        caregiver.setFullName("Test Caregiver");
+        caregiver.setCaregiverType(vn.homecare.caregiver.entity.CaregiverType.CAREGIVER);
+        caregiver.setStatus(vn.homecare.caregiver.entity.CaregiverStatus.ACTIVE);
+        caregiver = caregiverRepository.save(caregiver);
+
+        java.time.Instant from = java.time.Instant.now().plus(java.time.Duration.ofHours(5));
+        java.time.Instant to = from.plus(java.time.Duration.ofDays(2));
+        UUID shift1 = UUID.randomUUID();
+        UUID shift2 = UUID.randomUUID();
+
+        org.mockito.Mockito.when(bookingLeaveClient.listMyShifts(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.eq(from), org.mockito.ArgumentMatchers.eq(to)))
+                .thenReturn(java.util.List.of(
+                        new vn.homecare.caregiver.dto.response.ShiftSummaryResponse(
+                                shift1, UUID.randomUUID(), "S-1", null, null,
+                                from.plusSeconds(3600), from.plusSeconds(7200), "ASSIGNED", caregiver.getId(), null,
+                                0, "21550", null),
+                        new vn.homecare.caregiver.dto.response.ShiftSummaryResponse(
+                                shift2, UUID.randomUUID(), "S-2", null, null,
+                                from.plusSeconds(10800), from.plusSeconds(14400), "ASSIGNED", caregiver.getId(), null,
+                                0, "21550", null)));
+        org.mockito.Mockito.doThrow(new org.springframework.web.client.RestClientException("timeout"))
+                .when(bookingLeaveClient)
+                .cancelShift(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.eq(shift2), org.mockito.ArgumentMatchers.any());
+
+        var caregiverJwt = jwt().jwt(j -> j.subject(accountId.toString()).claim("accountId", accountId.toString()))
+                .authorities(new SimpleGrantedAuthority("ROLE_CAREGIVER"));
+        String payload = json.writeValueAsString(new vn.homecare.caregiver.dto.request.CreateLeaveRequest(from, to, "Nghỉ phép", true));
+
+        mvc.perform(post("/api/v1/caregivers/me/leave-requests")
+                        .with(caregiverJwt)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(payload))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.errorCode").value("SHIFT_TRANSFER_PARTIAL_FAILURE"));
+
+        var savedLeaves = leaveRequestRepository.findByCaregiverIdOrderByFromAtDesc(caregiver.getId());
+        org.assertj.core.api.Assertions.assertThat(savedLeaves).hasSize(1);
+        org.assertj.core.api.Assertions.assertThat(savedLeaves.get(0).getStatus())
+                .isEqualTo(vn.homecare.caregiver.entity.LeaveStatus.PENDING);
+
+        org.mockito.Mockito.doNothing()
+                .when(bookingLeaveClient)
+                .cancelShift(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.eq(shift2), org.mockito.ArgumentMatchers.any());
+
+        mvc.perform(post("/api/v1/caregivers/me/leave-requests")
+                        .with(caregiverJwt)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(payload))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("APPROVED"));
+
+        var afterRetry = leaveRequestRepository.findByCaregiverIdOrderByFromAtDesc(caregiver.getId());
+        org.assertj.core.api.Assertions.assertThat(afterRetry).hasSize(1);
+        org.assertj.core.api.Assertions.assertThat(afterRetry.get(0).getStatus())
+                .isEqualTo(vn.homecare.caregiver.entity.LeaveStatus.APPROVED);
     }
 }

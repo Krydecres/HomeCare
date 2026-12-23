@@ -190,12 +190,18 @@ public class AvailabilityServiceImpl implements AvailabilityService {
                     HttpStatus.UNPROCESSABLE_CONTENT,
                     "TOO_LATE_TO_CANCEL",
                     "Ca sắp bắt đầu trong 2 giờ; cần gọi điều phối để đăng ký nghỉ.");
-        LeaveRequest value = new LeaveRequest();
-        value.setCaregiverId(caregiver.getId());
-        value.setFromAt(request.fromAt());
-        value.setToAt(request.toAt());
+        LeaveRequest value = leaveRepository
+                .findFirstByCaregiverIdAndFromAtAndToAtAndStatus(
+                        caregiver.getId(), request.fromAt(), request.toAt(), LeaveStatus.PENDING)
+                .orElseGet(() -> {
+                    LeaveRequest created = new LeaveRequest();
+                    created.setCaregiverId(caregiver.getId());
+                    created.setFromAt(request.fromAt());
+                    created.setToAt(request.toAt());
+                    created.setStatus(LeaveStatus.PENDING);
+                    return created;
+                });
         value.setReason(request.reason().strip());
-        value.setStatus(LeaveStatus.PENDING);
         value = leaveRepository.save(value);
         List<UUID> cancelledShiftIds = new java.util.ArrayList<>();
         for (ShiftSummaryResponse shift : affected) {
