@@ -20,6 +20,8 @@ public interface AvailabilityService {
 
     AvailabilityExceptionResponse createException(UUID accountId, CreateAvailabilityExceptionRequest request);
 
+    List<AvailabilityExceptionResponse> getExceptions(UUID accountId);
+
     LeaveRequestResponse requestLeave(UUID accountId, CreateLeaveRequest request);
 
     WorkAreaResponse updateWorkArea(UUID accountId, UpdateWorkAreaRequest request);

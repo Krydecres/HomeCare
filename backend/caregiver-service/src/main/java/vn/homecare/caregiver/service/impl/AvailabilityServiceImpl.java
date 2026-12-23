@@ -143,6 +143,20 @@ public class AvailabilityServiceImpl implements AvailabilityService {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public List<AvailabilityExceptionResponse> getExceptions(UUID accountId) {
+        Caregiver caregiver = requireActive(accountId);
+        return exceptionRepository.findByCaregiverIdOrderByOnDateAsc(caregiver.getId()).stream()
+                .map(value -> new AvailabilityExceptionResponse(
+                        value.getId(),
+                        value.getOnDate(),
+                        value.getStartTime(),
+                        value.getEndTime(),
+                        value.getExceptionType().name()))
+                .toList();
+    }
+
+    @Override
     @Transactional
     public LeaveRequestResponse requestLeave(UUID accountId, CreateLeaveRequest request) {
         Caregiver caregiver = requireActive(accountId);
