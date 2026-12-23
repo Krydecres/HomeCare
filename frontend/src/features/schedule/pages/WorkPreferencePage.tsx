@@ -140,19 +140,22 @@ export function WorkPreferencePage() {
 
   useEffect(() => {
     if (!urgentEnabled) return;
-    const intervalId = window.setInterval(() => {
-      if (document.visibilityState !== 'visible' || !navigator.geolocation) return;
-      navigator.geolocation.getCurrentPosition(
-        (position) => {
-          void caregiverApi.post('/api/v1/caregivers/me/urgent-availability/heartbeat', {
-            enabled: true,
-            latitude: position.coords.latitude,
-            longitude: position.coords.longitude,
-          });
-        },
-        () => setLocationError(true),
-      );
-    }, 5 * 60 * 1000);
+    const intervalId = window.setInterval(
+      () => {
+        if (document.visibilityState !== 'visible' || !navigator.geolocation) return;
+        navigator.geolocation.getCurrentPosition(
+          (position) => {
+            void caregiverApi.post('/api/v1/caregivers/me/urgent-availability/heartbeat', {
+              enabled: true,
+              latitude: position.coords.latitude,
+              longitude: position.coords.longitude,
+            });
+          },
+          () => setLocationError(true),
+        );
+      },
+      5 * 60 * 1000,
+    );
     return () => window.clearInterval(intervalId);
   }, [urgentEnabled]);
 
@@ -249,9 +252,7 @@ export function WorkPreferencePage() {
           label={urgentEnabled ? t('caregiver.urgentOn') : t('caregiver.urgentOff')}
         />
         {urgentEnabled && (
-          <p className="m-0 text-hc-caption font-semibold text-hc-success">
-            {t('caregiver.sharingLocation')}
-          </p>
+          <p className="m-0 text-hc-caption font-semibold text-hc-success">{t('caregiver.sharingLocation')}</p>
         )}
         {locationError && (
           <p role="alert" className="m-0 text-hc-caption text-hc-danger">
