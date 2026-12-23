@@ -32,7 +32,6 @@ export function WorkPreferencePage() {
   const latitude = latitudeOverride ?? (savedAreaQuery.data ? String(savedAreaQuery.data.latitude) : '');
   const longitude = longitudeOverride ?? (savedAreaQuery.data ? String(savedAreaQuery.data.longitude) : '');
   const radiusKm = radiusOverride ?? (savedAreaQuery.data ? String(savedAreaQuery.data.radiusKm) : '10');
-  const serviceIds = serviceIdsOverride ?? savedAreaQuery.data?.serviceIds ?? [];
   const catalogQuery = useCareServices();
   const eligibleQuery = useQuery({
     queryKey: ['caregiver', 'eligible-services', catalogQuery.data?.map((service) => service.id)],
@@ -44,12 +43,31 @@ export function WorkPreferencePage() {
   });
   const eligibleServices =
     catalogQuery.data?.filter((service) => eligibleQuery.data?.serviceIds.includes(service.id)) ?? [];
+  const serviceIds =
+    serviceIdsOverride ??
+    savedAreaQuery.data?.serviceIds.filter((id) => eligibleQuery.data?.serviceIds.includes(id)) ??
+    [];
+  const latitudeNumber = Number(latitude);
+  const longitudeNumber = Number(longitude);
+  const radiusNumber = Number(radiusKm);
+  const validWorkArea =
+    latitude.trim() !== '' &&
+    longitude.trim() !== '' &&
+    Number.isFinite(latitudeNumber) &&
+    latitudeNumber >= -90 &&
+    latitudeNumber <= 90 &&
+    Number.isFinite(longitudeNumber) &&
+    longitudeNumber >= -180 &&
+    longitudeNumber <= 180 &&
+    Number.isInteger(radiusNumber) &&
+    radiusNumber >= 2 &&
+    radiusNumber <= 30;
   const areaMutation = useMutation({
     mutationFn: () =>
       caregiverApi.put('/api/v1/caregivers/me/work-area', {
-        latitude: Number(latitude),
-        longitude: Number(longitude),
-        radiusKm: Number(radiusKm),
+        latitude: latitudeNumber,
+        longitude: longitudeNumber,
+        radiusKm: radiusNumber,
         serviceIds,
       }),
   });
@@ -120,8 +138,16 @@ export function WorkPreferencePage() {
             inputMode="decimal"
           />
           <HcMapPicker
-            latitude={latitude === '' ? 10.8231 : Number(latitude)}
-            longitude={longitude === '' ? 106.6297 : Number(longitude)}
+            latitude={
+              Number.isFinite(latitudeNumber) && latitudeNumber >= -90 && latitudeNumber <= 90
+                ? latitudeNumber
+                : 10.8231
+            }
+            longitude={
+              Number.isFinite(longitudeNumber) && longitudeNumber >= -180 && longitudeNumber <= 180
+                ? longitudeNumber
+                : 106.6297
+            }
             onChange={(lat, lng) => {
               setLatitude(String(lat));
               setLongitude(String(lng));
@@ -173,9 +199,7 @@ export function WorkPreferencePage() {
           )}
           <HcPrimaryButton
             loading={areaMutation.isPending}
-            disabled={
-              !latitude || !longitude || Number(radiusKm) < 2 || Number(radiusKm) > 30 || !eligibleQuery.isSuccess
-            }
+            disabled={!validWorkArea || !eligibleQuery.isSuccess}
             onClick={() => areaMutation.mutate()}
           >
             {t('caregiver.save')}
