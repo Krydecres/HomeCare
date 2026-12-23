@@ -255,6 +255,7 @@
     "toAt": "Kết thúc nghỉ",
     "reason": "Lý do",
     "confirmShiftTransfer": "Tôi xác nhận các ca bị ảnh hưởng cần được chuyển cho nhân viên khác",
+    "affectedShifts": "Các ca đã nhận trong thời gian nghỉ",
     "submit": "Gửi yêu cầu",
     "workAreaTitle": "Khu vực và dịch vụ nhận việc",
     "latitude": "Vĩ độ vị trí gốc",
