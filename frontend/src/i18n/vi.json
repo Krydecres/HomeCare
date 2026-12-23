@@ -264,6 +264,8 @@
     "urgentTitle": "Sẵn sàng nhận ca gấp",
     "urgentOn": "Bật nhận ca gấp",
     "urgentOff": "Tắt nhận ca gấp",
+    "sharingLocation": "Đang chia sẻ vị trí",
+    "locationPermissionStatus": "Chưa cấp quyền",
     "urgentHint": "Vị trí chỉ được cập nhật khi trang đang mở; chế độ tự hết hạn sau 4 giờ.",
     "levelTitle": "Cấp độ và uy tín",
     "reputation": "Điểm uy tín",
