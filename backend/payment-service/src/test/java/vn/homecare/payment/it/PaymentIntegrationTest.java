@@ -242,9 +242,9 @@ class PaymentIntegrationTest {
                 caregiverAccountId);
         assertThat(caregiverPending).isEqualTo(394_000L);
 
-        // Verify Caregiver wallet & earnings
+        // Verify Caregiver wallet & earnings (authenticated by caregiverAccountId)
         var caregiverToken = jwt().jwt(j -> j.subject("kc-cg")
-                        .claim("accountId", caregiverId.toString())
+                        .claim("accountId", caregiverAccountId.toString())
                         .claim("roles", List.of("CAREGIVER"))
                         .claim("otpVerified", true))
                 .authorities(new SimpleGrantedAuthority("ROLE_CAREGIVER"));
@@ -266,7 +266,7 @@ class PaymentIntegrationTest {
         String encAcc = jdbc.queryForObject(
                 "SELECT account_number_enc FROM payment.bank_accounts WHERE owner_id = ?::uuid",
                 String.class,
-                caregiverId.toString());
+                caregiverAccountId.toString());
         assertThat(encAcc).startsWith("v2:");
 
         // Partner settlement visible without customer PII
