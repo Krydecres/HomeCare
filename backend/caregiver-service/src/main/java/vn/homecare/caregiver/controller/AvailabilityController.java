@@ -5,6 +5,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -52,6 +53,12 @@ public class AvailabilityController {
     public AvailabilityExceptionResponse createException(
             @AuthenticationPrincipal Jwt jwt, @Valid @RequestBody CreateAvailabilityExceptionRequest request) {
         return availabilityService.createException(accountId(jwt), request);
+    }
+
+    @GetMapping("/availability-exceptions")
+    @PreAuthorize("hasRole('CAREGIVER')")
+    public java.util.List<AvailabilityExceptionResponse> getExceptions(@AuthenticationPrincipal Jwt jwt) {
+        return availabilityService.getExceptions(accountId(jwt));
     }
 
     @PostMapping("/leave-requests")

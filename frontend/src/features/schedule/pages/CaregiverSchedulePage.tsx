@@ -1,6 +1,10 @@
 // WF-N-07 Lịch làm việc và giờ rảnh
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect } from 'react';
+import { Controller, useFieldArray, useForm, useWatch } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
 import { useTranslation } from 'react-i18next';
+import { z } from 'zod';
 import { caregiverApi } from '@/features/caregiver-profile/api/caregiverApi';
 import { CaregiverPageFrame, CaregiverPanel } from '@/features/caregiver-profile/components/CaregiverPageFrame';
 import { AppFormatters } from '@/shared/theme/AppFormatters';
@@ -8,20 +12,213 @@ import { HcStatusBadge } from '@/shared/ui/display/HcStatusBadge';
 import { HcErrorState } from '@/shared/ui/states/HcErrorState';
 import { HcLoading } from '@/shared/ui/states/HcLoading';
 import { HcEmptyState } from '@/shared/ui/states/HcEmptyState';
+import { HcDropdown } from '@/shared/ui/inputs/HcDropdown';
+import { HcTextField } from '@/shared/ui/inputs/HcTextField';
+import { HcPrimaryButton } from '@/shared/ui/buttons/HcPrimaryButton';
+import { HcSecondaryButton } from '@/shared/ui/buttons/HcSecondaryButton';
 
 type Shift = { id: string; serviceCode: string; startAt: string; endAt: string; status: string; wardName?: string };
+type Window = { day: string; start: string; end: string };
+type Exception = { id: string; date: string; start: string | null; end: string | null; type: string };
+const days = ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY'];
+const weeklySchema = z.object({
+  windows: z.array(z.object({ day: z.string().min(1), start: z.string().min(1), end: z.string().min(1) })).min(1),
+});
+const exceptionSchema = z.object({
+  date: z.string().min(1),
+  type: z.enum(['BUSY', 'AVAILABLE']),
+  start: z.string(),
+  end: z.string(),
+});
+type WeeklyForm = z.infer<typeof weeklySchema>;
+type ExceptionForm = z.infer<typeof exceptionSchema>;
+
+function conflictsWithShift(shift: Shift, windows: Window[]) {
+  if (['CANCELLED', 'COMPLETED'].includes(shift.status)) return false;
+  const start = new Date(shift.startAt);
+  const end = new Date(shift.endAt);
+  const day = days[(start.getDay() + 6) % 7];
+  const startTime = `${String(start.getHours()).padStart(2, '0')}:${String(start.getMinutes()).padStart(2, '0')}`;
+  const endTime = `${String(end.getHours()).padStart(2, '0')}:${String(end.getMinutes()).padStart(2, '0')}`;
+  return !windows.some((window) => window.day === day && window.start <= startTime && window.end >= endTime);
+}
 
 export function CaregiverSchedulePage() {
   const { t } = useTranslation();
-  const query = useQuery({
+  const queryClient = useQueryClient();
+  const shiftsQuery = useQuery({
     queryKey: ['caregiver', 'shifts'],
     queryFn: () => caregiverApi.get<Shift[]>('/api/v1/shifts/me'),
   });
-  if (query.isPending) return <HcLoading lines={6} />;
-  if (query.isError) return <HcErrorState onRetry={() => void query.refetch()} />;
-  const shifts = [...query.data].sort((left, right) => left.startAt.localeCompare(right.startAt));
+  const weeklyQuery = useQuery({
+    queryKey: ['caregiver', 'availability'],
+    queryFn: () => caregiverApi.get<{ windows: Window[] }>('/api/v1/caregivers/me/availability'),
+  });
+  const exceptionsQuery = useQuery({
+    queryKey: ['caregiver', 'availability-exceptions'],
+    queryFn: () => caregiverApi.get<Exception[]>('/api/v1/caregivers/me/availability-exceptions'),
+  });
+  const weeklyForm = useForm<WeeklyForm>({
+    resolver: zodResolver(weeklySchema),
+    defaultValues: { windows: [{ day: 'MONDAY', start: '08:00', end: '17:00' }] },
+  });
+  const { fields, append, remove } = useFieldArray({ control: weeklyForm.control, name: 'windows' });
+  const exceptionForm = useForm<ExceptionForm>({
+    resolver: zodResolver(exceptionSchema),
+    defaultValues: { date: '', type: 'BUSY', start: '', end: '' },
+  });
+  const windows = useWatch({ control: weeklyForm.control, name: 'windows' });
+  const exceptionTimes = useWatch({ control: exceptionForm.control });
+  const weeklyMutation = useMutation({
+    mutationFn: (value: WeeklyForm) => caregiverApi.put('/api/v1/caregivers/me/availability', value),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['caregiver', 'availability'] }),
+  });
+  const exceptionMutation = useMutation({
+    mutationFn: (value: ExceptionForm) =>
+      caregiverApi.post('/api/v1/caregivers/me/availability-exceptions', {
+        ...value,
+        start: value.start || null,
+        end: value.end || null,
+      }),
+    onSuccess: () => {
+      exceptionForm.reset();
+      void queryClient.invalidateQueries({ queryKey: ['caregiver', 'availability-exceptions'] });
+    },
+  });
+
+  useEffect(() => {
+    if (weeklyQuery.data?.windows.length) weeklyForm.reset({ windows: weeklyQuery.data.windows });
+  }, [weeklyQuery.data, weeklyForm]);
+
+  if (shiftsQuery.isPending || weeklyQuery.isPending || exceptionsQuery.isPending) return <HcLoading lines={6} />;
+  if (shiftsQuery.isError || weeklyQuery.isError || exceptionsQuery.isError) {
+    return (
+      <HcErrorState
+        onRetry={() => {
+          void shiftsQuery.refetch();
+          void weeklyQuery.refetch();
+          void exceptionsQuery.refetch();
+        }}
+      />
+    );
+  }
+  const shifts = [...shiftsQuery.data].sort((a, b) => a.startAt.localeCompare(b.startAt));
+  const invalidWindow = windows.some((window) => window.end <= window.start);
+  const invalidExceptionTime =
+    Boolean(exceptionTimes.start) !== Boolean(exceptionTimes.end) ||
+    Boolean(exceptionTimes.start && exceptionTimes.end && exceptionTimes.end <= exceptionTimes.start);
+  const dayOptions = days.map((day, index) => ({ value: day, label: t(`caregiver.weekday${index + 1}`) }));
+
   return (
     <CaregiverPageFrame title={t('caregiver.scheduleTitle')} subtitle={t('caregiver.scheduleHint')}>
+      <CaregiverPanel title={t('caregiver.weeklyAvailability')}>
+        <form
+          className="flex flex-col gap-hc-md"
+          onSubmit={weeklyForm.handleSubmit((value) => weeklyMutation.mutate(value))}
+        >
+          {fields.map((field, index) => (
+            <div key={field.id} className="flex flex-wrap items-end gap-hc-sm">
+              <Controller
+                control={weeklyForm.control}
+                name={`windows.${index}.day`}
+                render={({ field: input }) => (
+                  <HcDropdown
+                    label={t('caregiver.weekday')}
+                    options={dayOptions}
+                    value={input.value}
+                    onValueChange={input.onChange}
+                  />
+                )}
+              />
+              <HcTextField
+                label={t('caregiver.fromTime')}
+                type="time"
+                {...weeklyForm.register(`windows.${index}.start`)}
+              />
+              <HcTextField label={t('caregiver.toTime')} type="time" {...weeklyForm.register(`windows.${index}.end`)} />
+              {fields.length > 1 && (
+                <HcSecondaryButton type="button" onClick={() => remove(index)}>
+                  {t('caregiver.removeWindow')}
+                </HcSecondaryButton>
+              )}
+            </div>
+          ))}
+          {invalidWindow && (
+            <p role="alert" className="text-hc-caption text-hc-danger">
+              {t('caregiver.invalidTimeWindow')}
+            </p>
+          )}
+          {shifts.some((shift) => conflictsWithShift(shift, windows)) && (
+            <p role="alert" className="text-hc-caption text-hc-warning">
+              {t('caregiver.availabilityConflictWarning')}
+            </p>
+          )}
+          {weeklyMutation.isError && (
+            <p role="alert" className="text-hc-caption text-hc-danger">
+              {t('caregiver.availabilitySaveError')}
+            </p>
+          )}
+          <div className="flex flex-wrap gap-hc-sm">
+            <HcSecondaryButton type="button" onClick={() => append({ day: 'MONDAY', start: '08:00', end: '17:00' })}>
+              {t('caregiver.addWindow')}
+            </HcSecondaryButton>
+            <HcPrimaryButton type="submit" disabled={weeklyMutation.isPending || invalidWindow}>
+              {t('ui.save')}
+            </HcPrimaryButton>
+          </div>
+        </form>
+      </CaregiverPanel>
+      <CaregiverPanel title={t('caregiver.dailyExceptions')}>
+        <form
+          className="flex flex-col gap-hc-md"
+          onSubmit={exceptionForm.handleSubmit((value) => exceptionMutation.mutate(value))}
+        >
+          <HcTextField label={t('caregiver.exceptionDate')} type="date" required {...exceptionForm.register('date')} />
+          <Controller
+            control={exceptionForm.control}
+            name="type"
+            render={({ field }) => (
+              <HcDropdown
+                label={t('caregiver.exceptionType')}
+                options={[
+                  { value: 'BUSY', label: t('caregiver.exceptionBusy') },
+                  { value: 'AVAILABLE', label: t('caregiver.exceptionExtra') },
+                ]}
+                value={field.value}
+                onValueChange={field.onChange}
+              />
+            )}
+          />
+          <div className="flex flex-wrap gap-hc-sm">
+            <HcTextField label={t('caregiver.fromTime')} type="time" {...exceptionForm.register('start')} />
+            <HcTextField label={t('caregiver.toTime')} type="time" {...exceptionForm.register('end')} />
+          </div>
+          <p className="text-hc-caption text-hc-text-secondary">{t('caregiver.allDay')}</p>
+          {invalidExceptionTime && (
+            <p role="alert" className="text-hc-caption text-hc-danger">
+              {t('caregiver.invalidTimeWindow')}
+            </p>
+          )}
+          {exceptionMutation.isError && (
+            <p role="alert" className="text-hc-caption text-hc-danger">
+              {t('caregiver.availabilitySaveError')}
+            </p>
+          )}
+          <HcPrimaryButton type="submit" disabled={exceptionMutation.isPending || invalidExceptionTime}>
+            {t('caregiver.addException')}
+          </HcPrimaryButton>
+        </form>
+        <div className="mt-hc-md flex flex-col gap-hc-sm">
+          {exceptionsQuery.data.map((exception) => (
+            <p key={exception.id} className="text-hc-body text-hc-text-primary">
+              {AppFormatters.date(exception.date)} ·{' '}
+              {t(exception.type === 'BUSY' ? 'caregiver.exceptionBusy' : 'caregiver.exceptionExtra')} ·{' '}
+              {exception.start ?? t('caregiver.allDay')}
+              {exception.end ? ` – ${exception.end}` : ''}
+            </p>
+          ))}
+        </div>
+      </CaregiverPanel>
       <CaregiverPanel title={t('caregiver.scheduleTitle')}>
         {shifts.length === 0 ? (
           <HcEmptyState title={t('caregiver.empty')} />
