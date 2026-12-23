@@ -6,6 +6,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -115,17 +116,17 @@ class IncidentIntegrationTest {
         String incidentId = body.replaceFirst("(?s)^.*?\"id\":\"([^\"]+)\".*", "$1");
 
         mvc.perform(post("/api/v1/incidents/{id}/actions", incidentId)
-                        .with(jwt().jwt(j -> j.subject(UUID.randomUUID().toString()))
+                        .with(jwt().jwt(j -> j.subject(UUID.randomUUID().toString()).claim("roles", List.of("DISPATCHER")))
                                 .authorities(new SimpleGrantedAuthority("ROLE_DISPATCHER")))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"actionType\":\"CONTACTED_FAMILY\",\"note\":\"Da lien he gia dinh\"}"))
                 .andExpect(status().isOk());
 
         mvc.perform(post("/api/v1/incidents/{id}/closure", incidentId)
-                        .with(jwt().jwt(j -> j.subject(UUID.randomUUID().toString()))
+                        .with(jwt().jwt(j -> j.subject(UUID.randomUUID().toString()).claim("roles", List.of("DISPATCHER")))
                                 .authorities(new SimpleGrantedAuthority("ROLE_DISPATCHER")))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"resolution\":\"Da xu ly xong\"}"))
+                        .content("{\"resolutionNote\":\"Da xu ly xong\"}"))
                 .andExpect(status().isOk());
 
         assertThat(jdbc.queryForObject("select count(*) from incident.incidents where status = 'CLOSED'", Long.class))
