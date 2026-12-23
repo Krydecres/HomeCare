@@ -14,6 +14,7 @@ public class CareRecordMessagingConfig {
 
     @Bean
     public Declarables careRecordQueues(TopicExchange homecareEventsExchange) {
-        return EventSubscriptions.declare("care-record-service", java.util.List.of("dispatch.assigned"), homecareEventsExchange);
+        return EventSubscriptions.declare(
+                "care-record-service", java.util.List.of("dispatch.assigned"), homecareEventsExchange);
     }
 }

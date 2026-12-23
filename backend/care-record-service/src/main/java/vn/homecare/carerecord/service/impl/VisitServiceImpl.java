@@ -517,8 +517,7 @@ public class VisitServiceImpl implements VisitService {
         if (visitRepository.findByShiftId(shiftId).isPresent()) {
             return; // idempotent
         }
-        Visit visit = new Visit(
-                UUID.randomUUID(), shiftId, null, 1, VisitStatus.SCHEDULED);
+        Visit visit = new Visit(UUID.randomUUID(), shiftId, null, 1, VisitStatus.SCHEDULED);
         visitRepository.save(visit);
     }
 

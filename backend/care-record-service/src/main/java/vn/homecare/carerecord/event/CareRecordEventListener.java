@@ -32,8 +32,8 @@ public class CareRecordEventListener {
 
     @RabbitListener(queues = CareRecordMessagingConfig.QUEUE_DISPATCH_ASSIGNED)
     public void onDispatchAssigned(Message message) {
-        EventEnvelope<JsonNode> env = jsonMapper.readValue(
-                new String(message.getBody(), StandardCharsets.UTF_8), ENVELOPE_TYPE);
+        EventEnvelope<JsonNode> env =
+                jsonMapper.readValue(new String(message.getBody(), StandardCharsets.UTF_8), ENVELOPE_TYPE);
         idempotentConsumer.runOnce(env.eventId(), CareRecordMessagingConfig.QUEUE_DISPATCH_ASSIGNED, () -> {
             JsonNode p = env.payload();
             UUID shiftId = uuidField(p, "shiftId");

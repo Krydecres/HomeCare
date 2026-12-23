@@ -20,7 +20,6 @@ import vn.homecare.common.exception.BusinessException;
 import vn.homecare.common.outbox.OutboxEventRecorder;
 import vn.homecare.incident.client.CaregiverProfileClient;
 import vn.homecare.incident.client.CustomerCareRecipientClient;
-import vn.homecare.incident.client.dto.CaregiverIdResponse;
 import vn.homecare.incident.dto.request.*;
 import vn.homecare.incident.dto.response.*;
 import vn.homecare.incident.entity.*;
