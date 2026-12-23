@@ -3,6 +3,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { caregiverApi } from '@/features/caregiver-profile/api/caregiverApi';
+import { ApiError } from '@/shared/api/apiClient';
 import { CaregiverPageFrame, CaregiverPanel } from '@/features/caregiver-profile/components/CaregiverPageFrame';
 import { AppFormatters } from '@/shared/theme/AppFormatters';
 import { HcPrimaryButton } from '@/shared/ui/buttons/HcPrimaryButton';
@@ -107,6 +108,15 @@ export function LeaveRequestPage() {
         </form>
       </CaregiverPanel>
       <HcSnackbar open={mutation.isSuccess} tone="success" message={t('caregiver.changeSaved')} />
+      <HcSnackbar
+        open={mutation.isError}
+        tone="danger"
+        message={
+          mutation.error instanceof ApiError && mutation.error.errorCode === 'TOO_LATE_TO_CANCEL'
+            ? t('caregiver.leaveCallDispatcher')
+            : t('caregiver.leaveSubmitFailed')
+        }
+      />
     </CaregiverPageFrame>
   );
 }

@@ -57,4 +57,25 @@ describe('LeaveRequestPage (WF-N-08)', () => {
       expect(submitted).toHaveBeenCalledWith(expect.objectContaining({ confirmShiftTransfer: true })),
     );
   });
+
+  it('directs the caregiver to dispatch when a shift is less than two hours away', async () => {
+    server.use(
+      http.post('*/api/v1/caregivers/me/leave-requests', () =>
+        HttpResponse.json(
+          { status: 422, errorCode: 'TOO_LATE_TO_CANCEL', detail: 'Call dispatch' },
+          { status: 422 },
+        ),
+      ),
+    );
+    const user = userEvent.setup();
+    renderRoute('/caregiver/leave');
+    await screen.findByLabelText(/Bắt đầu nghỉ/);
+    fireEvent.change(screen.getByLabelText(/Bắt đầu nghỉ/), { target: { value: '2030-01-10T09:00' } });
+    fireEvent.change(screen.getByLabelText(/Kết thúc nghỉ/), { target: { value: '2030-01-10T13:00' } });
+    fireEvent.change(screen.getByLabelText(/Lý do/), { target: { value: 'Việc gia đình' } });
+    await screen.findByText(/CA-101/);
+    await user.click(screen.getByRole('checkbox', { name: /Tôi xác nhận các ca bị ảnh hưởng/ }));
+    await user.click(screen.getByRole('button', { name: 'Gửi yêu cầu' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Vui lòng gọi điều phối');
+  });
 });

@@ -15,6 +15,7 @@ import org.springframework.security.oauth2.client.web.client.OAuth2ClientHttpReq
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.support.RestClientAdapter;
 import org.springframework.web.service.invoker.HttpServiceProxyFactory;
+import vn.homecare.caregiver.client.BookingLeaveClient;
 import vn.homecare.caregiver.client.BookingProfileAccessClient;
 import vn.homecare.caregiver.client.CatalogRequirementClient;
 import vn.homecare.caregiver.client.IdentityRoleClient;
@@ -78,6 +79,18 @@ public class CaregiverClientConfig {
         return HttpServiceProxyFactory.builderFor(RestClientAdapter.create(client))
                 .build()
                 .createClient(BookingProfileAccessClient.class);
+    }
+
+    @Bean
+    @Profile("!stub")
+    public BookingLeaveClient bookingLeaveClient(RestClient.Builder caregiverLoadBalancedRestClientBuilder) {
+        RestClient client = caregiverLoadBalancedRestClientBuilder
+                .clone()
+                .baseUrl("http://booking-service")
+                .build();
+        return HttpServiceProxyFactory.builderFor(RestClientAdapter.create(client))
+                .build()
+                .createClient(BookingLeaveClient.class);
     }
 
     @Bean
