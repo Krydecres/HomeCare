@@ -94,7 +94,8 @@ class CandidateSearchServiceImplTest {
         available.setCaregiverId(caregiverId);
         available.setOnDate(LocalDate.of(2026, 12, 24));
         available.setExceptionType(ExceptionType.AVAILABLE);
-        when(weekly.findByCaregiverIdOrderByDayOfWeekAscStartTimeAsc(caregiverId)).thenReturn(List.of());
+        when(weekly.findByCaregiverIdOrderByDayOfWeekAscStartTimeAsc(caregiverId))
+                .thenReturn(List.of());
         when(exceptions.findByCaregiverIdOrderByOnDateAsc(caregiverId)).thenReturn(List.of(available));
 
         assertTrue(service.isAvailableFor(
