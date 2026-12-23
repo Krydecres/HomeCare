@@ -25,6 +25,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
+import vn.homecare.carerecord.client.ObjectStorageClient;
 import vn.homecare.carerecord.dto.request.*;
 import vn.homecare.common.outbox.OutboxEventRecorder;
 import vn.homecare.common.outbox.OutboxPublisher;
@@ -74,6 +75,9 @@ class CareRecordIntegrationTest {
 
     @MockitoBean
     OutboxPublisher outboxPublisher;
+
+    @MockitoBean
+    ObjectStorageClient objectStorageClient;
 
     @Test
     @DisplayName("TC-US-08-002: check-in qua GPS+selfie, ghi care.checked-in vào outbox")
