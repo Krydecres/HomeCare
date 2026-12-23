@@ -8,6 +8,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.time.DayOfWeek;
+import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
 import java.util.Optional;
@@ -17,6 +18,8 @@ import org.springframework.http.HttpStatus;
 import vn.homecare.caregiver.dto.request.UpdateWeeklyAvailabilityRequest;
 import vn.homecare.caregiver.entity.Caregiver;
 import vn.homecare.caregiver.entity.CaregiverStatus;
+import vn.homecare.caregiver.entity.AvailabilityException;
+import vn.homecare.caregiver.entity.ExceptionType;
 import vn.homecare.caregiver.repository.AvailabilityExceptionRepository;
 import vn.homecare.caregiver.repository.CaregiverRepository;
 import vn.homecare.caregiver.repository.LeaveRequestRepository;
@@ -29,10 +32,11 @@ import vn.homecare.common.outbox.OutboxEventRecorder;
 class AvailabilityServiceImplTest {
     private final CaregiverRepository caregivers = mock(CaregiverRepository.class);
     private final WeeklyAvailabilityRepository weekly = mock(WeeklyAvailabilityRepository.class);
+    private final AvailabilityExceptionRepository exceptions = mock(AvailabilityExceptionRepository.class);
     private final AvailabilityServiceImpl service = new AvailabilityServiceImpl(
             caregivers,
             weekly,
-            mock(AvailabilityExceptionRepository.class),
+            exceptions,
             mock(LeaveRequestRepository.class),
             mock(WorkAreaRepository.class),
             mock(UrgentAvailabilityRepository.class),
@@ -68,5 +72,28 @@ class AvailabilityServiceImplTest {
 
         assertEquals(HttpStatus.FORBIDDEN, error.getStatus());
         verify(weekly, org.mockito.Mockito.never()).deleteByCaregiverId(caregiver.getId());
+    }
+
+    @Test
+    void listsOnlyCurrentCaregiverDailyExceptions() {
+        UUID accountId = UUID.randomUUID();
+        Caregiver caregiver = new Caregiver();
+        caregiver.setId(UUID.randomUUID());
+        caregiver.setStatus(CaregiverStatus.ACTIVE);
+        AvailabilityException value = new AvailabilityException();
+        value.setId(UUID.randomUUID());
+        value.setCaregiverId(caregiver.getId());
+        value.setOnDate(LocalDate.of(2026, 12, 24));
+        value.setStartTime(LocalTime.of(9, 0));
+        value.setEndTime(LocalTime.of(12, 0));
+        value.setExceptionType(ExceptionType.BUSY);
+        when(caregivers.findByAccountId(accountId)).thenReturn(Optional.of(caregiver));
+        when(exceptions.findByCaregiverIdOrderByOnDateAsc(caregiver.getId())).thenReturn(List.of(value));
+
+        var result = service.getExceptions(accountId);
+
+        assertEquals(1, result.size());
+        assertEquals("BUSY", result.get(0).type());
+        verify(exceptions).findByCaregiverIdOrderByOnDateAsc(caregiver.getId());
     }
 }
