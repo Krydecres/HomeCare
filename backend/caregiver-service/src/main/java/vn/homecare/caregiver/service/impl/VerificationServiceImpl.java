@@ -169,7 +169,8 @@ public class VerificationServiceImpl implements VerificationService {
         check.setScore(request.score());
         check.setCheckedBy(adminId);
         check.setCheckedAt(Instant.now());
-        check.setNote(request.note());
+        check.setNote(
+                type == CheckType.CRIMINAL_RECORD || type == CheckType.HEALTH_CERTIFICATE ? null : request.note());
         VerificationCheck saved = checkRepository.save(check);
         if (isPositive(saved.getResult())) verifyDocumentsFor(type, caregiverId, adminId);
         audit.record(
@@ -360,8 +361,13 @@ public class VerificationServiceImpl implements VerificationService {
                 CheckType.TRAINING,
                 CheckType.INTERVIEW,
                 CheckType.BANK_ACCOUNT)) {
-            if (checks.stream().noneMatch(c -> c.checkType().equals(required.name()) && isPositive(c.result())))
-                missing.add(required.name());
+            if (checks.stream()
+                    .filter(c -> c.checkType().equals(required.name()))
+                    .max(java.util.Comparator.comparing(
+                            VerificationCheckResponse::checkedAt,
+                            java.util.Comparator.nullsFirst(java.util.Comparator.naturalOrder())))
+                    .filter(c -> isPositive(c.result()))
+                    .isEmpty()) missing.add(required.name());
         }
         return List.copyOf(missing);
     }
