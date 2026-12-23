@@ -38,7 +38,8 @@ public class InternalCaregiverController {
 
     @GetMapping("/internal/v1/caregivers/accounts/{accountId}/id")
     @PreAuthorize(
-            "hasRole('SYSTEM') and (authentication.token.getClaimAsString('azp') == 'dispatch-service' or authentication.token.getClaimAsString('azp') == 'care-record-service' or authentication.token.getClaimAsString('azp') == 'incident-service')")
+            "hasRole('SYSTEM') and {'dispatch-service', 'care-record-service', 'incident-service'}.contains(authentication.token.getClaimAsString('azp'))"
+    )
     public UUID caregiverIdForAccount(@PathVariable UUID accountId) {
         return caregiverProfileService.idByAccountId(accountId);
     }

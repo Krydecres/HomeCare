@@ -6,6 +6,7 @@ import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.stereotype.Component;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
+import vn.homecare.caregiver.service.AvailabilityService;
 import vn.homecare.caregiver.service.CaregiverLevelService;
 import vn.homecare.common.event.EventEnvelope;
 import vn.homecare.common.event.IdempotentConsumer;
@@ -15,12 +16,17 @@ public class CaregiverEventConsumer {
     private final JsonMapper jsonMapper;
     private final IdempotentConsumer idempotentConsumer;
     private final CaregiverLevelService caregiverLevelService;
+    private final AvailabilityService availabilityService;
 
     public CaregiverEventConsumer(
-            JsonMapper jsonMapper, IdempotentConsumer idempotentConsumer, CaregiverLevelService caregiverLevelService) {
+            JsonMapper jsonMapper,
+            IdempotentConsumer idempotentConsumer,
+            CaregiverLevelService caregiverLevelService,
+            AvailabilityService availabilityService) {
         this.jsonMapper = jsonMapper;
         this.idempotentConsumer = idempotentConsumer;
         this.caregiverLevelService = caregiverLevelService;
+        this.availabilityService = availabilityService;
     }
 
     @RabbitListener(queues = "caregiver.shift.completed")
@@ -59,6 +65,19 @@ public class CaregiverEventConsumer {
                 "caregiver.incident.closed",
                 () -> caregiverLevelService.recordClosedIncident(
                         event.payload().caregiverId(), event.payload().caregiverAtFault()));
+    }
+
+    @RabbitListener(queues = "caregiver.shift.started")
+    public void shiftStarted(Message message) {
+        EventEnvelope<ShiftStartedEvent> event = read(message, new TypeReference<>() {});
+        require(event.payload() != null
+                && event.payload().shiftId() != null
+                && event.payload().caregiverId() != null);
+        idempotentConsumer.runOnce(
+                event.eventId(),
+                "caregiver.shift.started",
+                () -> availabilityService.disableUrgentForShiftStart(
+                        event.payload().caregiverId()));
     }
 
     private <T> EventEnvelope<T> read(Message message, TypeReference<EventEnvelope<T>> type) {
