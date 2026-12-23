@@ -1,0 +1,78 @@
+package vn.homecare.dispatch.event;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.amqp.core.Message;
+import org.springframework.amqp.core.MessageProperties;
+import tools.jackson.databind.json.JsonMapper;
+import vn.homecare.common.event.EventEnvelope;
+import vn.homecare.common.event.IdempotentConsumer;
+import vn.homecare.dispatch.client.CareContextClient;
+import vn.homecare.dispatch.client.CareContextView;
+import vn.homecare.dispatch.client.CatalogRequirementClient;
+import vn.homecare.dispatch.dto.request.CreateDispatchRequest;
+import vn.homecare.dispatch.dto.response.ServiceRequirementResponse;
+import vn.homecare.dispatch.repository.DispatchRequestRepository;
+import vn.homecare.dispatch.service.MatchingService;
+
+class DispatchEventConsumerTest {
+    @Test
+    void confirmedBookingCreatesDispatchForEachShift() throws Exception {
+        UUID bookingId = UUID.randomUUID();
+        UUID recipientId = UUID.randomUUID();
+        UUID serviceId = UUID.randomUUID();
+        UUID shiftId = UUID.randomUUID();
+        var client = mock(CareContextClient.class);
+        var catalog = mock(CatalogRequirementClient.class);
+        var matching = mock(MatchingService.class);
+        var dedupe = mock(IdempotentConsumer.class);
+        when(client.getCareContext(recipientId)).thenReturn(new CareContextView(13.75, 109.21, true, "HIGH"));
+        when(catalog.getRequirements(serviceId))
+                .thenReturn(new ServiceRequirementResponse(
+                        serviceId, "HOME_CARE", false, "C1", List.of("BASIC"), 12, true));
+        doAnswer(invocation -> {
+                    ((Runnable) invocation.getArgument(2)).run();
+                    return true;
+                })
+                .when(dedupe)
+                .runOnce(any(), eq("dispatch.booking.confirmed"), any());
+        var consumer = new DispatchEventConsumer(
+                JsonMapper.builder().build(), dedupe, mock(DispatchRequestRepository.class), matching, client, catalog);
+        var payload = new BookingConfirmedEvent(
+                bookingId,
+                "B-001",
+                UUID.randomUUID(),
+                recipientId,
+                serviceId,
+                "URGENT",
+                "21550",
+                Instant.parse("2026-12-23T10:00:00Z"),
+                1,
+                null,
+                List.of(new BookingConfirmedEvent.ConfirmedShiftPayload(
+                        shiftId,
+                        "S-001",
+                        Instant.parse("2026-12-23T10:00:00Z"),
+                        Instant.parse("2026-12-23T12:00:00Z"),
+                        100_000L)));
+        var event = new EventEnvelope<>(
+                UUID.randomUUID(), "booking.confirmed", Instant.now(), "booking-service", "test", 1, payload);
+        byte[] bytes = JsonMapper.builder().build().writeValueAsBytes(event);
+        consumer.bookingConfirmed(new Message(bytes, new MessageProperties()));
+        ArgumentCaptor<CreateDispatchRequest> captured = ArgumentCaptor.forClass(CreateDispatchRequest.class);
+        verify(matching).createAndMatch(captured.capture());
+        org.junit.jupiter.api.Assertions.assertEquals(
+                shiftId, captured.getValue().shiftId());
+        org.junit.jupiter.api.Assertions.assertTrue(captured.getValue().urgent());
+    }
+}

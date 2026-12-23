@@ -11,6 +11,18 @@ spring:
   threads:
     virtual:
       enabled: true
+  security:
+    oauth2:
+      client:
+        registration:
+          dispatch-service:
+            provider: keycloak
+            client-id: dispatch-service
+            client-secret: ${KC_SECRET_DISPATCH_SERVICE:}
+            authorization-grant-type: client_credentials
+        provider:
+          keycloak:
+            token-uri: ${KEYCLOAK_INTERNAL_URL:http://localhost:8180}/realms/homecare/protocol/openid-connect/token
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/homecare}
     username: ${DB_USERNAME:dispatch_svc}

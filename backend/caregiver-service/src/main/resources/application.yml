@@ -11,6 +11,18 @@ spring:
   threads:
     virtual:
       enabled: true
+  security:
+    oauth2:
+      client:
+        registration:
+          caregiver-service:
+            provider: keycloak
+            client-id: caregiver-service
+            client-secret: ${KC_SECRET_CAREGIVER_SERVICE:}
+            authorization-grant-type: client_credentials
+        provider:
+          keycloak:
+            token-uri: ${KEYCLOAK_INTERNAL_URL:http://localhost:8180}/realms/homecare/protocol/openid-connect/token
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/homecare}
     username: ${DB_USERNAME:caregiver_svc}
@@ -45,6 +57,13 @@ eureka:
     prefer-ip-address: true
 
 homecare:
+  storage:
+    endpoint: ${STORAGE_ENDPOINT:http://localhost:3900}
+    public-endpoint: ${STORAGE_PUBLIC_ENDPOINT:http://localhost:3900}
+    region: ${STORAGE_REGION:garage}
+    access-key-id: ${GARAGE_ACCESS_KEY_ID:}
+    secret-access-key: ${GARAGE_SECRET_ACCESS_KEY:}
+    bucket: ${STORAGE_BUCKET:homecare-private}
   security:
     encryption-key: ${HOMECARE_ENCRYPTION_KEY:}
     jwt:

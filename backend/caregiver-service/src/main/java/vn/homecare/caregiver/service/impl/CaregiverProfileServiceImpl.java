@@ -1,0 +1,445 @@
+package vn.homecare.caregiver.service.impl;
+
+import java.io.IOException;
+import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.UUID;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.client.RestClientException;
+import org.springframework.web.multipart.MultipartFile;
+import vn.homecare.caregiver.client.BookingProfileAccessClient;
+import vn.homecare.caregiver.client.EkycProvider;
+import vn.homecare.caregiver.dto.request.EkycRequest;
+import vn.homecare.caregiver.dto.request.UpdateCaregiverProfileRequest;
+import vn.homecare.caregiver.dto.response.CaregiverProfileResponse;
+import vn.homecare.caregiver.dto.response.CaregiverPublicProfileResponse;
+import vn.homecare.caregiver.dto.response.EkycResultResponse;
+import vn.homecare.caregiver.dto.response.ReputationResponse;
+import vn.homecare.caregiver.dto.response.VerificationDocumentResponse;
+import vn.homecare.caregiver.dto.response.VerificationStatusResponse;
+import vn.homecare.caregiver.entity.Caregiver;
+import vn.homecare.caregiver.entity.CaregiverStatus;
+import vn.homecare.caregiver.entity.CaregiverType;
+import vn.homecare.caregiver.entity.CheckType;
+import vn.homecare.caregiver.entity.DocumentStatus;
+import vn.homecare.caregiver.entity.DocumentType;
+import vn.homecare.caregiver.entity.SkillSource;
+import vn.homecare.caregiver.entity.VerificationCheck;
+import vn.homecare.caregiver.entity.VerificationDocument;
+import vn.homecare.caregiver.entity.WorkHistory;
+import vn.homecare.caregiver.mapper.CaregiverMapper;
+import vn.homecare.caregiver.repository.CaregiverRepository;
+import vn.homecare.caregiver.repository.CaregiverSkillRepository;
+import vn.homecare.caregiver.repository.PartnerOrganizationRepository;
+import vn.homecare.caregiver.repository.TestAttemptRepository;
+import vn.homecare.caregiver.repository.VerificationCheckRepository;
+import vn.homecare.caregiver.repository.VerificationDocumentRepository;
+import vn.homecare.caregiver.repository.WorkHistoryRepository;
+import vn.homecare.common.exception.BusinessException;
+import vn.homecare.common.outbox.UuidV7;
+import vn.homecare.common.security.LookupHasher;
+import vn.homecare.common.storage.FileStorageService;
+
+@Service
+public class CaregiverProfileServiceImpl implements vn.homecare.caregiver.service.CaregiverProfileService {
+    private final CaregiverRepository caregiverRepository;
+    private final PartnerOrganizationRepository partnerOrganizationRepository;
+    private final CaregiverSkillRepository skillRepository;
+    private final VerificationDocumentRepository documentRepository;
+    private final VerificationCheckRepository checkRepository;
+    private final WorkHistoryRepository workHistoryRepository;
+    private final TestAttemptRepository testAttemptRepository;
+    private final CaregiverMapper caregiverMapper;
+    private final BookingProfileAccessClient bookingProfileAccessClient;
+    private final EkycProvider ekycProvider;
+    private final LookupHasher lookupHasher;
+    private final FileStorageService fileStorage;
+    private final String privateBucket;
+
+    public CaregiverProfileServiceImpl(
+            CaregiverRepository caregiverRepository,
+            PartnerOrganizationRepository partnerOrganizationRepository,
+            CaregiverSkillRepository skillRepository,
+            VerificationDocumentRepository documentRepository,
+            VerificationCheckRepository checkRepository,
+            WorkHistoryRepository workHistoryRepository,
+            TestAttemptRepository testAttemptRepository,
+            CaregiverMapper caregiverMapper,
+            BookingProfileAccessClient bookingProfileAccessClient,
+            EkycProvider ekycProvider,
+            LookupHasher lookupHasher,
+            FileStorageService fileStorage,
+            @Value("${homecare.storage.bucket:homecare-private}") String privateBucket) {
+        this.caregiverRepository = caregiverRepository;
+        this.partnerOrganizationRepository = partnerOrganizationRepository;
+        this.skillRepository = skillRepository;
+        this.documentRepository = documentRepository;
+        this.checkRepository = checkRepository;
+        this.workHistoryRepository = workHistoryRepository;
+        this.testAttemptRepository = testAttemptRepository;
+        this.caregiverMapper = caregiverMapper;
+        this.bookingProfileAccessClient = bookingProfileAccessClient;
+        this.ekycProvider = ekycProvider;
+        this.lookupHasher = lookupHasher;
+        this.fileStorage = fileStorage;
+        this.privateBucket = privateBucket;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public CaregiverProfileResponse getMine(UUID accountId) {
+        Caregiver caregiver = requireByAccount(accountId);
+        return caregiverMapper.toProfile(
+                caregiver,
+                skillRepository.findByCaregiverId(caregiver.getId()),
+                workHistoryRepository.findByCaregiverId(caregiver.getId()));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public UUID idByAccountId(UUID accountId) {
+        return requireByAccount(accountId).getId();
+    }
+
+    @Override
+    @Transactional
+    public CaregiverProfileResponse updateMine(
+            UUID accountId, UUID partnerOrgId, UpdateCaregiverProfileRequest request) {
+        if (request.dateOfBirth().isAfter(LocalDate.now().minusYears(18))) {
+            throw new BusinessException(
+                    HttpStatus.BAD_REQUEST, "CAREGIVER_AGE_RESTRICTED", "Nhân viên phải từ đủ 18 tuổi.");
+        }
+        Caregiver caregiver = caregiverRepository.findByAccountId(accountId).orElseGet(() -> {
+            Caregiver created = new Caregiver();
+            created.setAccountId(accountId);
+            created.setStatus(CaregiverStatus.DRAFT);
+            return created;
+        });
+        caregiver.updateProfile(
+                request.fullName().strip(),
+                request.dateOfBirth(),
+                request.gender(),
+                request.title(),
+                request.portraitKey());
+        if (request.languages() != null)
+            caregiver.setLanguages(request.languages().stream()
+                    .filter(v -> v != null && !v.isBlank())
+                    .map(String::strip)
+                    .map(v -> v.toUpperCase(Locale.ROOT))
+                    .distinct()
+                    .toArray(String[]::new));
+        if (caregiver.getPartnerOrgId() == null && partnerOrgId != null) {
+            var partner = partnerOrganizationRepository
+                    .findById(partnerOrgId)
+                    .orElseThrow(() -> new BusinessException(
+                            HttpStatus.BAD_REQUEST, "PARTNER_ORG_NOT_FOUND", "Cơ sở đối tác không tồn tại."));
+            if (partner.getStatus() != vn.homecare.caregiver.entity.PartnerOrgStatus.ACTIVE)
+                throw new BusinessException(
+                        HttpStatus.CONFLICT, "PARTNER_ORG_INACTIVE", "Chỉ có thể chọn cơ sở đối tác đang hoạt động.");
+            caregiver.setPartnerOrgId(partnerOrgId);
+        }
+        try {
+            caregiver.setCaregiverType(
+                    CaregiverType.valueOf(request.caregiverType().toUpperCase(Locale.ROOT)));
+        } catch (IllegalArgumentException ex) {
+            throw new BusinessException(
+                    HttpStatus.BAD_REQUEST, "CAREGIVER_TYPE_INVALID", "Loại nhân viên không hợp lệ.");
+        }
+        Caregiver saved = caregiverRepository.save(caregiver);
+        skillRepository.deleteAll(skillRepository.findByCaregiverId(saved.getId()));
+        if (request.skills() != null) {
+            for (String skill : request.skills().stream()
+                    .filter(s -> s != null && !s.isBlank())
+                    .map(String::strip)
+                    .distinct()
+                    .toList()) {
+                vn.homecare.caregiver.entity.CaregiverSkill item = new vn.homecare.caregiver.entity.CaregiverSkill();
+                item.setId(UuidV7.next(java.time.Instant.now()));
+                item.setCaregiverId(saved.getId());
+                item.setSkillCode(skill);
+                item.setSource(SkillSource.SELF_REPORTED);
+                skillRepository.save(item);
+            }
+        }
+        if (request.workHistory() != null) {
+            workHistoryRepository.deleteAll(workHistoryRepository.findByCaregiverId(saved.getId()));
+            for (var item : request.workHistory()) {
+                if (item.toDate() != null && item.toDate().isBefore(item.fromDate()))
+                    throw new BusinessException(
+                            HttpStatus.BAD_REQUEST,
+                            "WORK_HISTORY_DATE_INVALID",
+                            "Ngày kết thúc phải sau ngày bắt đầu.");
+                WorkHistory history = new WorkHistory();
+                history.setCaregiverId(saved.getId());
+                history.setOrganization(item.organization().strip());
+                history.setDepartment(item.department());
+                history.setPosition(item.position());
+                history.setFromDate(item.fromDate());
+                history.setToDate(item.toDate());
+                history.setVerified("SELF_REPORTED");
+                history.setReferenceOneName(blankToNull(item.referenceOneName()));
+                history.setReferenceOnePhone(blankToNull(item.referenceOnePhone()));
+                history.setReferenceOneTitle(blankToNull(item.referenceOneTitle()));
+                history.setReferenceTwoName(blankToNull(item.referenceTwoName()));
+                history.setReferenceTwoPhone(blankToNull(item.referenceTwoPhone()));
+                history.setReferenceTwoTitle(blankToNull(item.referenceTwoTitle()));
+                workHistoryRepository.save(history);
+            }
+        }
+        return caregiverMapper.toProfile(
+                saved,
+                skillRepository.findByCaregiverId(saved.getId()),
+                workHistoryRepository.findByCaregiverId(saved.getId()));
+    }
+
+    @Override
+    @Transactional
+    public VerificationDocumentResponse uploadDocument(
+            UUID accountId,
+            String docType,
+            String documentNumber,
+            LocalDate issuedAt,
+            LocalDate expiresAt,
+            MultipartFile file) {
+        Caregiver caregiver = requireByAccount(accountId);
+        DocumentType type = parseDocumentType(docType);
+        if (file == null || file.isEmpty() || file.getSize() > 10L * 1024 * 1024) {
+            throw new BusinessException(
+                    HttpStatus.BAD_REQUEST, "DOCUMENT_FILE_INVALID", "Tệp phải có nội dung và không quá 10 MB.");
+        }
+        String contentType = file.getContentType();
+        if (!List.of("application/pdf", "image/jpeg", "image/png").contains(contentType)) {
+            throw new BusinessException(
+                    HttpStatus.UNSUPPORTED_MEDIA_TYPE,
+                    "DOCUMENT_FILE_TYPE_INVALID",
+                    "Chỉ nhận tệp PDF, JPEG hoặc PNG.");
+        }
+        if (expiresAt != null && expiresAt.isBefore(LocalDate.now())) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "DOCUMENT_EXPIRED", "Giấy tờ đã hết hạn.");
+        }
+        if (type == DocumentType.PRACTICE_LICENSE && caregiver.getCaregiverType() != CaregiverType.NURSE_MEDICAL) {
+            throw new BusinessException(
+                    HttpStatus.BAD_REQUEST,
+                    "PRACTICE_LICENSE_NOT_APPLICABLE",
+                    "Chỉ hồ sơ nhân viên y tế nộp giấy phép hành nghề.");
+        }
+        String extension = switch (contentType) {
+            case "application/pdf" -> ".pdf";
+            case "image/png" -> ".png";
+            default -> ".jpg";
+        };
+        String fileKey =
+                "caregivers/" + caregiver.getId() + "/verification/" + UuidV7.next(java.time.Instant.now()) + extension;
+        try {
+            fileStorage.put(privateBucket, fileKey, file.getBytes(), contentType);
+        } catch (IOException ex) {
+            throw new BusinessException(
+                    HttpStatus.BAD_GATEWAY, "DOCUMENT_STORAGE_FAILED", "Chưa lưu được giấy tờ. Vui lòng thử lại.");
+        }
+        VerificationDocument document = new VerificationDocument();
+        document.setCaregiverId(caregiver.getId());
+        document.setDocumentType(type);
+        document.setFileKey(fileKey);
+        document.setDocumentNumber(documentNumber);
+        document.setIssuedAt(issuedAt);
+        document.setExpiresAt(expiresAt);
+        document.setStatus(DocumentStatus.PENDING);
+        VerificationDocument saved = documentRepository.save(document);
+        return toDocumentResponse(saved);
+    }
+
+    @Override
+    @Transactional
+    public EkycResultResponse runEkyc(UUID accountId, EkycRequest request) {
+        Caregiver caregiver = requireByAccount(accountId);
+        String identityHash = lookupHasher.hash(request.identityNumber());
+        if (caregiverRepository.existsByIdentityNumberHash(identityHash)
+                && !identityHash.equals(caregiver.getIdentityNumberHash())) {
+            throw new BusinessException(
+                    HttpStatus.CONFLICT, "IDENTITY_ALREADY_LINKED", "CCCD đã liên kết với tài khoản khác.");
+        }
+        VerificationDocument front =
+                requireOwnedDocument(caregiver.getId(), request.frontDocumentId(), DocumentType.IDENTITY_FRONT);
+        VerificationDocument back =
+                requireOwnedDocument(caregiver.getId(), request.backDocumentId(), DocumentType.IDENTITY_BACK);
+        VerificationDocument selfie =
+                requireOwnedDocument(caregiver.getId(), request.selfieDocumentId(), DocumentType.SELFIE);
+        caregiver.setIdentityNumber(request.identityNumber());
+        caregiver.setIdentityNumberHash(identityHash);
+        EkycResultResponse result = ekycProvider.verify(request, caregiver.getFullName(), caregiver.getDateOfBirth());
+        if ("MATCHED".equalsIgnoreCase(result.result())) {
+            for (VerificationDocument document : List.of(front, back, selfie)) {
+                document.setStatus(DocumentStatus.VERIFIED);
+                document.setReviewedAt(java.time.Instant.now());
+                documentRepository.save(document);
+            }
+        }
+        caregiver.setStatus(
+                result.manualReviewRequired()
+                        ? CaregiverStatus.NEEDS_MORE_INFORMATION
+                        : CaregiverStatus.PENDING_VERIFICATION);
+        caregiverRepository.save(caregiver);
+        VerificationCheck check = new VerificationCheck();
+        check.setCaregiverId(caregiver.getId());
+        check.setCheckType(CheckType.EKYC);
+        check.setResult(result.result());
+        check.setScore(result.score());
+        check.setCheckedBy(accountId);
+        check.setCheckedAt(java.time.Instant.now());
+        check.setNote("eKYC provider result");
+        checkRepository.save(check);
+        return new EkycResultResponse(
+                caregiver.getId(), result.result(), result.score(), result.manualReviewRequired(), result.nextStep());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public VerificationStatusResponse getVerificationStatus(UUID accountId) {
+        Caregiver caregiver = requireByAccount(accountId);
+        List<VerificationDocument> docs = documentRepository.findByCaregiverId(caregiver.getId());
+        List<String> required = new ArrayList<>(
+                List.of("IDENTITY_FRONT", "IDENTITY_BACK", "SELFIE", "CRIMINAL_RECORD", "HEALTH_CERTIFICATE"));
+        if (caregiver.getCaregiverType() == CaregiverType.NURSE_MEDICAL) {
+            required.add("PRACTICE_LICENSE");
+            required.add("DIPLOMA");
+        }
+        List<String> missing = required.stream()
+                .filter(type -> docs.stream()
+                        .noneMatch(d ->
+                                d.getDocumentType().name().equals(type) && d.getStatus() == DocumentStatus.VERIFIED))
+                .toList();
+        return new VerificationStatusResponse(
+                caregiver.getId(),
+                caregiver.getStatus().name(),
+                missing,
+                docs.stream().map(this::toDocumentResponse).toList(),
+                true);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public CaregiverPublicProfileResponse getPublicProfile(UUID accountId, UUID bookingId, UUID caregiverId) {
+        final boolean allowed;
+        try {
+            allowed = bookingProfileAccessClient.canViewCaregiverProfile(bookingId, accountId, caregiverId);
+        } catch (RestClientException ex) {
+            throw new BusinessException(
+                    HttpStatus.SERVICE_UNAVAILABLE,
+                    "BOOKING_AUTH_UNAVAILABLE",
+                    "Không thể xác minh quyền xem hồ sơ lúc này.");
+        }
+        if (!allowed) {
+            throw new BusinessException(
+                    HttpStatus.NOT_FOUND, "CAREGIVER_PROFILE_NOT_FOUND", "Không tìm thấy hồ sơ nhân viên.");
+        }
+        Caregiver caregiver =
+                caregiverRepository.findById(caregiverId).orElseThrow(() -> notFound("CAREGIVER_NOT_FOUND"));
+        if (caregiver.getStatus() != CaregiverStatus.ACTIVE) throw notFound("CAREGIVER_NOT_FOUND");
+        List<String> badges = new ArrayList<>();
+        if (checkRepository.findByCaregiverId(caregiverId).stream()
+                .anyMatch(c -> c.getCheckType() == CheckType.EKYC && "MATCHED".equals(c.getResult())))
+            badges.add("IDENTITY_VERIFIED");
+        if (documentRepository.existsByCaregiverIdAndDocumentTypeAndStatus(
+                caregiverId, DocumentType.PRACTICE_LICENSE, DocumentStatus.VERIFIED)) badges.add("LICENSE_VERIFIED");
+        if (documentRepository.existsByCaregiverIdAndDocumentTypeAndStatus(
+                caregiverId, DocumentType.CRIMINAL_RECORD, DocumentStatus.VERIFIED))
+            badges.add("CRIMINAL_RECORD_CLEAR");
+        String displayName = caregiver.getFullName() == null
+                ? "Nhân viên"
+                : caregiver.getFullName().replaceAll("(\\s+\\S)$", " $1.");
+        String licenseLastFour =
+                documentRepository.findByCaregiverIdAndDocumentType(caregiverId, DocumentType.PRACTICE_LICENSE).stream()
+                        .filter(d -> d.getStatus() == DocumentStatus.VERIFIED)
+                        .map(VerificationDocument::getDocumentNumber)
+                        .filter(v -> v != null && !v.isBlank())
+                        .map(v -> v.substring(Math.max(0, v.length() - 4)))
+                        .findFirst()
+                        .orElse(null);
+        return new CaregiverPublicProfileResponse(
+                caregiverId,
+                displayName,
+                caregiver.getCaregiverType().name(),
+                caregiver.getTitle(),
+                caregiver.getLevel().name(),
+                caregiver.getRatingAverage(),
+                caregiver.getReputationScore(),
+                badges,
+                licenseLastFour);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public ReputationResponse getReputation(UUID accountId) {
+        Caregiver caregiver = requireByAccount(accountId);
+        long verifiedMonths = workHistoryRepository.findByCaregiverId(caregiver.getId()).stream()
+                .filter(h -> "VERIFIED".equals(h.getVerified()))
+                .mapToLong(h -> ChronoUnit.MONTHS.between(
+                        h.getFromDate(), h.getToDate() == null ? LocalDate.now() : h.getToDate()))
+                .sum();
+        return new ReputationResponse(
+                caregiver.getId(),
+                caregiver.getReputationScore(),
+                caregiver.getLevel().name(),
+                caregiver.getRatingAverage(),
+                caregiver.getCompletedShiftCount(),
+                verifiedMonths,
+                caregiver.isProbation());
+    }
+
+    private Caregiver requireByAccount(UUID accountId) {
+        return caregiverRepository
+                .findByAccountId(accountId)
+                .orElseThrow(() -> notFound("CAREGIVER_PROFILE_NOT_FOUND"));
+    }
+
+    private VerificationDocument requireOwnedDocument(UUID caregiverId, UUID documentId, DocumentType type) {
+        if (documentId == null)
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "EKYC_DOCUMENT_REQUIRED", "Thiếu ảnh giấy tờ eKYC.");
+        VerificationDocument document =
+                documentRepository.findById(documentId).orElseThrow(() -> notFound("DOCUMENT_NOT_FOUND"));
+        if (!document.getCaregiverId().equals(caregiverId) || document.getDocumentType() != type) {
+            throw new BusinessException(
+                    HttpStatus.BAD_REQUEST, "EKYC_DOCUMENT_INVALID", "Ảnh giấy tờ eKYC không hợp lệ.");
+        }
+        if (document.getStatus() == DocumentStatus.REJECTED || document.getStatus() == DocumentStatus.EXPIRED)
+            throw new BusinessException(
+                    HttpStatus.CONFLICT, "EKYC_DOCUMENT_NOT_USABLE", "Giấy tờ cần được tải lại trước khi xác minh.");
+        return document;
+    }
+
+    private VerificationDocumentResponse toDocumentResponse(VerificationDocument document) {
+        String number = document.getDocumentNumber();
+        String masked = number == null || number.length() < 4 ? null : "••••" + number.substring(number.length() - 4);
+        return new VerificationDocumentResponse(
+                document.getId(),
+                document.getDocumentType().name(),
+                document.getStatus().name(),
+                null,
+                masked,
+                document.getIssuedAt(),
+                document.getExpiresAt(),
+                document.getRejectReason());
+    }
+
+    private static DocumentType parseDocumentType(String type) {
+        try {
+            return DocumentType.valueOf(type.toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException ex) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "DOCUMENT_TYPE_INVALID", "Loại giấy tờ không hợp lệ.");
+        }
+    }
+
+    private static BusinessException notFound(String code) {
+        return new BusinessException(HttpStatus.NOT_FOUND, code, "Không tìm thấy hồ sơ nhân viên.");
+    }
+
+    private static String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value.strip();
+    }
+}

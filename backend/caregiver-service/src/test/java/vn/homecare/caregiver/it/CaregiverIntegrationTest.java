@@ -1,0 +1,152 @@
+package vn.homecare.caregiver.it;
+
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.security.SecureRandom;
+import java.util.Base64;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.stream.IntStream;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+import org.testcontainers.utility.DockerImageName;
+import tools.jackson.databind.json.JsonMapper;
+
+@Testcontainers
+@SpringBootTest(
+        properties = {
+            "eureka.client.enabled=false",
+            "spring.cloud.config.enabled=false",
+            "spring.config.import=",
+            "spring.flyway.create-schemas=true",
+            "spring.flyway.locations=filesystem:src/main/resources/db/migration",
+            "spring.rabbitmq.listener.simple.auto-startup=false",
+            "homecare.storage.access-key-id=test-only",
+            "homecare.storage.secret-access-key=test-only",
+            "homecare.outbox.poll-interval=PT1H"
+        })
+@AutoConfigureMockMvc
+class CaregiverIntegrationTest {
+    @Container
+    @ServiceConnection
+    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer(
+                    DockerImageName.parse("postgis/postgis:17-3.5").asCompatibleSubstituteFor("postgres"))
+            .withInitScript("db/test/postgis.sql");
+
+    @DynamicPropertySource
+    static void keys(DynamicPropertyRegistry registry) {
+        registry.add("homecare.security.encryption-key", CaregiverIntegrationTest::randomKey);
+        registry.add("homecare.security.lookup-hash-key", CaregiverIntegrationTest::randomKey);
+    }
+
+    private static String randomKey() {
+        byte[] bytes = new byte[32];
+        new SecureRandom().nextBytes(bytes);
+        return Base64.getEncoder().encodeToString(bytes);
+    }
+
+    @Autowired
+    MockMvc mvc;
+
+    @Autowired
+    JsonMapper json;
+
+    @Test
+    void testSessionCanBeSubmittedOnlyByItsOwnerAndOnlyOnce() throws Exception {
+        String owner = UUID.randomUUID().toString();
+        String other = UUID.randomUUID().toString();
+        var pending =
+                jwt().jwt(j -> j.subject(owner)).authorities(new SimpleGrantedAuthority("ROLE_CAREGIVER_PENDING"));
+        var stranger =
+                jwt().jwt(j -> j.subject(other)).authorities(new SimpleGrantedAuthority("ROLE_CAREGIVER_PENDING"));
+        var admin = jwt().jwt(j -> j.subject(owner)).authorities(new SimpleGrantedAuthority("ROLE_ADMIN"));
+        var customer = jwt().jwt(j -> j.subject(owner)).authorities(new SimpleGrantedAuthority("ROLE_CUSTOMER"));
+
+        mvc.perform(get("/api/v1/caregivers/tests").with(customer)).andExpect(status().isForbidden());
+        mvc.perform(put("/api/v1/caregivers/me/profile")
+                        .with(pending)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"fullName":"Test Caregiver","dateOfBirth":"1990-01-01",
+                                 "caregiverType":"CAREGIVER","skills":[],"languages":[],"workHistory":[]}
+                                """))
+                .andExpect(status().isOk());
+
+        var questions = IntStream.range(0, 20)
+                .mapToObj(i -> Map.of(
+                        "id",
+                        "q" + i,
+                        "topicCode",
+                        "SAFETY",
+                        "prompt",
+                        "Question " + i,
+                        "options",
+                        List.of(Map.of("id", "a", "label", "A"), Map.of("id", "b", "label", "B")),
+                        "correctOptionId",
+                        "a",
+                        "skillCode",
+                        "SAFE_TRANSFER"))
+                .toList();
+        mvc.perform(post("/api/v1/caregivers/admin/tests")
+                        .with(admin)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(Map.of(
+                                "testCode",
+                                "SAFETY",
+                                "questions",
+                                questions,
+                                "passingScore",
+                                80,
+                                "timeLimitMinutes",
+                                30))))
+                .andExpect(status().isCreated());
+        var response = mvc.perform(
+                        post("/api/v1/caregivers/me/tests/SAFETY/sessions").with(pending))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.questions.length()").value(20))
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        String session = json.readTree(response).path("sessionId").asText();
+        var answers = new java.util.HashMap<String, String>();
+        IntStream.range(0, 20).forEach(i -> answers.put("q" + i, "a"));
+        String body = json.writeValueAsString(Map.of("answers", answers));
+        String path = "/api/v1/caregivers/me/tests/SAFETY/attempts";
+        mvc.perform(post(path)
+                        .param("sessionId", session)
+                        .with(stranger)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isNotFound());
+        mvc.perform(post(path)
+                        .param("sessionId", session)
+                        .with(pending)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.passed").value(true));
+        mvc.perform(post(path)
+                        .param("sessionId", session)
+                        .with(pending)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isConflict());
+    }
+}

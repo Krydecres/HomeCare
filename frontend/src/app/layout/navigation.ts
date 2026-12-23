@@ -7,6 +7,7 @@ import type { HcNavEntry } from '@/shared/ui/navigation/HcSideNav';
 type NavDef = Omit<HcNavEntry, 'label'> & { labelKey: string };
 
 export const CUSTOMER_NAV: NavDef[] = [
+  { to: '/caregiver-setup', icon: 'how_to_reg', labelKey: 'caregiver.onboardingTitle' },
   { to: '/customer', icon: 'home', labelKey: 'nav.home', end: true },
   { to: '/customer/bookings', icon: 'event_note', labelKey: 'nav.bookings' },
   { to: '/customer/care-recipients', icon: 'family_restroom', labelKey: 'nav.careRecipients' },
@@ -17,6 +18,14 @@ export const CUSTOMER_NAV: NavDef[] = [
 ];
 
 export const CAREGIVER_NAV: NavDef[] = [
+  { to: '/caregiver-setup/status', icon: 'verified', labelKey: 'caregiver.verificationTitle' },
+  { to: '/caregiver-setup/documents', icon: 'description', labelKey: 'caregiver.documentsTitle' },
+  { to: '/caregiver-setup/tests', icon: 'quiz', labelKey: 'caregiver.testTitle' },
+  { to: '/caregiver/offers', icon: 'mark_email_unread', labelKey: 'caregiver.offersTitle' },
+  { to: '/caregiver/leave', icon: 'event_busy', labelKey: 'caregiver.leaveTitle' },
+  { to: '/caregiver/work-preferences', icon: 'map', labelKey: 'caregiver.workAreaTitle' },
+  { to: '/caregiver/level', icon: 'workspace_premium', labelKey: 'caregiver.levelTitle' },
+  { to: '/caregiver/role-change', icon: 'swap_horiz', labelKey: 'caregiver.roleChangeTitle' },
   { to: '/caregiver', icon: 'home', labelKey: 'nav.home', end: true },
   { to: '/caregiver/schedule', icon: 'calendar_month', labelKey: 'nav.schedule' },
   { to: '/caregiver/earnings', icon: 'payments', labelKey: 'nav.earnings' },
@@ -26,6 +35,7 @@ export const CAREGIVER_NAV: NavDef[] = [
 ];
 
 export const DISPATCHER_NAV: NavDef[] = [
+  { to: '/dispatch/match', icon: 'person_search', labelKey: 'caregiver.manualMatchTitle' },
   { to: '/dispatch', icon: 'dashboard', labelKey: 'nav.dispatchBoard', end: true },
   { to: '/dispatch/incidents', icon: 'emergency', labelKey: 'nav.incidents' },
   { to: '/dispatch/complaints', icon: 'report', labelKey: 'nav.complaints' },
