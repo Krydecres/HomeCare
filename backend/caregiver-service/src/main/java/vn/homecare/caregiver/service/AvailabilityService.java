@@ -1,5 +1,6 @@
 package vn.homecare.caregiver.service;
 
+import java.util.List;
 import java.util.UUID;
 import vn.homecare.caregiver.dto.request.CreateAvailabilityExceptionRequest;
 import vn.homecare.caregiver.dto.request.CreateLeaveRequest;
@@ -24,6 +25,8 @@ public interface AvailabilityService {
     WorkAreaResponse updateWorkArea(UUID accountId, UpdateWorkAreaRequest request);
 
     WorkAreaResponse getWorkArea(UUID accountId);
+
+    List<UUID> eligibleServiceIds(UUID accountId, List<UUID> serviceIds);
 
     UrgentAvailabilityResponse updateUrgent(UUID accountId, UpdateUrgentAvailabilityRequest request);
 

@@ -63,6 +63,7 @@ class CaregiverSecurityTest extends CaregiverIntegrationTest {
                 arguments("POST", "/api/v1/caregivers/me/availability-exceptions"),
                 arguments("POST", "/api/v1/caregivers/me/leave-requests"),
                 arguments("PUT", "/api/v1/caregivers/me/work-area"),
+                arguments("POST", "/api/v1/caregivers/me/work-area/eligible-services"),
                 arguments("PUT", "/api/v1/caregivers/me/urgent-availability"),
                 arguments("POST", "/api/v1/caregivers/me/urgent-availability/heartbeat"),
                 arguments("POST", "/api/v1/caregivers/me/appeals"),
@@ -136,6 +137,7 @@ class CaregiverSecurityTest extends CaregiverIntegrationTest {
             return "{\"fromAt\":\"2026-12-23T10:00:00Z\",\"toAt\":\"2026-12-23T12:00:00Z\",\"reason\":\"Test\",\"confirmShiftTransfer\":true}";
         if (path.endsWith("/work-area"))
             return "{\"latitude\":13.75,\"longitude\":109.21,\"radiusKm\":5,\"serviceIds\":[]}";
+        if (path.endsWith("/eligible-services")) return "{\"serviceIds\":[]}";
         if (path.endsWith("/urgent-availability")) return "{\"enabled\":false,\"latitude\":13.75,\"longitude\":109.21}";
         if (path.endsWith("/urgent-availability/heartbeat"))
             return "{\"enabled\":false,\"latitude\":13.75,\"longitude\":109.21}";

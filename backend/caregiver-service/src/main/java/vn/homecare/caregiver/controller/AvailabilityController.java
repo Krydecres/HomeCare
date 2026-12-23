@@ -13,11 +13,13 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import vn.homecare.caregiver.dto.request.CreateAvailabilityExceptionRequest;
 import vn.homecare.caregiver.dto.request.CreateLeaveRequest;
+import vn.homecare.caregiver.dto.request.EligibleServicesRequest;
 import vn.homecare.caregiver.dto.request.UpdateUrgentAvailabilityRequest;
 import vn.homecare.caregiver.dto.request.UpdateWeeklyAvailabilityRequest;
 import vn.homecare.caregiver.dto.request.UpdateWorkAreaRequest;
 import vn.homecare.caregiver.dto.response.AvailabilityExceptionResponse;
 import vn.homecare.caregiver.dto.response.AvailabilityResponse;
+import vn.homecare.caregiver.dto.response.EligibleServicesResponse;
 import vn.homecare.caregiver.dto.response.LeaveRequestResponse;
 import vn.homecare.caregiver.dto.response.UrgentAvailabilityResponse;
 import vn.homecare.caregiver.dto.response.WorkAreaResponse;
@@ -73,6 +75,14 @@ public class AvailabilityController {
     @PreAuthorize("hasRole('CAREGIVER')")
     public WorkAreaResponse getWorkArea(@AuthenticationPrincipal Jwt jwt) {
         return availabilityService.getWorkArea(accountId(jwt));
+    }
+
+    @PostMapping("/work-area/eligible-services")
+    @PreAuthorize("hasRole('CAREGIVER')")
+    public EligibleServicesResponse eligibleServices(
+            @AuthenticationPrincipal Jwt jwt, @Valid @RequestBody EligibleServicesRequest request) {
+        return new EligibleServicesResponse(
+                availabilityService.eligibleServiceIds(accountId(jwt), request.serviceIds()));
     }
 
     @PutMapping("/urgent-availability")

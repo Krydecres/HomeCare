@@ -14,11 +14,15 @@ import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
+import vn.homecare.caregiver.client.CatalogRequirementClient;
 import vn.homecare.caregiver.dto.request.UpdateWeeklyAvailabilityRequest;
+import vn.homecare.caregiver.dto.request.UpdateWorkAreaRequest;
+import vn.homecare.caregiver.dto.response.ServiceRequirementResponse;
 import vn.homecare.caregiver.entity.Caregiver;
 import vn.homecare.caregiver.entity.CaregiverStatus;
 import vn.homecare.caregiver.repository.AvailabilityExceptionRepository;
 import vn.homecare.caregiver.repository.CaregiverRepository;
+import vn.homecare.caregiver.repository.CaregiverSkillRepository;
 import vn.homecare.caregiver.repository.LeaveRequestRepository;
 import vn.homecare.caregiver.repository.UrgentAvailabilityRepository;
 import vn.homecare.caregiver.repository.WeeklyAvailabilityRepository;
@@ -29,14 +33,19 @@ import vn.homecare.common.outbox.OutboxEventRecorder;
 class AvailabilityServiceImplTest {
     private final CaregiverRepository caregivers = mock(CaregiverRepository.class);
     private final WeeklyAvailabilityRepository weekly = mock(WeeklyAvailabilityRepository.class);
+    private final WorkAreaRepository workAreas = mock(WorkAreaRepository.class);
+    private final CatalogRequirementClient catalog = mock(CatalogRequirementClient.class);
+    private final CaregiverSkillRepository skills = mock(CaregiverSkillRepository.class);
     private final AvailabilityServiceImpl service = new AvailabilityServiceImpl(
             caregivers,
             weekly,
             mock(AvailabilityExceptionRepository.class),
             mock(LeaveRequestRepository.class),
-            mock(WorkAreaRepository.class),
+            workAreas,
             mock(UrgentAvailabilityRepository.class),
-            mock(OutboxEventRecorder.class));
+            mock(OutboxEventRecorder.class),
+            catalog,
+            skills);
 
     @Test
     void rejectsInvalidWeeklyWindowBeforeReplacingExistingAvailability() {
@@ -68,5 +77,46 @@ class AvailabilityServiceImplTest {
 
         assertEquals(HttpStatus.FORBIDDEN, error.getStatus());
         verify(weekly, org.mockito.Mockito.never()).deleteByCaregiverId(caregiver.getId());
+    }
+
+    @Test
+    void rejectsServiceAboveVerifiedCompetencyBeforeSavingWorkArea() {
+        UUID accountId = UUID.randomUUID();
+        UUID serviceId = UUID.randomUUID();
+        Caregiver caregiver = new Caregiver();
+        caregiver.setId(UUID.randomUUID());
+        caregiver.setStatus(CaregiverStatus.ACTIVE);
+        when(caregivers.findByAccountId(accountId)).thenReturn(Optional.of(caregiver));
+        when(catalog.getRequirements(serviceId))
+                .thenReturn(new ServiceRequirementResponse(
+                        serviceId, "NURSING", "MEDICAL_CARE", true, false, "NURSE", "C3", 1, 1, List.of()));
+
+        BusinessException error = assertThrows(
+                BusinessException.class,
+                () -> service.updateWorkArea(
+                        accountId, new UpdateWorkAreaRequest(10.8, 106.6, 10, List.of(serviceId))));
+
+        assertEquals("SERVICE_NOT_ELIGIBLE", error.getErrorCode());
+        verifyNoInteractions(workAreas);
+    }
+
+    @Test
+    void eligibleServiceListExcludesServicesAboveCaregiverLevel() {
+        UUID accountId = UUID.randomUUID();
+        UUID allowedId = UUID.randomUUID();
+        UUID restrictedId = UUID.randomUUID();
+        Caregiver caregiver = new Caregiver();
+        caregiver.setId(UUID.randomUUID());
+        caregiver.setStatus(CaregiverStatus.ACTIVE);
+        when(caregivers.findByAccountId(accountId)).thenReturn(Optional.of(caregiver));
+        when(skills.findByCaregiverId(caregiver.getId())).thenReturn(List.of());
+        when(catalog.getRequirements(allowedId))
+                .thenReturn(new ServiceRequirementResponse(
+                        allowedId, "CARE", "DAILY", false, false, "CARE_WORKER", "C1", 1, 1, List.of()));
+        when(catalog.getRequirements(restrictedId))
+                .thenReturn(new ServiceRequirementResponse(
+                        restrictedId, "ADVANCED", "DAILY", false, false, "CARE_WORKER", "C3", 1, 1, List.of()));
+
+        assertEquals(List.of(allowedId), service.eligibleServiceIds(accountId, List.of(allowedId, restrictedId)));
     }
 }
