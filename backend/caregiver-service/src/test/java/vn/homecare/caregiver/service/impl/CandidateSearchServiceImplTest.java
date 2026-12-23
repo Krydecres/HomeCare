@@ -3,11 +3,16 @@ package vn.homecare.caregiver.service.impl;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 import java.time.Instant;
+import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import vn.homecare.caregiver.dto.request.CandidateSearchRequest;
+import vn.homecare.caregiver.entity.AvailabilityException;
+import vn.homecare.caregiver.entity.ExceptionType;
 import vn.homecare.caregiver.repository.AvailabilityExceptionRepository;
 import vn.homecare.caregiver.repository.CaregiverRepository;
 import vn.homecare.caregiver.repository.CaregiverSkillRepository;
@@ -80,5 +85,19 @@ class CandidateSearchServiceImplTest {
 
         assertTrue(service.search(request).isEmpty());
         verifyNoInteractions(skills, documents, weekly, leaves, urgent, exceptions);
+    }
+
+    @Test
+    void allDayAvailableExceptionMakesShiftEligibleWithoutWeeklyWindow() {
+        UUID caregiverId = UUID.randomUUID();
+        AvailabilityException available = new AvailabilityException();
+        available.setCaregiverId(caregiverId);
+        available.setOnDate(LocalDate.of(2026, 12, 24));
+        available.setExceptionType(ExceptionType.AVAILABLE);
+        when(weekly.findByCaregiverIdOrderByDayOfWeekAscStartTimeAsc(caregiverId)).thenReturn(List.of());
+        when(exceptions.findByCaregiverIdOrderByOnDateAsc(caregiverId)).thenReturn(List.of(available));
+
+        assertTrue(service.isAvailableFor(
+                caregiverId, Instant.parse("2026-12-24T02:00:00Z"), Instant.parse("2026-12-24T04:00:00Z")));
     }
 }
