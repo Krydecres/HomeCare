@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.time.Instant;
 import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -21,11 +22,13 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
-import vn.homecare.carerecord.client.ObjectStorageClient;
+import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.CreateBucketRequest;
 import vn.homecare.carerecord.dto.request.*;
 import vn.homecare.common.outbox.OutboxEventRecorder;
 import vn.homecare.common.outbox.OutboxPublisher;
@@ -51,10 +54,24 @@ class CareRecordIntegrationTest {
     static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer(
             DockerImageName.parse("postgis/postgis:17-3.5").asCompatibleSubstituteFor("postgres"));
 
+    @Container
+    static final GenericContainer<?> MINIO = new GenericContainer<>(DockerImageName.parse("minio/minio:latest"))
+            .withEnv("MINIO_ROOT_USER", "minioadmin")
+            .withEnv("MINIO_ROOT_PASSWORD", "minioadmin")
+            .withExposedPorts(9000);
+
     @DynamicPropertySource
-    static void randomKeys(DynamicPropertyRegistry registry) {
+    static void properties(DynamicPropertyRegistry registry) {
         registry.add("homecare.security.encryption-key", CareRecordIntegrationTest::randomBase64Key);
         registry.add("homecare.security.lookup-hash-key", CareRecordIntegrationTest::randomBase64Key);
+        registry.add("homecare.storage.endpoint", () -> "http://" + MINIO.getHost() + ":" + MINIO.getMappedPort(9000));
+        registry.add(
+                "homecare.storage.public-endpoint",
+                () -> "http://" + MINIO.getHost() + ":" + MINIO.getMappedPort(9000));
+        registry.add("homecare.storage.region", () -> "us-east-1");
+        registry.add("homecare.storage.access-key-id", () -> "minioadmin");
+        registry.add("homecare.storage.secret-access-key", () -> "minioadmin");
+        registry.add("homecare.storage.bucket", () -> "homecare-private");
     }
 
     private static String randomBase64Key() {
@@ -70,14 +87,26 @@ class CareRecordIntegrationTest {
     @Autowired
     JdbcTemplate jdbc;
 
+    @Autowired
+    S3Client s3Client;
+
     @MockitoBean
     OutboxEventRecorder outboxRecorder;
 
     @MockitoBean
     OutboxPublisher outboxPublisher;
 
-    @MockitoBean
-    ObjectStorageClient objectStorageClient;
+    private static final String TEST_BUCKET = "homecare-private";
+
+    @BeforeEach
+    void createBucket() {
+        boolean exists =
+                s3Client.listBuckets().buckets().stream().anyMatch(b -> b.name().equals(TEST_BUCKET));
+        if (!exists) {
+            s3Client.createBucket(
+                    CreateBucketRequest.builder().bucket(TEST_BUCKET).build());
+        }
+    }
 
     @Test
     @DisplayName("TC-US-08-002: check-in qua GPS+selfie, ghi care.checked-in vào outbox")
@@ -171,5 +200,29 @@ class CareRecordIntegrationTest {
         assertThat(jdbc.queryForObject(
                         "select count(*) from care_record.vital_signs where visit_id = ?", Long.class, visitId))
                 .isPositive();
+    }
+
+    @Test
+    @DisplayName("TC-US-08-011: tạo presigned URL upload ảnh qua S3 thật (MinIO)")
+    void createPhotoUploadReturnsPresignedUrl() throws Exception {
+        UUID visitId = UUID.randomUUID();
+        UUID caregiverId = UUID.randomUUID();
+        UUID consentRef = UUID.randomUUID();
+
+        jdbc.update("""
+                insert into care_record.visits (id, shift_id, caregiver_id, care_plan_version, status,
+                  created_at, updated_at, version)
+                values (?, ?, ?, 1, 'CHECKED_IN', now(), now(), 0)
+                """, visitId, UUID.randomUUID(), caregiverId);
+
+        mvc.perform(post("/api/v1/visits/{visitId}/photos/upload-url", visitId)
+                        .with(jwt().jwt(j ->
+                                        j.subject(caregiverId.toString()).claim("accountId", caregiverId.toString()))
+                                .authorities(new SimpleGrantedAuthority("ROLE_CAREGIVER")))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"visitId":"%s","photoKind":"CHECKIN_SELFIE","consentRef":"%s"}
+                                """.formatted(visitId, consentRef)))
+                .andExpect(status().isOk());
     }
 }

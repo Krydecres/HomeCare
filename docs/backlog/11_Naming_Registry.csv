@@ -416,3 +416,4 @@ NM-0434,"NoShowScheduler",Class,care-record-service,vn.homecare.carerecord.sched
 NM-0435,NoShowDetectedResponse,Record (DTO),care-record-service,vn.homecare.carerecord.dto.response,DTO cho sñ kiÇn care.no-show-detected (NM-0435),US-14-001,,Approved,,AI: Kilo,2026-12-23,Event DTO
 
 NM-0435,NoShowDetectedResponse,Record (DTO),care-record-service,vn.homecare.carerecord.dto.response,DTO cho su kien care.no-show-detected (NM-0435),US-14-001,,Approved,,AI: Kilo,2026-12-23,Event DTO
+NM-0436,S3ObjectStorageClient,Class,care-record-service,vn.homecare.carerecord.client,Thuc hien ObjectStorageClient thong qua S3Presigner (Garage/MinIO) (NM-0436),US-14-001,,Approved,,AI: Kilo,2026-12-23,Object storage client
