@@ -1,6 +1,7 @@
 package vn.homecare.caregiver.service.impl;
 
 import java.io.IOException;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -24,6 +25,7 @@ import vn.homecare.caregiver.dto.response.ReputationResponse;
 import vn.homecare.caregiver.dto.response.VerificationDocumentResponse;
 import vn.homecare.caregiver.dto.response.VerificationStatusResponse;
 import vn.homecare.caregiver.entity.Caregiver;
+import vn.homecare.caregiver.entity.CaregiverSkill;
 import vn.homecare.caregiver.entity.CaregiverStatus;
 import vn.homecare.caregiver.entity.CaregiverType;
 import vn.homecare.caregiver.entity.CheckType;
@@ -350,9 +352,28 @@ public class CaregiverProfileServiceImpl implements vn.homecare.caregiver.servic
         if (documentRepository.existsByCaregiverIdAndDocumentTypeAndStatus(
                 caregiverId, DocumentType.CRIMINAL_RECORD, DocumentStatus.VERIFIED))
             badges.add("CRIMINAL_RECORD_CLEAR");
-        String displayName = caregiver.getFullName() == null
-                ? "Nhân viên"
-                : caregiver.getFullName().replaceAll("(\\s+\\S)$", " $1.");
+        long verifiedMonths = workHistoryRepository.findByCaregiverId(caregiverId).stream()
+                .filter(history -> "VERIFIED".equals(history.getVerified()))
+                .filter(history -> history.getFromDate() != null)
+                .mapToLong(history -> Math.max(
+                        0,
+                        ChronoUnit.MONTHS.between(
+                                history.getFromDate(),
+                                history.getToDate() == null ? LocalDate.now() : history.getToDate())))
+                .sum();
+        long verifiedYears = verifiedMonths / 12;
+        if (verifiedMonths > 0) badges.add("EXPERIENCE_VERIFIED:" + verifiedYears);
+        String fullName = caregiver.getFullName();
+        String displayName;
+        if (fullName == null || fullName.isBlank()) {
+            displayName = "Nhân viên";
+        } else {
+            String trimmed = fullName.trim();
+            int lastSpace = trimmed.lastIndexOf(' ');
+            String lastName = trimmed.substring(lastSpace + 1);
+            displayName = (lastSpace < 0 ? "" : trimmed.substring(0, lastSpace + 1))
+                    + lastName.substring(0, lastName.offsetByCodePoints(0, 1)) + ".";
+        }
         String licenseLastFour =
                 documentRepository.findByCaregiverIdAndDocumentType(caregiverId, DocumentType.PRACTICE_LICENSE).stream()
                         .filter(d -> d.getStatus() == DocumentStatus.VERIFIED)
@@ -364,13 +385,23 @@ public class CaregiverProfileServiceImpl implements vn.homecare.caregiver.servic
         return new CaregiverPublicProfileResponse(
                 caregiverId,
                 displayName,
+                caregiver.getPortraitKey() == null
+                        ? null
+                        : fileStorage.presignedGetUrl(
+                                privateBucket, caregiver.getPortraitKey(), Duration.ofMinutes(10)),
                 caregiver.getCaregiverType().name(),
                 caregiver.getTitle(),
                 caregiver.getLevel().name(),
                 caregiver.getRatingAverage(),
+                caregiver.getReviewCount(),
                 caregiver.getReputationScore(),
                 badges,
-                licenseLastFour);
+                skillRepository.findByCaregiverId(caregiverId).stream()
+                        .filter(skill -> skill.getSource() != SkillSource.SELF_REPORTED)
+                        .map(CaregiverSkill::getSkillCode)
+                        .toList(),
+                licenseLastFour,
+                verifiedYears);
     }
 
     @Override

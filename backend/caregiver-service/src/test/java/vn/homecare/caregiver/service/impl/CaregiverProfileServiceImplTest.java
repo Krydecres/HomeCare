@@ -2,16 +2,25 @@ package vn.homecare.caregiver.service.impl;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.client.ResourceAccessException;
 import vn.homecare.caregiver.client.BookingProfileAccessClient;
 import vn.homecare.caregiver.client.EkycProvider;
+import vn.homecare.caregiver.entity.Caregiver;
+import vn.homecare.caregiver.entity.CaregiverSkill;
+import vn.homecare.caregiver.entity.CaregiverStatus;
+import vn.homecare.caregiver.entity.SkillSource;
+import vn.homecare.caregiver.entity.WorkHistory;
 import vn.homecare.caregiver.mapper.CaregiverMapper;
 import vn.homecare.caregiver.repository.CaregiverRepository;
 import vn.homecare.caregiver.repository.CaregiverSkillRepository;
@@ -82,5 +91,42 @@ class CaregiverProfileServiceImplTest {
         assertEquals(HttpStatus.SERVICE_UNAVAILABLE, exception.getStatus());
         assertEquals("BOOKING_AUTH_UNAVAILABLE", exception.getErrorCode());
         verifyNoInteractions(caregiverRepository);
+    }
+
+    @Test
+    void publicProfileMasksNameAndShowsOnlyVerifiedExperience() {
+        UUID accountId = UUID.randomUUID();
+        UUID bookingId = UUID.randomUUID();
+        UUID caregiverId = UUID.randomUUID();
+        Caregiver caregiver = new Caregiver();
+        caregiver.setId(caregiverId);
+        caregiver.setFullName("Nguyễn Thị Hồng");
+        caregiver.setStatus(CaregiverStatus.ACTIVE);
+        WorkHistory verified = new WorkHistory();
+        verified.setVerified("VERIFIED");
+        verified.setFromDate(LocalDate.of(2020, 1, 1));
+        verified.setToDate(LocalDate.of(2025, 1, 1));
+        WorkHistory selfReported = new WorkHistory();
+        selfReported.setVerified("SELF_REPORTED");
+        selfReported.setFromDate(LocalDate.of(2010, 1, 1));
+        selfReported.setToDate(LocalDate.of(2020, 1, 1));
+        when(bookingClient.canViewCaregiverProfile(bookingId, accountId, caregiverId))
+                .thenReturn(true);
+        when(caregiverRepository.findById(caregiverId)).thenReturn(Optional.of(caregiver));
+        when(workHistoryRepository.findByCaregiverId(caregiverId)).thenReturn(List.of(verified, selfReported));
+        CaregiverSkill verifiedSkill = new CaregiverSkill();
+        verifiedSkill.setSkillCode("VITAL_SIGNS");
+        verifiedSkill.setSource(SkillSource.VERIFIED);
+        CaregiverSkill unverifiedSkill = new CaregiverSkill();
+        unverifiedSkill.setSkillCode("SURGERY");
+        unverifiedSkill.setSource(SkillSource.SELF_REPORTED);
+        when(skillRepository.findByCaregiverId(caregiverId)).thenReturn(List.of(verifiedSkill, unverifiedSkill));
+
+        var profile = service.getPublicProfile(accountId, bookingId, caregiverId);
+
+        assertEquals("Nguyễn Thị H.", profile.displayName());
+        assertEquals(5, profile.verifiedYearsExperience());
+        assertTrue(profile.badges().contains("EXPERIENCE_VERIFIED:5"));
+        assertEquals(List.of("VITAL_SIGNS"), profile.verifiedSkills());
     }
 }

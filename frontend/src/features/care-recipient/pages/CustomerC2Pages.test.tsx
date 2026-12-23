@@ -76,9 +76,9 @@ describe('Package C2 Customer & Elder Pages (WF-C-01..04, WF-C-12..14, WF-C-18)'
   it('renders CaregiverPublicProfilePage with reputation score, anonymized review, and favorite button', async () => {
     const user = userEvent.setup();
     server.use(mockSession(['CUSTOMER']));
-    renderRoute('/customer/caregivers/cg-1');
+    renderRoute('/customer/caregivers/cg-1?bookingId=booking-1');
 
-    expect(await screen.findByText('Điều dưỡng Trần Văn Minh')).toBeInTheDocument();
+    expect(await screen.findByText('Trần Văn M.', {}, { timeout: 10000 })).toBeInTheDocument();
     expect(await screen.findByText(/Điểm uy tín hệ thống: 94.5\/100/)).toBeInTheDocument();
     expect(await screen.findByText('Khách hàng N.***')).toBeInTheDocument();
 

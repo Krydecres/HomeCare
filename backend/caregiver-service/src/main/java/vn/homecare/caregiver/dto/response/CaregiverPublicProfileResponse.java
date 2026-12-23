@@ -6,10 +6,14 @@ import java.util.UUID;
 public record CaregiverPublicProfileResponse(
         UUID id,
         String displayName,
+        String portraitUrl,
         String caregiverType,
         String title,
         String level,
         double ratingAverage,
+        int reviewCount,
         int reputationScore,
         List<String> badges,
-        String licenseLastFour) {}
+        List<String> verifiedSkills,
+        String licenseLastFour,
+        long verifiedYearsExperience) {}
