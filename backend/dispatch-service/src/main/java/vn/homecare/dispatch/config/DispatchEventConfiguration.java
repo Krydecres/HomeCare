@@ -38,6 +38,11 @@ public class DispatchEventConfiguration {
     }
 
     @Bean
+    Queue dispatchShiftCaregiverCancelledQueue() {
+        return QueueBuilder.durable("dispatch.shift.caregiver-cancelled").build();
+    }
+
+    @Bean
     Queue dispatchCaregiverAvailabilityQueue() {
         return QueueBuilder.durable("dispatch.caregiver.availability-changed").build();
     }
@@ -66,6 +71,12 @@ public class DispatchEventConfiguration {
         return BindingBuilder.bind(dispatchCareNoShowQueue)
                 .to(homecareEventsExchange)
                 .with("care.no-show-detected");
+    }
+
+    @Bean
+    Binding dispatchShiftCaregiverCancelledBinding(
+            @Qualifier("dispatchShiftCaregiverCancelledQueue") Queue queue, TopicExchange homecareEventsExchange) {
+        return BindingBuilder.bind(queue).to(homecareEventsExchange).with("shift.caregiver-cancelled");
     }
 
     @Bean

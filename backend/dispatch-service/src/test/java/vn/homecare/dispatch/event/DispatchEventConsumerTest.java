@@ -27,6 +27,50 @@ import vn.homecare.dispatch.service.MatchingService;
 
 class DispatchEventConsumerTest {
     @Test
+    void cancelledShiftStartsReplacementOnceForDuplicateEvent() throws Exception {
+        UUID shiftId = UUID.randomUUID();
+        var matching = mock(MatchingService.class);
+        var dedupe = mock(IdempotentConsumer.class);
+        var seen = new java.util.concurrent.atomic.AtomicBoolean();
+        doAnswer(invocation -> {
+                    if (seen.compareAndSet(false, true)) {
+                        ((Runnable) invocation.getArgument(2)).run();
+                        return true;
+                    }
+                    return false;
+                })
+                .when(dedupe)
+                .runOnce(any(), eq("dispatch.shift.caregiver-cancelled"), any());
+        var consumer = new DispatchEventConsumer(
+                JsonMapper.builder().build(),
+                dedupe,
+                mock(DispatchRequestRepository.class),
+                matching,
+                mock(CareContextClient.class),
+                mock(CatalogRequirementClient.class));
+        var payload = new ShiftCaregiverCancelledEvent(
+                UUID.randomUUID(),
+                shiftId,
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                "21550",
+                Instant.now(),
+                false,
+                false,
+                "Nghỉ");
+        var event = new EventEnvelope<>(
+                UUID.randomUUID(), "shift.caregiver-cancelled", Instant.now(), "booking-service", "test", 1, payload);
+        Message message = new Message(JsonMapper.builder().build().writeValueAsBytes(event), new MessageProperties());
+
+        consumer.caregiverCancelledShift(message);
+        consumer.caregiverCancelledShift(message);
+
+        verify(matching).replace(shiftId, "CAREGIVER_CANCELLED");
+        verify(dedupe, org.mockito.Mockito.times(2))
+                .runOnce(eq(event.eventId()), eq("dispatch.shift.caregiver-cancelled"), any());
+    }
+
+    @Test
     void confirmedBookingCreatesDispatchForEachShift() throws Exception {
         UUID bookingId = UUID.randomUUID();
         UUID recipientId = UUID.randomUUID();
