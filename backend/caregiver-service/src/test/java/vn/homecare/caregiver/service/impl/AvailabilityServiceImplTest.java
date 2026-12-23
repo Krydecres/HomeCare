@@ -155,6 +155,40 @@ class AvailabilityServiceImplTest {
     }
 
     @Test
+    void secondShiftCancelFailsReturnsPartialFailureAndDoesNotSaveLeave() {
+        UUID accountId = UUID.randomUUID();
+        Caregiver caregiver = new Caregiver();
+        caregiver.setId(UUID.randomUUID());
+        caregiver.setStatus(CaregiverStatus.ACTIVE);
+        when(caregivers.findByAccountId(accountId)).thenReturn(Optional.of(caregiver));
+        var from = java.time.Instant.now().plus(java.time.Duration.ofHours(5));
+        var to = from.plus(java.time.Duration.ofDays(2));
+        UUID shift1 = UUID.randomUUID();
+        UUID shift2 = UUID.randomUUID();
+        when(bookingLeave.listMyShifts("Bearer token", from, to))
+                .thenReturn(List.of(
+                        new ShiftSummaryResponse(
+                                shift1, UUID.randomUUID(), "S-1", null, null,
+                                from.plusSeconds(3600), from.plusSeconds(7200), "ASSIGNED", caregiver.getId(), null,
+                                0, "21550", null),
+                        new ShiftSummaryResponse(
+                                shift2, UUID.randomUUID(), "S-2", null, null,
+                                from.plusSeconds(10800), from.plusSeconds(14400), "ASSIGNED", caregiver.getId(), null,
+                                0, "21550", null)));
+        org.mockito.Mockito.doThrow(new org.springframework.web.client.RestClientException("timeout"))
+                .when(bookingLeave)
+                .cancelShift(org.mockito.ArgumentMatchers.eq("Bearer token"), org.mockito.ArgumentMatchers.eq(shift2), org.mockito.ArgumentMatchers.any());
+
+        BusinessException error = assertThrows(BusinessException.class,
+                () -> service.requestLeave(accountId, "token", new CreateLeaveRequest(from, to, "Nghỉ", true)));
+
+        assertEquals("SHIFT_TRANSFER_PARTIAL_FAILURE", error.getErrorCode());
+        verify(bookingLeave).cancelShift(org.mockito.ArgumentMatchers.eq("Bearer token"), org.mockito.ArgumentMatchers.eq(shift1), org.mockito.ArgumentMatchers.any());
+        verify(bookingLeave).cancelShift(org.mockito.ArgumentMatchers.eq("Bearer token"), org.mockito.ArgumentMatchers.eq(shift2), org.mockito.ArgumentMatchers.any());
+        verifyNoInteractions(leaves);
+    }
+
+    @Test
     void rejectsInvalidWeeklyWindowBeforeReplacingExistingAvailability() {
         UUID accountId = UUID.randomUUID();
         Caregiver caregiver = new Caregiver();

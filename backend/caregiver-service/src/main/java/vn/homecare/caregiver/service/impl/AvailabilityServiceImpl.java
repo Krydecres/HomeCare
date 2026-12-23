@@ -191,21 +191,33 @@ public class AvailabilityServiceImpl implements AvailabilityService {
                     HttpStatus.UNPROCESSABLE_CONTENT,
                     "TOO_LATE_TO_CANCEL",
                     "Ca sắp bắt đầu trong 2 giờ; cần gọi điều phối để đăng ký nghỉ.");
+        List<UUID> cancelledShiftIds = new java.util.ArrayList<>();
         for (ShiftSummaryResponse shift : affected) {
             try {
                 bookingLeaveClient.cancelShift(
                         authorization,
                         shift.id(),
                         new CaregiverCancelShiftRequest(request.reason().strip(), false));
+                cancelledShiftIds.add(shift.id());
             } catch (HttpClientErrorException exception) {
                 if (exception.getStatusCode().value() == 422)
                     throw new BusinessException(
                             HttpStatus.UNPROCESSABLE_CONTENT,
                             "TOO_LATE_TO_CANCEL",
                             "Ca không thể tự hủy; cần gọi điều phối để đăng ký nghỉ.");
+                if (!cancelledShiftIds.isEmpty())
+                    throw new BusinessException(
+                            HttpStatus.CONFLICT,
+                            "SHIFT_TRANSFER_PARTIAL_FAILURE",
+                            "Đã hủy " + cancelledShiftIds.size() + " ca nhưng ca tiếp theo lỗi; vui lòng thử lại.");
                 throw new BusinessException(
                         HttpStatus.CONFLICT, "SHIFT_TRANSFER_FAILED", "Không thể chuyển ca đã nhận.");
             } catch (RestClientException exception) {
+                if (!cancelledShiftIds.isEmpty())
+                    throw new BusinessException(
+                            HttpStatus.SERVICE_UNAVAILABLE,
+                            "SHIFT_TRANSFER_PARTIAL_FAILURE",
+                            "Đã hủy " + cancelledShiftIds.size() + " ca nhưng mất kết nối; vui lòng thử lại.");
                 throw new BusinessException(
                         HttpStatus.SERVICE_UNAVAILABLE,
                         "BOOKING_UNAVAILABLE",
