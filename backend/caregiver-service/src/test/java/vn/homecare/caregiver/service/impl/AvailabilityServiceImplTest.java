@@ -179,13 +179,15 @@ class AvailabilityServiceImplTest {
                 .when(bookingLeave)
                 .cancelShift(org.mockito.ArgumentMatchers.eq("Bearer token"), org.mockito.ArgumentMatchers.eq(shift2), org.mockito.ArgumentMatchers.any());
 
+        when(leaves.save(org.mockito.ArgumentMatchers.any())).thenAnswer(inv -> inv.getArgument(0));
         BusinessException error = assertThrows(BusinessException.class,
                 () -> service.requestLeave(accountId, "token", new CreateLeaveRequest(from, to, "Nghỉ", true)));
 
         assertEquals("SHIFT_TRANSFER_PARTIAL_FAILURE", error.getErrorCode());
         verify(bookingLeave).cancelShift(org.mockito.ArgumentMatchers.eq("Bearer token"), org.mockito.ArgumentMatchers.eq(shift1), org.mockito.ArgumentMatchers.any());
         verify(bookingLeave).cancelShift(org.mockito.ArgumentMatchers.eq("Bearer token"), org.mockito.ArgumentMatchers.eq(shift2), org.mockito.ArgumentMatchers.any());
-        verifyNoInteractions(leaves);
+        verify(leaves).save(org.mockito.ArgumentMatchers.argThat(l -> l.getStatus() == vn.homecare.caregiver.entity.LeaveStatus.PENDING));
+        verify(leaves, org.mockito.Mockito.never()).save(org.mockito.ArgumentMatchers.argThat(l -> l.getStatus() == vn.homecare.caregiver.entity.LeaveStatus.APPROVED));
     }
 
     @Test

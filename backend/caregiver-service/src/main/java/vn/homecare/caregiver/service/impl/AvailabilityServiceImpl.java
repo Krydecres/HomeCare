@@ -165,7 +165,6 @@ public class AvailabilityServiceImpl implements AvailabilityService {
     }
 
     @Override
-    @Transactional
     public LeaveRequestResponse requestLeave(UUID accountId, String accessToken, CreateLeaveRequest request) {
         Caregiver caregiver = requireActive(accountId);
         if (!request.fromAt().isBefore(request.toAt()))
@@ -191,6 +190,13 @@ public class AvailabilityServiceImpl implements AvailabilityService {
                     HttpStatus.UNPROCESSABLE_CONTENT,
                     "TOO_LATE_TO_CANCEL",
                     "Ca sắp bắt đầu trong 2 giờ; cần gọi điều phối để đăng ký nghỉ.");
+        LeaveRequest value = new LeaveRequest();
+        value.setCaregiverId(caregiver.getId());
+        value.setFromAt(request.fromAt());
+        value.setToAt(request.toAt());
+        value.setReason(request.reason().strip());
+        value.setStatus(LeaveStatus.PENDING);
+        value = leaveRepository.save(value);
         List<UUID> cancelledShiftIds = new java.util.ArrayList<>();
         for (ShiftSummaryResponse shift : affected) {
             try {
@@ -224,11 +230,6 @@ public class AvailabilityServiceImpl implements AvailabilityService {
                         "Chưa thể kiểm tra ca đã nhận; vui lòng thử lại sau.");
             }
         }
-        LeaveRequest value = new LeaveRequest();
-        value.setCaregiverId(caregiver.getId());
-        value.setFromAt(request.fromAt());
-        value.setToAt(request.toAt());
-        value.setReason(request.reason().strip());
         value.setStatus(LeaveStatus.APPROVED);
         LeaveRequest saved = leaveRepository.save(value);
         return new LeaveRequestResponse(
