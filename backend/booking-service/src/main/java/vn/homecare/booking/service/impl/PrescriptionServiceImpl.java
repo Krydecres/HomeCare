@@ -114,7 +114,7 @@ public class PrescriptionServiceImpl implements PrescriptionService {
         boolean isOwner = booking.getCustomerId().equals(actorId);
         boolean isAssignedCaregiver = BookingActor.hasRole(jwt, "CAREGIVER")
                 && shiftRepository.findByBookingIdOrderByStartAtAsc(bookingId).stream()
-                        .anyMatch(s -> actorId.equals(s.getCaregiverId()));
+                        .anyMatch(s -> s.isAssignedToAccount(actorId));
         if (!isDispatcher && !isOwner && !isAssignedCaregiver) {
             throw new BusinessException(
                     HttpStatus.FORBIDDEN, "ACCESS_DENIED", "Bạn không có quyền xem y lệnh của đơn này.");

@@ -26,7 +26,7 @@ import vn.homecare.payment.repository.PayoutRepository;
 public class PaymentDemoConfig {
 
     private static final UUID DEMO_CUSTOMER_ID = UUID.fromString("11110000-0000-7000-8000-000000000001");
-    private static final UUID DEMO_CAREGIVER_ID = UUID.fromString("44440000-0000-7000-8000-000000000001");
+    private static final UUID DEMO_CAREGIVER_ACCOUNT_ID = UUID.fromString("11110000-0000-7000-8000-000000000004");
     private static final UUID DEMO_BOOKING_ID = UUID.fromString("66660000-0000-7000-8000-000000000003");
     private static final UUID DEMO_SHIFT_ID = UUID.fromString("77770000-0000-7000-8000-000000000003");
     private static final UUID DEMO_WALLET_ID = UUID.fromString("88880000-0000-7000-8000-000000000001");
@@ -50,7 +50,7 @@ public class PaymentDemoConfig {
                         "HCDEMO0001",
                         810_000L,
                         PaymentPurpose.BOOKING,
-                        DEMO_CAREGIVER_ID,
+                        DEMO_CAREGIVER_ACCOUNT_ID,
                         DEMO_SHIFT_ID,
                         "https://sandbox.vnpayment.vn/demo");
                 payment.markSucceeded(Instant.parse("2026-12-10T02:05:00Z"), "{\"RspCode\":\"00\",\"demo\":true}");
@@ -58,12 +58,12 @@ public class PaymentDemoConfig {
             }
 
             if (bankAccountRepository
-                    .findByOwnerTypeAndOwnerId(WalletOwnerType.CAREGIVER, DEMO_CAREGIVER_ID)
+                    .findByOwnerTypeAndOwnerId(WalletOwnerType.CAREGIVER, DEMO_CAREGIVER_ACCOUNT_ID)
                     .isEmpty()) {
                 bankAccountRepository.save(new BankAccount(
                         DEMO_BANK_ACCOUNT_ID,
                         WalletOwnerType.CAREGIVER,
-                        DEMO_CAREGIVER_ID,
+                        DEMO_CAREGIVER_ACCOUNT_ID,
                         "VCB",
                         "0123456789",
                         "NGUYEN VAN DEMO",

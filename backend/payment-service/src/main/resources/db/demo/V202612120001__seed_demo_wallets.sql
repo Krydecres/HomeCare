@@ -3,7 +3,7 @@ INSERT INTO wallets (
     id, owner_type, owner_id, pending_vnd, available_vnd, created_at, updated_at, version
 )
 VALUES
-    ('88880000-0000-7000-8000-000000000001', 'CAREGIVER', '44440000-0000-7000-8000-000000000001', 394000, 1250000, now(), now(), 0),
+    ('88880000-0000-7000-8000-000000000001', 'CAREGIVER', '11110000-0000-7000-8000-000000000004', 394000, 1250000, now(), now(), 0),
     ('88880000-0000-7000-8000-000000000002', 'PARTNER_ORG', '0193f0a2-0000-7000-8000-00000000a001', 0, 2500000, now(), now(), 0)
 ON CONFLICT (owner_type, owner_id) DO NOTHING;
 
