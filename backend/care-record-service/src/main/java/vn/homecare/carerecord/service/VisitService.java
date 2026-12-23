@@ -40,4 +40,6 @@ public interface VisitService {
     List<LocationPingResponse> getLocationPings(Jwt jwt, UUID shiftId);
 
     void handleDispatchAssigned(UUID shiftId, UUID careRecipientId);
+
+    int detectAndMarkNoShows();
 }

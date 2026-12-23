@@ -4,7 +4,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import vn.homecare.carerecord.service.VisitService;
 
-/** No-show detection: emit care.no-show-detected for scheduled visits past threshold. */
+/** No-show detection: quét Visit SCHEDULED quá giờ chưa check-in, chuyển NO_SHOW và phát care.no-show-detected. */
 @Component
 public class NoShowScheduler {
 
@@ -16,6 +16,6 @@ public class NoShowScheduler {
 
     @Scheduled(cron = "0 0/15 * * * *")
     public void detectNoShow() {
-        // Stub: full implementation requires shift time queries; deferred to follow-up.
+        visitService.detectAndMarkNoShows();
     }
 }

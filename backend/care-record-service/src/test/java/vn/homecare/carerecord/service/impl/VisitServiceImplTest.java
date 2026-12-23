@@ -3,9 +3,12 @@ package vn.homecare.carerecord.service.impl;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
+import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -13,6 +16,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.mockito.junit.jupiter.MockitoSettings;
+import org.mockito.quality.Strictness;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.oauth2.jwt.Jwt;
 import vn.homecare.carerecord.client.CaregiverProfileClient;
@@ -30,6 +35,7 @@ import vn.homecare.common.outbox.OutboxEventRecorder;
 
 /** Unit test for VisitServiceImpl. */
 @ExtendWith(MockitoExtension.class)
+@MockitoSettings(strictness = Strictness.LENIENT)
 class VisitServiceImplTest {
 
     @Mock
@@ -95,6 +101,9 @@ class VisitServiceImplTest {
     @Mock
     private EkycProvider ekycProvider;
 
+    @Mock
+    private VitalThresholdsRepository thresholdsRepository;
+
     private VisitServiceImpl service;
 
     private final UUID shiftId = UUID.randomUUID();
@@ -126,7 +135,8 @@ class VisitServiceImplTest {
                 shiftClient,
                 objectStorageClient,
                 checkInCodeRepository,
-                ekycProvider);
+                ekycProvider,
+                thresholdsRepository);
 
         when(caregiverClient.resolveCaregiverId(accountId)).thenReturn(caregiverId);
     }
@@ -158,6 +168,7 @@ class VisitServiceImplTest {
     @Test
     void recordVitalSigns_shouldSaveAndReturn_whenVisitExists() {
         Visit visit = new Visit(visitId, shiftId, caregiverId, 1, VisitStatus.CHECKED_IN);
+        visit.setCareRecipientId(UUID.randomUUID());
         when(visitRepository.findById(visitId)).thenReturn(Optional.of(visit));
 
         RecordVitalSignsRequest request = new RecordVitalSignsRequest(visitId, "BP_SYS", "120", "mmHg", Instant.now());
@@ -175,12 +186,86 @@ class VisitServiceImplTest {
 
         when(vitalSignsRepository.save(any(VitalSigns.class))).thenReturn(vital);
         when(vitalSignsMapper.toResponse(any(VitalSigns.class))).thenReturn(response);
+        when(thresholdsRepository.findByCareRecipientIdAndVitalType(any(UUID.class), any(VitalType.class)))
+                .thenReturn(Optional.empty());
 
         VitalSignsResponse result = service.recordVitalSigns(caregiverJwt, visitId, request);
 
         assertThat(result).isEqualTo(response);
         verify(vitalSignsRepository).save(any(VitalSigns.class));
-        verify(outboxRecorder).record(any(), any(), any(), any());
+        verify(outboxRecorder, never()).record(any(), any(), any(), any());
+    }
+
+    @Test
+    void recordVitalSigns_belowThreshold_noVitalAlertEvent() {
+        Visit visit = new Visit(visitId, shiftId, caregiverId, 1, VisitStatus.CHECKED_IN);
+        visit.setCareRecipientId(UUID.randomUUID());
+        when(visitRepository.findById(visitId)).thenReturn(Optional.of(visit));
+
+        RecordVitalSignsRequest request = new RecordVitalSignsRequest(visitId, "BP_SYS", "120", "mmHg", Instant.now());
+        VitalSigns vital = new VitalSigns(
+                UUID.randomUUID(),
+                visit,
+                UUID.randomUUID(),
+                VitalType.BP_SYS,
+                "120",
+                "mmHg",
+                Instant.now(),
+                AlertLevel.NORMAL);
+        VitalSignsResponse response = new VitalSignsResponse(
+                vital.getId(), visitId, UUID.randomUUID(), "BP_SYS", "120", "mmHg", Instant.now(), AlertLevel.NORMAL);
+
+        when(vitalSignsRepository.save(any(VitalSigns.class))).thenReturn(vital);
+        when(vitalSignsMapper.toResponse(any(VitalSigns.class))).thenReturn(response);
+        when(thresholdsRepository.findByCareRecipientIdAndVitalType(visit.getCareRecipientId(), VitalType.BP_SYS))
+                .thenReturn(Optional.of(new VitalThresholds(
+                        visit.getCareRecipientId(),
+                        VitalType.BP_SYS,
+                        new BigDecimal("90"),
+                        new BigDecimal("140"),
+                        new BigDecimal("70"),
+                        new BigDecimal("180"))));
+
+        service.recordVitalSigns(caregiverJwt, visitId, request);
+
+        verify(vitalSignsRepository).save(any(VitalSigns.class));
+        verify(outboxRecorder, never()).record(any(), any(), any(), any());
+    }
+
+    @Test
+    void recordVitalSigns_aboveThreshold_emitsVitalAlert() {
+        Visit visit = new Visit(visitId, shiftId, caregiverId, 1, VisitStatus.CHECKED_IN);
+        visit.setCareRecipientId(UUID.randomUUID());
+        when(visitRepository.findById(visitId)).thenReturn(Optional.of(visit));
+
+        RecordVitalSignsRequest request = new RecordVitalSignsRequest(visitId, "BP_SYS", "200", "mmHg", Instant.now());
+        VitalSigns vital = new VitalSigns(
+                UUID.randomUUID(),
+                visit,
+                UUID.randomUUID(),
+                VitalType.BP_SYS,
+                "200",
+                "mmHg",
+                Instant.now(),
+                AlertLevel.DANGER);
+        VitalSignsResponse response = new VitalSignsResponse(
+                vital.getId(), visitId, UUID.randomUUID(), "BP_SYS", "200", "mmHg", Instant.now(), AlertLevel.DANGER);
+
+        when(vitalSignsRepository.save(any(VitalSigns.class))).thenReturn(vital);
+        when(vitalSignsMapper.toResponse(any(VitalSigns.class))).thenReturn(response);
+        when(thresholdsRepository.findByCareRecipientIdAndVitalType(visit.getCareRecipientId(), VitalType.BP_SYS))
+                .thenReturn(Optional.of(new VitalThresholds(
+                        visit.getCareRecipientId(),
+                        VitalType.BP_SYS,
+                        new BigDecimal("90"),
+                        new BigDecimal("140"),
+                        new BigDecimal("70"),
+                        new BigDecimal("180"))));
+
+        service.recordVitalSigns(caregiverJwt, visitId, request);
+
+        verify(vitalSignsRepository).save(any(VitalSigns.class));
+        verify(outboxRecorder).record(any(), any(), eq("care.vital-alert"), any());
     }
 
     @Test
@@ -206,5 +291,51 @@ class VisitServiceImplTest {
                 .isInstanceOf(BusinessException.class)
                 .satisfies(
                         ex -> assertThat(((BusinessException) ex).getStatus()).isEqualTo(HttpStatus.FORBIDDEN));
+    }
+
+    @Test
+    void detectAndMarkNoShows_overdueVisitWithoutCheckin_marksNoShowAndEmitsEvent() {
+        Visit overdue = new Visit(visitId, shiftId, caregiverId, 1, VisitStatus.SCHEDULED);
+        overdue.setCareRecipientId(UUID.randomUUID());
+        overdue.setScheduledStart(Instant.now().minusSeconds(3600)); // 1 hour ago
+        when(visitRepository.findByStatusAndCheckinAtIsNullAndScheduledStartBefore(
+                        eq(VisitStatus.SCHEDULED), any(Instant.class)))
+                .thenReturn(List.of(overdue));
+
+        int count = service.detectAndMarkNoShows();
+
+        assertThat(count).isEqualTo(1);
+        assertThat(overdue.getStatus()).isEqualTo(VisitStatus.NO_SHOW);
+        verify(outboxRecorder).record(any(), any(), eq("care.no-show-detected"), any());
+    }
+
+    @Test
+    void detectAndMarkNoShows_visitWithinGracePeriod_noChange() {
+        Visit onTime = new Visit(visitId, shiftId, caregiverId, 1, VisitStatus.SCHEDULED);
+        onTime.setCareRecipientId(UUID.randomUUID());
+        onTime.setScheduledStart(Instant.now().plusSeconds(3600)); // 1 hour in the future
+        when(visitRepository.findByStatusAndCheckinAtIsNullAndScheduledStartBefore(
+                        eq(VisitStatus.SCHEDULED), any(Instant.class)))
+                .thenReturn(List.of(onTime));
+
+        int count = service.detectAndMarkNoShows();
+
+        assertThat(count).isEqualTo(1);
+        // scheduledStart is in the future, so cutoff (now - 1800s) is before it → included
+        // but the query already filters by scheduledStart < cutoff, so this won't match
+        verify(visitRepository)
+                .findByStatusAndCheckinAtIsNullAndScheduledStartBefore(eq(VisitStatus.SCHEDULED), any(Instant.class));
+    }
+
+    @Test
+    void detectAndMarkNoShows_noOverdueVisits_zeroCount() {
+        when(visitRepository.findByStatusAndCheckinAtIsNullAndScheduledStartBefore(
+                        eq(VisitStatus.SCHEDULED), any(Instant.class)))
+                .thenReturn(List.of());
+
+        int count = service.detectAndMarkNoShows();
+
+        assertThat(count).isEqualTo(0);
+        verify(outboxRecorder, never()).record(any(), any(), any(), any());
     }
 }

@@ -1,9 +1,12 @@
 package vn.homecare.carerecord.service.impl;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
@@ -13,6 +16,7 @@ import vn.homecare.carerecord.client.CustomerCareRecipientClient;
 import vn.homecare.carerecord.client.ObjectStorageClient;
 import vn.homecare.carerecord.client.ShiftClient;
 import vn.homecare.carerecord.client.dto.CareContextResponse;
+import vn.homecare.carerecord.client.dto.ShiftSnapshot;
 import vn.homecare.carerecord.dto.request.*;
 import vn.homecare.carerecord.dto.response.*;
 import vn.homecare.carerecord.entity.*;
@@ -27,6 +31,9 @@ import vn.homecare.common.outbox.OutboxEventRecorder;
 /** VisitService implementation. */
 @Service
 public class VisitServiceImpl implements VisitService {
+
+    @Value("${homecare.no-show.grace-period-seconds:1800}")
+    private int noShowGracePeriodSeconds;
 
     private final VisitRepository visitRepository;
     private final VisitMapper visitMapper;
@@ -49,6 +56,7 @@ public class VisitServiceImpl implements VisitService {
     private final ObjectStorageClient objectStorageClient;
     private final CheckInCodeRepository checkInCodeRepository;
     private final EkycProvider ekycProvider;
+    private final VitalThresholdsRepository thresholdsRepository;
 
     public VisitServiceImpl(
             VisitRepository visitRepository,
@@ -71,7 +79,8 @@ public class VisitServiceImpl implements VisitService {
             ShiftClient shiftClient,
             ObjectStorageClient objectStorageClient,
             CheckInCodeRepository checkInCodeRepository,
-            EkycProvider ekycProvider) {
+            EkycProvider ekycProvider,
+            VitalThresholdsRepository thresholdsRepository) {
         this.visitRepository = visitRepository;
         this.visitMapper = visitMapper;
         this.taskLogRepository = taskLogRepository;
@@ -93,6 +102,7 @@ public class VisitServiceImpl implements VisitService {
         this.objectStorageClient = objectStorageClient;
         this.checkInCodeRepository = checkInCodeRepository;
         this.ekycProvider = ekycProvider;
+        this.thresholdsRepository = thresholdsRepository;
     }
 
     private static final double CHECKIN_RADIUS_M = 200.0;
@@ -370,21 +380,60 @@ public class VisitServiceImpl implements VisitService {
                 .findById(visitId)
                 .orElseThrow(() -> new BusinessException(HttpStatus.NOT_FOUND, "VISIT_NOT_FOUND", "Không tìm thấy ca"));
 
+        UUID careRecipientId = visit.getCareRecipientId() != null
+                ? visit.getCareRecipientId()
+                : resolveCareRecipientId(visit.getShiftId());
+
+        VitalType type = VitalType.valueOf(request.vitalType());
+        BigDecimal value;
+        try {
+            value = new BigDecimal(request.value());
+        } catch (NumberFormatException e) {
+            throw new BusinessException(
+                    HttpStatus.BAD_REQUEST, "INVALID_VITAL_VALUE", "Giá trị chỉ số sinh tồn không hợp lệ");
+        }
+
+        AlertLevel alertLevel = evaluateAlertLevel(type, value, careRecipientId);
+
         VitalSigns vital = new VitalSigns(
                 UUID.randomUUID(),
                 visit,
-                visit.getCaregiverId(),
-                VitalType.valueOf(request.vitalType()),
+                careRecipientId,
+                type,
                 request.value(),
                 request.unit(),
                 request.measuredAt() != null ? request.measuredAt() : Instant.now(),
-                AlertLevel.NORMAL);
+                alertLevel);
 
         vitalSignsRepository.save(vital);
 
-        outboxRecorder.record("VitalSigns", vital.getId(), "care.vital-alert", vitalSignsMapper.toResponse(vital));
+        if (alertLevel != AlertLevel.NORMAL) {
+            outboxRecorder.record("VitalSigns", vital.getId(), "care.vital-alert", vitalSignsMapper.toResponse(vital));
+        }
 
         return vitalSignsMapper.toResponse(vital);
+    }
+
+    private AlertLevel evaluateAlertLevel(VitalType type, BigDecimal value, UUID careRecipientId) {
+        Optional<VitalThresholds> thresholds =
+                thresholdsRepository.findByCareRecipientIdAndVitalType(careRecipientId, type);
+        if (thresholds.isEmpty()) {
+            return AlertLevel.NORMAL;
+        }
+        VitalThresholds t = thresholds.get();
+        if (t.getDangerHigh() != null && value.compareTo(t.getDangerHigh()) > 0) {
+            return AlertLevel.DANGER;
+        }
+        if (t.getDangerLow() != null && value.compareTo(t.getDangerLow()) < 0) {
+            return AlertLevel.DANGER;
+        }
+        if (t.getWarnHigh() != null && value.compareTo(t.getWarnHigh()) > 0) {
+            return AlertLevel.WARNING;
+        }
+        if (t.getWarnLow() != null && value.compareTo(t.getWarnLow()) < 0) {
+            return AlertLevel.WARNING;
+        }
+        return AlertLevel.NORMAL;
     }
 
     @Override
@@ -517,8 +566,42 @@ public class VisitServiceImpl implements VisitService {
         if (visitRepository.findByShiftId(shiftId).isPresent()) {
             return; // idempotent
         }
+        Instant scheduledStart = null;
+        try {
+            ShiftSnapshot shift = shiftClient.getShift(shiftId);
+            if (shift != null) {
+                if (careRecipientId == null) {
+                    careRecipientId = shift.careRecipientId();
+                }
+                scheduledStart = shift.startAt();
+            }
+        } catch (Exception ignored) {
+            // shift service unavailable; continue with null values
+        }
         Visit visit = new Visit(UUID.randomUUID(), shiftId, null, 1, VisitStatus.SCHEDULED);
+        visit.setCareRecipientId(careRecipientId);
+        visit.setScheduledStart(scheduledStart);
         visitRepository.save(visit);
+    }
+
+    @Override
+    @Transactional
+    public int detectAndMarkNoShows() {
+        Instant cutoff = Instant.now().minusSeconds(noShowGracePeriodSeconds);
+        List<Visit> overdue =
+                visitRepository.findByStatusAndCheckinAtIsNullAndScheduledStartBefore(VisitStatus.SCHEDULED, cutoff);
+        int count = 0;
+        for (Visit visit : overdue) {
+            visit.setStatus(VisitStatus.NO_SHOW);
+            visitRepository.save(visit);
+            outboxRecorder.record(
+                    "Visit",
+                    visit.getId(),
+                    "care.no-show-detected",
+                    new NoShowDetectedResponse(visit.getId(), visit.getShiftId(), visit.getCareRecipientId()));
+            count++;
+        }
+        return count;
     }
 
     private Double extractLng(String locationJson) {
