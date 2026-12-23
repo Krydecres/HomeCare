@@ -17,6 +17,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.oauth2.jwt.Jwt;
 import vn.homecare.carerecord.client.CaregiverProfileClient;
 import vn.homecare.carerecord.client.CustomerCareRecipientClient;
+import vn.homecare.carerecord.client.ShiftClient;
 import vn.homecare.carerecord.client.dto.CaregiverIdResponse;
 import vn.homecare.carerecord.dto.request.*;
 import vn.homecare.carerecord.dto.response.*;
@@ -83,6 +84,9 @@ class VisitServiceImplTest {
     private CustomerCareRecipientClient customerClient;
 
     @Mock
+    private ShiftClient shiftClient;
+
+    @Mock
     private CheckInCodeRepository checkInCodeRepository;
 
     @Mock
@@ -116,6 +120,7 @@ class VisitServiceImplTest {
                 outboxRecorder,
                 caregiverClient,
                 customerClient,
+                shiftClient,
                 checkInCodeRepository,
                 ekycProvider);
 

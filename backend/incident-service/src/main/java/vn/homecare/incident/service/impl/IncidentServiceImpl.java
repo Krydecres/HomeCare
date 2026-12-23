@@ -12,7 +12,7 @@ import vn.homecare.common.exception.BusinessException;
 import vn.homecare.common.outbox.OutboxEventRecorder;
 import vn.homecare.incident.client.CaregiverProfileClient;
 import vn.homecare.incident.client.CustomerCareRecipientClient;
-import vn.homecare.incident.client.dto.CareRecipientOwnershipResponse;
+import vn.homecare.incident.client.dto.CareContextResponse;
 import vn.homecare.incident.dto.request.*;
 import vn.homecare.incident.dto.response.*;
 import vn.homecare.incident.entity.*;
@@ -67,8 +67,8 @@ public class IncidentServiceImpl implements IncidentService {
 
     private boolean isOwnedByAccount(UUID careRecipientId, Jwt jwt) {
         try {
-            CareRecipientOwnershipResponse owned = customerClient.checkOwnership(careRecipientId);
-            return owned != null && owned.owned();
+            CareContextResponse ctx = customerClient.checkOwnership(careRecipientId);
+            return ctx != null && ctx.customerAccountId().equals(accountId(jwt));
         } catch (Exception e) {
             return false;
         }
@@ -80,8 +80,8 @@ public class IncidentServiceImpl implements IncidentService {
 
     private void requireCareRecipientOwned(Jwt jwt, UUID careRecipientId) {
         if (isCustomerOrElder(jwt)) {
-            CareRecipientOwnershipResponse owned = customerClient.checkOwnership(careRecipientId);
-            if (owned == null || !owned.owned()) {
+            CareContextResponse ctx = customerClient.checkOwnership(careRecipientId);
+            if (ctx == null || !ctx.customerAccountId().equals(accountId(jwt))) {
                 throw new BusinessException(
                         HttpStatus.FORBIDDEN,
                         "CARE_RECIPIENT_NOT_OWNED",

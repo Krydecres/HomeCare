@@ -16,7 +16,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.oauth2.jwt.Jwt;
 import vn.homecare.carerecord.client.CaregiverProfileClient;
 import vn.homecare.carerecord.client.CustomerCareRecipientClient;
-import vn.homecare.carerecord.client.dto.CareRecipientOwnershipResponse;
+import vn.homecare.carerecord.client.dto.CareContextResponse;
 import vn.homecare.carerecord.dto.request.ProposeCarePlanChangeRequest;
 import vn.homecare.carerecord.dto.request.UpsertCarePlanRequest;
 import vn.homecare.carerecord.dto.response.CarePlanResponse;
@@ -76,7 +76,10 @@ class CarePlanServiceImplTest {
         CarePlan plan = new CarePlan(careRecipientId, 1, CarePlanStatus.ACTIVE, Instant.now());
         CarePlanResponse response = new CarePlanResponse(careRecipientId, 1, "ACTIVE", null);
 
-        when(customerClient.checkOwnership(careRecipientId)).thenReturn(new CareRecipientOwnershipResponse(true));
+        when(customerClient.checkOwnership(careRecipientId))
+                .thenReturn(new CareContextResponse(
+                        null, null, accountId, null, null, null, null, null, false, false, false, false, null, null,
+                        null, null, null, null, false, null, null, null, null, null, null, null));
         when(carePlanRepository.findTopByCareRecipientIdOrderByPlanVersionDesc(careRecipientId))
                 .thenReturn(java.util.Optional.of(plan));
         when(carePlanMapper.toResponse(plan)).thenReturn(response);
@@ -90,7 +93,34 @@ class CarePlanServiceImplTest {
 
     @Test
     void getCarePlan_shouldThrow403_whenCustomerDoesNotOwn() {
-        when(customerClient.checkOwnership(careRecipientId)).thenReturn(new CareRecipientOwnershipResponse(false));
+        when(customerClient.checkOwnership(careRecipientId))
+                .thenReturn(new CareContextResponse(
+                        null,
+                        null,
+                        UUID.randomUUID(),
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        false,
+                        false,
+                        false,
+                        false,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        false,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null));
 
         assertThatThrownBy(() -> service.getCarePlan(customerJwt, careRecipientId))
                 .isInstanceOf(BusinessException.class)
@@ -105,7 +135,10 @@ class CarePlanServiceImplTest {
         CarePlanResponse response = new CarePlanResponse(careRecipientId, 1, "DRAFT", null);
         EventEnvelope<CarePlanResponse> envelope = mock(EventEnvelope.class);
 
-        when(customerClient.checkOwnership(careRecipientId)).thenReturn(new CareRecipientOwnershipResponse(true));
+        when(customerClient.checkOwnership(careRecipientId))
+                .thenReturn(new CareContextResponse(
+                        null, null, accountId, null, null, null, null, null, false, false, false, false, null, null,
+                        null, null, null, null, false, null, null, null, null, null, null, null));
         when(carePlanRepository.findTopByCareRecipientIdOrderByPlanVersionDesc(careRecipientId))
                 .thenReturn(java.util.Optional.empty());
         when(carePlanMapper.toResponse(any())).thenReturn(response);

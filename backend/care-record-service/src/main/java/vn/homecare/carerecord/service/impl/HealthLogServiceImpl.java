@@ -8,7 +8,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import vn.homecare.carerecord.client.CaregiverProfileClient;
 import vn.homecare.carerecord.client.CustomerCareRecipientClient;
-import vn.homecare.carerecord.client.dto.CareRecipientOwnershipResponse;
+import vn.homecare.carerecord.client.ShiftClient;
+import vn.homecare.carerecord.client.dto.CareContextResponse;
 import vn.homecare.carerecord.dto.request.HealthLogRequest;
 import vn.homecare.carerecord.dto.response.HealthLogResponse;
 import vn.homecare.carerecord.dto.response.LiveVisitResponse;
@@ -31,18 +32,21 @@ public class HealthLogServiceImpl implements HealthLogService {
     private final VisitService visitService;
     private final CustomerCareRecipientClient customerClient;
     private final CaregiverProfileClient caregiverClient;
+    private final ShiftClient shiftClient;
 
     public HealthLogServiceImpl(
             VisitRepository visitRepository,
             VitalSignsRepository vitalSignsRepository,
             VisitService visitService,
             CustomerCareRecipientClient customerClient,
-            CaregiverProfileClient caregiverClient) {
+            CaregiverProfileClient caregiverClient,
+            ShiftClient shiftClient) {
         this.visitRepository = visitRepository;
         this.vitalSignsRepository = vitalSignsRepository;
         this.visitService = visitService;
         this.customerClient = customerClient;
         this.caregiverClient = caregiverClient;
+        this.shiftClient = shiftClient;
     }
 
     private UUID accountId(Jwt jwt) {
@@ -59,8 +63,8 @@ public class HealthLogServiceImpl implements HealthLogService {
 
     private void requireCareRecipientOwned(Jwt jwt, UUID careRecipientId) {
         if (isCustomerOrElder(jwt)) {
-            CareRecipientOwnershipResponse owned = customerClient.checkOwnership(careRecipientId);
-            if (owned == null || !owned.owned()) {
+            CareContextResponse ctx = customerClient.checkOwnership(careRecipientId);
+            if (ctx == null || !ctx.customerAccountId().equals(accountId(jwt))) {
                 throw new BusinessException(
                         HttpStatus.FORBIDDEN,
                         "CARE_RECIPIENT_NOT_OWNED",
@@ -99,6 +103,9 @@ public class HealthLogServiceImpl implements HealthLogService {
                 throw new BusinessException(
                         HttpStatus.FORBIDDEN, "SHIFT_NOT_ASSIGNED_TO_YOU", "Ca không được giao cho bạn");
             }
+        } else if (isCustomerOrElder(jwt)) {
+            UUID careRecipientId = resolveCareRecipientId(shiftId);
+            requireCareRecipientOwned(jwt, careRecipientId);
         }
 
         return new LiveVisitResponse(
@@ -112,6 +119,14 @@ public class HealthLogServiceImpl implements HealthLogService {
                 null,
                 null,
                 visit.getUpdatedAt());
+    }
+
+    private UUID resolveCareRecipientId(UUID shiftId) {
+        var shift = shiftClient.getShift(shiftId);
+        if (shift == null || shift.careRecipientId() == null) {
+            throw new BusinessException(HttpStatus.NOT_FOUND, "SHIFT_NOT_FOUND", "Không tìm thấy ca");
+        }
+        return shift.careRecipientId();
     }
 
     @Override

@@ -10,7 +10,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import vn.homecare.carerecord.client.CaregiverProfileClient;
 import vn.homecare.carerecord.client.CustomerCareRecipientClient;
-import vn.homecare.carerecord.client.dto.CareRecipientOwnershipResponse;
+import vn.homecare.carerecord.client.ShiftClient;
+import vn.homecare.carerecord.client.dto.CareContextResponse;
 import vn.homecare.carerecord.dto.request.*;
 import vn.homecare.carerecord.dto.response.*;
 import vn.homecare.carerecord.entity.*;
@@ -43,6 +44,7 @@ public class VisitServiceImpl implements VisitService {
     private final OutboxEventRecorder outboxRecorder;
     private final CaregiverProfileClient caregiverClient;
     private final CustomerCareRecipientClient customerClient;
+    private final ShiftClient shiftClient;
     private final CheckInCodeRepository checkInCodeRepository;
     private final EkycProvider ekycProvider;
 
@@ -64,6 +66,7 @@ public class VisitServiceImpl implements VisitService {
             OutboxEventRecorder outboxRecorder,
             CaregiverProfileClient caregiverClient,
             CustomerCareRecipientClient customerClient,
+            ShiftClient shiftClient,
             CheckInCodeRepository checkInCodeRepository,
             EkycProvider ekycProvider) {
         this.visitRepository = visitRepository;
@@ -83,6 +86,7 @@ public class VisitServiceImpl implements VisitService {
         this.outboxRecorder = outboxRecorder;
         this.caregiverClient = caregiverClient;
         this.customerClient = customerClient;
+        this.shiftClient = shiftClient;
         this.checkInCodeRepository = checkInCodeRepository;
         this.ekycProvider = ekycProvider;
     }
@@ -161,13 +165,36 @@ public class VisitServiceImpl implements VisitService {
 
     private void requireCareRecipientOwned(Jwt jwt, UUID careRecipientId) {
         if (isCustomerOrElder(jwt)) {
-            CareRecipientOwnershipResponse owned = customerClient.checkOwnership(careRecipientId);
-            if (owned == null || !owned.owned()) {
+            CareContextResponse ctx = customerClient.checkOwnership(careRecipientId);
+            if (ctx == null || !ctx.customerAccountId().equals(accountId(jwt))) {
                 throw new BusinessException(
                         HttpStatus.FORBIDDEN,
                         "CARE_RECIPIENT_NOT_OWNED",
                         "Tài khoản không phải chủ/giám hộ của người được chăm sóc " + careRecipientId);
             }
+        }
+    }
+
+    private UUID resolveCareRecipientId(UUID shiftId) {
+        try {
+            var shift = shiftClient.getShift(shiftId);
+            if (shift == null || shift.careRecipientId() == null) {
+                throw new BusinessException(HttpStatus.NOT_FOUND, "SHIFT_NOT_FOUND", "Không tìm thấy ca");
+            }
+            return shift.careRecipientId();
+        } catch (BusinessException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new BusinessException(
+                    HttpStatus.SERVICE_UNAVAILABLE,
+                    "SHIFT_SERVICE_UNAVAILABLE",
+                    "Không thể tra cứu ca từ booking-service");
+        }
+    }
+
+    private void requireCareRecipientOwnedByShift(Jwt jwt, UUID shiftId) {
+        if (isCustomerOrElder(jwt)) {
+            requireCareRecipientOwned(jwt, resolveCareRecipientId(shiftId));
         }
     }
 
@@ -274,6 +301,8 @@ public class VisitServiceImpl implements VisitService {
 
         if (isCaregiver(jwt)) {
             requireCaregiverOwnsShift(jwt, shiftId);
+        } else {
+            requireCareRecipientOwnedByShift(jwt, shiftId);
         }
 
         String code = String.format("%06d", (int) (Math.random() * 1_000_000));
@@ -455,6 +484,8 @@ public class VisitServiceImpl implements VisitService {
 
         if (isCaregiver(jwt)) {
             requireCaregiverOwnsShift(jwt, shiftId);
+        } else {
+            requireCareRecipientOwnedByShift(jwt, shiftId);
         }
 
         return locationPingRepository.findByShiftIdOrderByRecordedAtDesc(shiftId).stream()

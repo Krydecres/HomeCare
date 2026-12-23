@@ -8,7 +8,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import vn.homecare.carerecord.client.CaregiverProfileClient;
 import vn.homecare.carerecord.client.CustomerCareRecipientClient;
-import vn.homecare.carerecord.client.dto.CareRecipientOwnershipResponse;
+import vn.homecare.carerecord.client.dto.CareContextResponse;
 import vn.homecare.carerecord.dto.request.UpdateVitalThresholdsRequest;
 import vn.homecare.carerecord.dto.response.VitalThresholdsResponse;
 import vn.homecare.carerecord.entity.VitalThresholds;
@@ -49,8 +49,8 @@ public class VitalThresholdsServiceImpl implements VitalThresholdsService {
 
     private void requireCareRecipientOwned(Jwt jwt, UUID careRecipientId) {
         if (isCustomerOrElder(jwt)) {
-            CareRecipientOwnershipResponse owned = customerClient.checkOwnership(careRecipientId);
-            if (owned == null || !owned.owned()) {
+            CareContextResponse ctx = customerClient.checkOwnership(careRecipientId);
+            if (ctx == null || !ctx.customerAccountId().equals(CareRecordActor.accountId(jwt))) {
                 throw new BusinessException(
                         HttpStatus.FORBIDDEN,
                         "CARE_RECIPIENT_NOT_OWNED",
