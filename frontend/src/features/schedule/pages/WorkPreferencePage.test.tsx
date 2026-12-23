@@ -1,4 +1,5 @@
 import { screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -46,5 +47,50 @@ describe('WorkPreferencePage (WF-N-13)', () => {
     expect(screen.queryByText('Điều dưỡng chuyên môn')).not.toBeInTheDocument();
     expect(screen.getByRole('checkbox', { name: 'Chăm sóc cơ bản' })).toBeChecked();
     expect(screen.getByTestId('map-picker')).toBeInTheDocument();
+  });
+
+  it('sends the current device location when enabling urgent availability', async () => {
+    const sent: unknown[] = [];
+    server.use(
+      http.put('*/api/v1/caregivers/me/urgent-availability', async ({ request }) => {
+        sent.push(await request.json());
+        return HttpResponse.json({ enabled: true });
+      }),
+    );
+    const getCurrentPosition = vi.fn((success: PositionCallback) =>
+      success({ coords: { latitude: 11.11, longitude: 107.22 } } as GeolocationPosition),
+    );
+    vi.stubGlobal('navigator', {
+      ...navigator,
+      geolocation: { getCurrentPosition },
+    });
+    try {
+      renderRoute('/caregiver/work-preferences');
+      await screen.findByText('Chăm sóc cơ bản');
+      await userEvent.click(screen.getByRole('switch', { name: 'Tắt nhận ca gấp' }));
+      expect(await screen.findByRole('switch', { name: 'Bật nhận ca gấp' })).toBeChecked();
+      expect(screen.getByText('Đang chia sẻ vị trí')).toBeInTheDocument();
+      expect(sent).toEqual([{ enabled: true, latitude: 11.11, longitude: 107.22 }]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('shows permission status and guide when geolocation is denied', async () => {
+    const getCurrentPosition = vi.fn((_success: PositionCallback, error?: PositionErrorCallback | null) =>
+      error?.({ code: 1, message: 'Denied' } as GeolocationPositionError),
+    );
+    vi.stubGlobal('navigator', {
+      ...navigator,
+      geolocation: { getCurrentPosition },
+    });
+    try {
+      renderRoute('/caregiver/work-preferences');
+      await screen.findByText('Chăm sóc cơ bản');
+      await userEvent.click(screen.getByRole('switch', { name: 'Tắt nhận ca gấp' }));
+      expect(await screen.findByText(/Chưa cấp quyền/)).toBeInTheDocument();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

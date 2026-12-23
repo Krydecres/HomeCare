@@ -72,11 +72,11 @@ export function WorkPreferencePage() {
       }),
   });
   const urgentMutation = useMutation({
-    mutationFn: (enabled: boolean) =>
+    mutationFn: ({ enabled, latitude, longitude }: { enabled: boolean; latitude?: number; longitude?: number }) =>
       caregiverApi.put('/api/v1/caregivers/me/urgent-availability', {
         enabled,
-        latitude: enabled ? Number(latitude) : null,
-        longitude: enabled ? Number(longitude) : null,
+        latitude: enabled ? latitude : null,
+        longitude: enabled ? longitude : null,
       }),
   });
 
@@ -114,12 +114,47 @@ export function WorkPreferencePage() {
   };
 
   const toggleUrgent = (enabled: boolean) => {
-    if (enabled && (!latitude || !longitude)) {
-      requestCurrentLocation();
+    if (!enabled) {
+      urgentMutation.mutate({ enabled: false }, { onSuccess: () => setUrgentEnabled(false) });
       return;
     }
-    urgentMutation.mutate(enabled, { onSuccess: () => setUrgentEnabled(enabled) });
+    if (!navigator.geolocation) {
+      setLocationError(true);
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        setLocationError(false);
+        urgentMutation.mutate(
+          {
+            enabled: true,
+            latitude: position.coords.latitude,
+            longitude: position.coords.longitude,
+          },
+          { onSuccess: () => setUrgentEnabled(true) },
+        );
+      },
+      () => setLocationError(true),
+    );
   };
+
+  useEffect(() => {
+    if (!urgentEnabled) return;
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState !== 'visible' || !navigator.geolocation) return;
+      navigator.geolocation.getCurrentPosition(
+        (position) => {
+          void caregiverApi.post('/api/v1/caregivers/me/urgent-availability/heartbeat', {
+            enabled: true,
+            latitude: position.coords.latitude,
+            longitude: position.coords.longitude,
+          });
+        },
+        () => setLocationError(true),
+      );
+    }, 5 * 60 * 1000);
+    return () => window.clearInterval(intervalId);
+  }, [urgentEnabled]);
 
   return (
     <CaregiverPageFrame title={t('caregiver.workAreaTitle')}>
@@ -213,6 +248,16 @@ export function WorkPreferencePage() {
           onCheckedChange={toggleUrgent}
           label={urgentEnabled ? t('caregiver.urgentOn') : t('caregiver.urgentOff')}
         />
+        {urgentEnabled && (
+          <p className="m-0 text-hc-caption font-semibold text-hc-success">
+            {t('caregiver.sharingLocation')}
+          </p>
+        )}
+        {locationError && (
+          <p role="alert" className="m-0 text-hc-caption text-hc-danger">
+            {t('caregiver.locationPermissionStatus')}: {t('caregiver.locationPermission')}
+          </p>
+        )}
       </CaregiverPanel>
       <HcSnackbar
         open={areaMutation.isSuccess || urgentMutation.isSuccess}
