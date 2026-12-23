@@ -23,6 +23,7 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.testcontainers.containers.GenericContainer;
+import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -58,7 +59,8 @@ class CareRecordIntegrationTest {
     static final GenericContainer<?> MINIO = new GenericContainer<>(DockerImageName.parse("minio/minio:latest"))
             .withEnv("MINIO_ROOT_USER", "minioadmin")
             .withEnv("MINIO_ROOT_PASSWORD", "minioadmin")
-            .withExposedPorts(9000);
+            .withExposedPorts(9000)
+            .waitingFor(Wait.forListeningPort());
 
     @DynamicPropertySource
     static void properties(DynamicPropertyRegistry registry) {
@@ -100,11 +102,27 @@ class CareRecordIntegrationTest {
 
     @BeforeEach
     void createBucket() {
-        boolean exists =
-                s3Client.listBuckets().buckets().stream().anyMatch(b -> b.name().equals(TEST_BUCKET));
-        if (!exists) {
-            s3Client.createBucket(
-                    CreateBucketRequest.builder().bucket(TEST_BUCKET).build());
+        int retries = 3;
+        for (int i = 0; i < retries; i++) {
+            try {
+                boolean exists = s3Client.listBuckets().buckets().stream()
+                        .anyMatch(b -> b.name().equals(TEST_BUCKET));
+                if (!exists) {
+                    s3Client.createBucket(
+                            CreateBucketRequest.builder().bucket(TEST_BUCKET).build());
+                }
+                return;
+            } catch (Exception e) {
+                if (i == retries - 1) {
+                    throw e;
+                }
+                try {
+                    Thread.sleep(1000);
+                } catch (InterruptedException ie) {
+                    Thread.currentThread().interrupt();
+                    throw new RuntimeException(ie);
+                }
+            }
         }
     }
 
