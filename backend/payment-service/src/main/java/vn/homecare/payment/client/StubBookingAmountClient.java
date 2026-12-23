@@ -42,6 +42,8 @@ public class StubBookingAmountClient implements BookingAmountClient {
                 Instant.now(),
                 "COMPLETED",
                 UUID.randomUUID(),
+                UUID.randomUUID(),
+                null,
                 null,
                 500_000L,
                 2,

@@ -185,7 +185,7 @@ public class PaymentServiceImpl implements PaymentService {
                 PaymentGatewayType.valueOf(request.gateway()),
                 request.amountVnd(),
                 PaymentPurpose.TIP,
-                shift.caregiverId(),
+                shift.effectiveCaregiverAccountId(),
                 shift.id(),
                 "Tip nhan vien ca " + shift.shiftCode(),
                 request.returnUrl(),

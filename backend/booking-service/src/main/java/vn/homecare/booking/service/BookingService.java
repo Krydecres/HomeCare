@@ -33,7 +33,16 @@ public interface BookingService {
 
     void handlePaymentFailed(UUID bookingId, String reason);
 
-    void handleDispatchAssigned(UUID shiftId, UUID caregiverId, UUID backupCaregiverId);
+    default void handleDispatchAssigned(UUID shiftId, UUID caregiverId, UUID backupCaregiverId) {
+        handleDispatchAssigned(shiftId, caregiverId, caregiverId, backupCaregiverId, backupCaregiverId);
+    }
+
+    void handleDispatchAssigned(
+            UUID shiftId,
+            UUID caregiverId,
+            UUID caregiverAccountId,
+            UUID backupCaregiverId,
+            UUID backupCaregiverAccountId);
 
     void handleDispatchNoMatch(UUID bookingId, UUID shiftId);
 

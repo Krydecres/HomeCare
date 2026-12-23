@@ -21,7 +21,8 @@ public interface ShiftRepository extends JpaRepository<Shift, UUID> {
 
     @Query("""
             SELECT s FROM Shift s
-            WHERE s.caregiverId = :caregiverId
+            WHERE (s.caregiverAccountId = :caregiverId
+                   OR (s.caregiverAccountId IS NULL AND s.caregiverId = :caregiverId))
               AND s.endAt >= :from
               AND s.startAt <= :to
               AND (:statusesEmpty = true OR s.status IN :statuses)
@@ -89,6 +90,16 @@ public interface ShiftRepository extends JpaRepository<Shift, UUID> {
     List<Shift> findShiftsNeeding2hReminder(@Param("now") Instant now, @Param("cutoff") Instant cutoff);
 
     boolean existsByCaregiverIdAndStatusIn(UUID caregiverId, Collection<ShiftStatus> statuses);
+
+    @Query("""
+            SELECT CASE WHEN COUNT(s) > 0 THEN true ELSE false END
+            FROM Shift s
+            WHERE (s.caregiverAccountId = :accountId
+                   OR (s.caregiverAccountId IS NULL AND s.caregiverId = :accountId))
+              AND s.status IN :statuses
+            """)
+    boolean existsByCaregiverAccountIdAndStatusIn(
+            @Param("accountId") UUID accountId, @Param("statuses") Collection<ShiftStatus> statuses);
 
     @Query("""
             SELECT CASE WHEN COUNT(s) > 0 THEN true ELSE false END

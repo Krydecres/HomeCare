@@ -118,6 +118,7 @@ class PaymentIntegrationTest {
     void fullPaymentEscrowSplitBankAndReportFlow() throws Exception {
         UUID customerId = UUID.randomUUID();
         UUID caregiverId = UUID.randomUUID();
+        UUID caregiverAccountId = UUID.randomUUID();
         UUID partnerOrgId = UUID.randomUUID();
         UUID bookingId = UUID.randomUUID();
         UUID shiftId = UUID.randomUUID();
@@ -149,6 +150,8 @@ class PaymentIntegrationTest {
                         Instant.now(),
                         "COMPLETED",
                         caregiverId,
+                        caregiverAccountId,
+                        null,
                         null,
                         500_000L,
                         2,
@@ -173,7 +176,7 @@ class PaymentIntegrationTest {
         when(affiliationClient.getAffiliation(caregiverId))
                 .thenReturn(new AffiliationContractResponse(
                         caregiverId,
-                        caregiverId,
+                        caregiverAccountId,
                         "Nguyễn Thị Bình",
                         "C3",
                         partnerOrgId,
@@ -223,9 +226,25 @@ class PaymentIntegrationTest {
                 "SELECT COALESCE(SUM(debit_vnd) - SUM(credit_vnd), 0) FROM payment.ledger_entries", Long.class);
         assertThat(netImbalance).isZero();
 
-        // Verify Caregiver wallet & earnings
+        // Verify hospital share (5% of 500k = 25k) credited to partner wallet & settlement, and caregiver wallet keyed
+        // by caregiverAccountId (394k)
+        Long partnerPending = jdbc.queryForObject(
+                "SELECT pending_vnd FROM payment.wallets WHERE owner_type = 'PARTNER_ORG' AND owner_id = ?",
+                Long.class,
+                partnerOrgId);
+        assertThat(partnerPending).isEqualTo(25_000L);
+        Long settlementShare = jdbc.queryForObject(
+                "SELECT share_vnd FROM payment.partner_settlements WHERE partner_org_id = ?", Long.class, partnerOrgId);
+        assertThat(settlementShare).isEqualTo(25_000L);
+        Long caregiverPending = jdbc.queryForObject(
+                "SELECT pending_vnd FROM payment.wallets WHERE owner_type = 'CAREGIVER' AND owner_id = ?",
+                Long.class,
+                caregiverAccountId);
+        assertThat(caregiverPending).isEqualTo(394_000L);
+
+        // Verify Caregiver wallet & earnings (authenticated by caregiverAccountId)
         var caregiverToken = jwt().jwt(j -> j.subject("kc-cg")
-                        .claim("accountId", caregiverId.toString())
+                        .claim("accountId", caregiverAccountId.toString())
                         .claim("roles", List.of("CAREGIVER"))
                         .claim("otpVerified", true))
                 .authorities(new SimpleGrantedAuthority("ROLE_CAREGIVER"));
@@ -247,7 +266,7 @@ class PaymentIntegrationTest {
         String encAcc = jdbc.queryForObject(
                 "SELECT account_number_enc FROM payment.bank_accounts WHERE owner_id = ?::uuid",
                 String.class,
-                caregiverId.toString());
+                caregiverAccountId.toString());
         assertThat(encAcc).startsWith("v2:");
 
         // Partner settlement visible without customer PII
