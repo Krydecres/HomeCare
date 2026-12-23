@@ -116,14 +116,16 @@ class IncidentIntegrationTest {
         String incidentId = body.replaceFirst("(?s)^.*?\"id\":\"([^\"]+)\".*", "$1");
 
         mvc.perform(post("/api/v1/incidents/{id}/actions", incidentId)
-                        .with(jwt().jwt(j -> j.subject(UUID.randomUUID().toString()).claim("roles", List.of("DISPATCHER")))
+                        .with(jwt().jwt(j ->
+                                        j.subject(UUID.randomUUID().toString()).claim("roles", List.of("DISPATCHER")))
                                 .authorities(new SimpleGrantedAuthority("ROLE_DISPATCHER")))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"actionType\":\"CONTACTED_FAMILY\",\"note\":\"Da lien he gia dinh\"}"))
                 .andExpect(status().isOk());
 
         mvc.perform(post("/api/v1/incidents/{id}/closure", incidentId)
-                        .with(jwt().jwt(j -> j.subject(UUID.randomUUID().toString()).claim("roles", List.of("DISPATCHER")))
+                        .with(jwt().jwt(j ->
+                                        j.subject(UUID.randomUUID().toString()).claim("roles", List.of("DISPATCHER")))
                                 .authorities(new SimpleGrantedAuthority("ROLE_DISPATCHER")))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"resolutionNote\":\"Da xu ly xong\"}"))
