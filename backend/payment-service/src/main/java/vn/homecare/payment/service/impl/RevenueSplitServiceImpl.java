@@ -149,7 +149,13 @@ public class RevenueSplitServiceImpl implements RevenueSplitService {
         Instant effectiveCompleted = completedAt != null ? completedAt : Instant.now(clock);
         Instant availableAt = effectiveCompleted.plus(properties.earningReleaseHoursOrDefault(), ChronoUnit.HOURS);
 
-        Wallet caregiverWallet = walletService.getOrCreateWallet(WalletOwnerType.CAREGIVER, shift.caregiverId());
+        UUID caregiverWalletOwnerId = shift.caregiverAccountId() != null
+                ? shift.caregiverAccountId()
+                : (affiliation != null && affiliation.caregiverAccountId() != null
+                        ? affiliation.caregiverAccountId()
+                        : shift.caregiverId());
+
+        Wallet caregiverWallet = walletService.getOrCreateWallet(WalletOwnerType.CAREGIVER, caregiverWalletOwnerId);
         caregiverWallet.addPending(caregiverNetVnd);
         walletRepository.save(caregiverWallet);
 
@@ -159,7 +165,7 @@ public class RevenueSplitServiceImpl implements RevenueSplitService {
                 shift.bookingId(),
                 shift.id(),
                 shift.shiftCode(),
-                shift.caregiverId(),
+                caregiverWalletOwnerId,
                 partnerOrgId,
                 partnerOrgName,
                 grossVnd,
@@ -196,7 +202,7 @@ public class RevenueSplitServiceImpl implements RevenueSplitService {
         if (taxVnd > 0) {
             postings.add(LedgerPosting.credit("TAX_PAYABLE", taxVnd));
             taxWithholdingService.recordWithholding(
-                    shift.caregiverId(), effectiveCompleted, preTaxCaregiverVnd, taxVnd);
+                    caregiverWalletOwnerId, effectiveCompleted, preTaxCaregiverVnd, taxVnd);
         }
 
         ledgerService.recordJournal(

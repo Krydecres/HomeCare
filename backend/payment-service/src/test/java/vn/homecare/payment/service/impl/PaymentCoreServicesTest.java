@@ -361,6 +361,7 @@ class PaymentCoreServicesTest {
         UUID bookingId = UUID.randomUUID();
         UUID customerId = UUID.randomUUID();
         UUID caregiverId = UUID.randomUUID();
+        UUID caregiverAccountId = UUID.randomUUID();
         UUID partnerId = UUID.randomUUID();
 
         when(earningLineRepository.findByShiftId(shiftId)).thenReturn(List.of());
@@ -377,10 +378,12 @@ class PaymentCoreServicesTest {
                         NOW,
                         "COMPLETED",
                         caregiverId,
+                        caregiverAccountId,
+                        null,
                         null,
                         500_000L,
                         2,
-                        "21550",
+                        "GL-QNN",
                         "Nhà riêng"));
         when(catalogPolicyClient.getActivePolicy())
                 .thenReturn(new PolicyVersionView(
@@ -400,11 +403,19 @@ class PaymentCoreServicesTest {
                         NOW));
         when(affiliationClient.getAffiliation(caregiverId))
                 .thenReturn(new AffiliationContractResponse(
-                        caregiverId, caregiverId, "Nguyen Van An", "C3", partnerId, "BV Gia Lai", 500, true, false));
+                        caregiverId,
+                        caregiverAccountId,
+                        "Nguyen Van An",
+                        "C3",
+                        partnerId,
+                        "BV Gia Lai",
+                        500,
+                        true,
+                        false));
 
-        Wallet caregiverWallet = new Wallet(UUID.randomUUID(), WalletOwnerType.CAREGIVER, caregiverId);
+        Wallet caregiverWallet = new Wallet(UUID.randomUUID(), WalletOwnerType.CAREGIVER, caregiverAccountId);
         Wallet partnerWallet = new Wallet(UUID.randomUUID(), WalletOwnerType.PARTNER_ORG, partnerId);
-        when(walletRepository.findByOwnerTypeAndOwnerId(WalletOwnerType.CAREGIVER, caregiverId))
+        when(walletRepository.findByOwnerTypeAndOwnerId(WalletOwnerType.CAREGIVER, caregiverAccountId))
                 .thenReturn(Optional.of(caregiverWallet));
         when(walletRepository.findByOwnerTypeAndOwnerId(WalletOwnerType.PARTNER_ORG, partnerId))
                 .thenReturn(Optional.of(partnerWallet));
@@ -415,13 +426,103 @@ class PaymentCoreServicesTest {
         revenueSplitService.recordShiftCompletion(shiftId, NOW);
 
         // 500k: 20% commission = 100k (25k hospital + 75k platform), pre-tax 400k, 1.5% tax = 6k, caregiver net = 394k
+        verify(affiliationClient).getAffiliation(caregiverId);
         assertThat(caregiverWallet.getPendingVnd()).isEqualTo(394_000L);
         assertThat(partnerWallet.getPendingVnd()).isEqualTo(25_000L);
         ArgumentCaptor<EarningLine> lineCaptor = ArgumentCaptor.forClass(EarningLine.class);
         verify(earningLineRepository).save(lineCaptor.capture());
+        assertThat(lineCaptor.getValue().getCaregiverId()).isEqualTo(caregiverAccountId);
+        assertThat(lineCaptor.getValue().getPartnerOrgId()).isEqualTo(partnerId);
         assertThat(lineCaptor.getValue().getPartnerShareVnd()).isEqualTo(25_000L);
         assertThat(lineCaptor.getValue().getTaxVnd()).isEqualTo(6_000L);
         assertThat(lineCaptor.getValue().getNetVnd()).isEqualTo(394_000L);
+
+        ArgumentCaptor<vn.homecare.payment.entity.PartnerSettlement> settlementCaptor =
+                ArgumentCaptor.forClass(vn.homecare.payment.entity.PartnerSettlement.class);
+        verify(settlementRepository).save(settlementCaptor.capture());
+        assertThat(settlementCaptor.getValue().getPartnerOrgId()).isEqualTo(partnerId);
+        assertThat(settlementCaptor.getValue().getTotalShifts()).isEqualTo(1);
+        assertThat(settlementCaptor.getValue().getShareVnd()).isEqualTo(25_000L);
+    }
+
+    @Test
+    @DisplayName(
+            "US-10-015: ca hoàn thành dùng caregiverId (mã hồ sơ) để tra bệnh viện và chia đúng tỷ lệ, không chia 0đ")
+    void completedShiftUsesCaregiverProfileIdForHospitalShareAndAccountIdForWallet() {
+        UUID shiftId = UUID.randomUUID();
+        UUID bookingId = UUID.randomUUID();
+        UUID customerId = UUID.randomUUID();
+        UUID caregiverProfileId = UUID.fromString("44440000-0000-7000-8000-000000000001");
+        UUID caregiverAccountId = UUID.fromString("11110000-0000-7000-8000-000000000004");
+        UUID partnerId = UUID.fromString("0193f0a2-0000-7000-8000-00000000a001");
+
+        when(earningLineRepository.findByShiftId(shiftId)).thenReturn(List.of());
+        when(bookingAmountClient.getShift(shiftId))
+                .thenReturn(new BookingShiftView(
+                        shiftId,
+                        bookingId,
+                        "BK-DEMO03",
+                        "SH-DEMO03",
+                        customerId,
+                        UUID.randomUUID(),
+                        UUID.randomUUID(),
+                        NOW.minusSeconds(14_400),
+                        NOW,
+                        "COMPLETED",
+                        caregiverProfileId,
+                        caregiverAccountId,
+                        null,
+                        null,
+                        800_000L,
+                        1,
+                        "GL-QNN",
+                        "BV Đa khoa Tỉnh Gia Lai"));
+        when(catalogPolicyClient.getActivePolicy())
+                .thenReturn(new PolicyVersionView(
+                        UUID.randomUUID(),
+                        1,
+                        Map.of(),
+                        Map.of("C3", 2000),
+                        500,
+                        10_000L,
+                        100_000L,
+                        24,
+                        Map.of(),
+                        NOW,
+                        "ACTIVE",
+                        "system",
+                        null,
+                        NOW));
+        when(affiliationClient.getAffiliation(caregiverProfileId))
+                .thenReturn(new AffiliationContractResponse(
+                        caregiverProfileId,
+                        caregiverAccountId,
+                        "Phạm Thị Điều Dưỡng (Demo)",
+                        "C3",
+                        partnerId,
+                        "BV Đa khoa Tỉnh Gia Lai – Cơ sở Quy Nhơn",
+                        700,
+                        true,
+                        false));
+
+        Wallet caregiverWallet = new Wallet(UUID.randomUUID(), WalletOwnerType.CAREGIVER, caregiverAccountId);
+        Wallet partnerWallet = new Wallet(UUID.randomUUID(), WalletOwnerType.PARTNER_ORG, partnerId);
+        when(walletRepository.findByOwnerTypeAndOwnerId(WalletOwnerType.CAREGIVER, caregiverAccountId))
+                .thenReturn(Optional.of(caregiverWallet));
+        when(walletRepository.findByOwnerTypeAndOwnerId(WalletOwnerType.PARTNER_ORG, partnerId))
+                .thenReturn(Optional.of(partnerWallet));
+        when(settlementRepository.findByPartnerOrgIdAndPeriod(eq(partnerId), any()))
+                .thenReturn(Optional.empty());
+        when(ledgerRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        revenueSplitService.recordShiftCompletion(shiftId, NOW);
+
+        // 800k: 20% commission = 160k -> 7% hospital = 56k, 13% platform = 104k; pre-tax 640k, 1.5% tax = 9.6k, net =
+        // 630.4k
+        assertThat(partnerWallet.getPendingVnd()).isEqualTo(56_000L);
+        assertThat(caregiverWallet.getPendingVnd()).isEqualTo(630_400L);
+        verify(affiliationClient).getAffiliation(caregiverProfileId);
+        verify(taxWithholdingService).recordWithholding(caregiverAccountId, NOW, 640_000L, 9_600L);
     }
 
     @Test

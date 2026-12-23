@@ -36,6 +36,7 @@ import vn.homecare.booking.dto.response.PlannedShiftResponse;
 import vn.homecare.booking.dto.response.QuoteLineItemResponse;
 import vn.homecare.booking.dto.response.QuoteResponse;
 import vn.homecare.booking.entity.Booking;
+import vn.homecare.booking.entity.BookingChannel;
 import vn.homecare.booking.entity.BookingStatus;
 import vn.homecare.booking.entity.BookingType;
 import vn.homecare.booking.entity.Quote;
@@ -562,6 +563,69 @@ class BookingServiceImplTest {
 
         booking.transitionTo(BookingStatus.CANCELLED, customerId);
         assertThat(service.canSelectCaregiver(bookingId, customerId)).isFalse();
+    }
+
+    @Test
+    @DisplayName(
+            "US-05-007 / US-10-015: dispatch.assigned lưu cả caregiverId (mã hồ sơ) và caregiverAccountId; shift.completed phát đúng mã hồ sơ")
+    void dispatchAssignedStoresBothCaregiverIdsAndShiftCompletedEmitsProfileId() {
+        UUID bookingId = UUID.randomUUID();
+        UUID shiftId = UUID.randomUUID();
+        UUID caregiverProfileId = UUID.fromString("44440000-0000-7000-8000-000000000001");
+        UUID caregiverAccountId = UUID.fromString("11110000-0000-7000-8000-000000000004");
+
+        Booking booking = new Booking(
+                bookingId,
+                "BK-000105",
+                customerId,
+                recipientId,
+                serviceId,
+                BookingType.ONE_TIME,
+                1,
+                null,
+                "[]",
+                500_000L,
+                null,
+                "GL-QNN",
+                "Phường Quy Nhơn Nam",
+                null,
+                BookingChannel.WEB,
+                null,
+                false,
+                null,
+                customerId);
+        booking.transitionTo(BookingStatus.SEARCHING, customerId);
+
+        Shift shift = new Shift(
+                shiftId,
+                bookingId,
+                "SH-000105",
+                NOW.plus(2, ChronoUnit.HOURS),
+                NOW.plus(6, ChronoUnit.HOURS),
+                500_000L,
+                null,
+                customerId);
+
+        when(shiftRepository.findById(shiftId)).thenReturn(Optional.of(shift));
+        when(bookingRepository.findById(bookingId)).thenReturn(Optional.of(booking));
+        when(shiftRepository.findByBookingIdOrderByStartAtAsc(bookingId)).thenReturn(List.of(shift));
+
+        service.handleDispatchAssigned(shiftId, caregiverProfileId, caregiverAccountId, null, null);
+
+        assertThat(shift.getCaregiverId()).isEqualTo(caregiverProfileId);
+        assertThat(shift.getCaregiverAccountId()).isEqualTo(caregiverAccountId);
+        assertThat(shift.isAssignedToAccount(caregiverAccountId)).isTrue();
+        assertThat(shift.isAssignedToAccount(caregiverProfileId)).isFalse();
+        assertThat(shift.isAssignedToAccount(UUID.randomUUID())).isFalse();
+        assertThat(booking.getStatus()).isEqualTo(BookingStatus.CONFIRMED);
+
+        service.handleCareCheckedOut(shiftId);
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<Map<String, Object>> payloadCaptor = ArgumentCaptor.forClass(Map.class);
+        verify(outbox).record(eq("Booking"), eq(shiftId), eq("shift.completed"), payloadCaptor.capture());
+        assertThat(payloadCaptor.getValue().get("caregiverId")).isEqualTo(caregiverProfileId);
+        assertThat(payloadCaptor.getValue().get("caregiverAccountId")).isEqualTo(caregiverAccountId);
     }
 
     private Quote validQuote(Instant start, Instant end, Instant expiresAt, boolean medicalOrder) {
