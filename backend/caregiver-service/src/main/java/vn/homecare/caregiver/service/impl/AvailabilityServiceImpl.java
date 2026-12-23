@@ -317,6 +317,24 @@ public class AvailabilityServiceImpl implements AvailabilityService {
         return new UrgentAvailabilityResponse(true, saved.getEnabledUntil(), saved.getLastSeenAt(), false);
     }
 
+    @Override
+    @Transactional
+    public void disableUrgentForShiftStart(UUID caregiverId) {
+        urgentRepository.findByCaregiverId(caregiverId).ifPresent(value -> {
+            value.setEnabledUntil(Instant.now());
+            value.setLatitude(null);
+            value.setLongitude(null);
+            value.setLastSeenAt(null);
+            urgentRepository.save(value);
+        });
+    }
+
+    @Override
+    @Transactional
+    public int purgeExpiredUrgentLocations(Instant cutoff) {
+        return urgentRepository.purgeStaleLocations(cutoff);
+    }
+
     private Caregiver requireActive(UUID accountId) {
         Caregiver caregiver = caregiverRepository
                 .findByAccountId(accountId)

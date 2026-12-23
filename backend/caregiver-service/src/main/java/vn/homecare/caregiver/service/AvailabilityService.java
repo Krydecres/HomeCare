@@ -33,4 +33,8 @@ public interface AvailabilityService {
     UrgentAvailabilityResponse updateUrgent(UUID accountId, UpdateUrgentAvailabilityRequest request);
 
     UrgentAvailabilityResponse heartbeatUrgent(UUID accountId, UpdateUrgentAvailabilityRequest request);
+
+    void disableUrgentForShiftStart(UUID caregiverId);
+
+    int purgeExpiredUrgentLocations(java.time.Instant cutoff);
 }
