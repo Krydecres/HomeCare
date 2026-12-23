@@ -11,6 +11,8 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatchers;
+import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
@@ -22,15 +24,16 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
-import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
-import software.amazon.awssdk.services.s3.S3Client;
-import software.amazon.awssdk.services.s3.model.CreateBucketRequest;
+import vn.homecare.carerecord.client.CaregiverProfileClient;
+import vn.homecare.carerecord.client.ObjectStorageClient;
+import vn.homecare.carerecord.client.ShiftClient;
+import vn.homecare.carerecord.client.dto.ShiftSnapshot;
 import vn.homecare.carerecord.dto.request.*;
+import vn.homecare.carerecord.security.EkycProvider;
 import vn.homecare.common.outbox.OutboxEventRecorder;
 import vn.homecare.common.outbox.OutboxPublisher;
 
@@ -55,25 +58,12 @@ class CareRecordIntegrationTest {
     static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer(
             DockerImageName.parse("postgis/postgis:17-3.5").asCompatibleSubstituteFor("postgres"));
 
-    @Container
-    static final GenericContainer<?> MINIO = new GenericContainer<>(DockerImageName.parse("minio/minio:latest"))
-            .withEnv("MINIO_ROOT_USER", "minioadmin")
-            .withEnv("MINIO_ROOT_PASSWORD", "minioadmin")
-            .withExposedPorts(9000)
-            .waitingFor(Wait.forListeningPort());
-
     @DynamicPropertySource
     static void properties(DynamicPropertyRegistry registry) {
         registry.add("homecare.security.encryption-key", CareRecordIntegrationTest::randomBase64Key);
         registry.add("homecare.security.lookup-hash-key", CareRecordIntegrationTest::randomBase64Key);
-        registry.add("homecare.storage.endpoint", () -> "http://" + MINIO.getHost() + ":" + MINIO.getMappedPort(9000));
-        registry.add(
-                "homecare.storage.public-endpoint",
-                () -> "http://" + MINIO.getHost() + ":" + MINIO.getMappedPort(9000));
-        registry.add("homecare.storage.region", () -> "us-east-1");
-        registry.add("homecare.storage.access-key-id", () -> "minioadmin");
-        registry.add("homecare.storage.secret-access-key", () -> "minioadmin");
-        registry.add("homecare.storage.bucket", () -> "homecare-private");
+        registry.add("homecare.storage.access-key-id", () -> "dummy");
+        registry.add("homecare.storage.secret-access-key", () -> "dummy");
     }
 
     private static String randomBase64Key() {
@@ -89,8 +79,17 @@ class CareRecordIntegrationTest {
     @Autowired
     JdbcTemplate jdbc;
 
-    @Autowired
-    S3Client s3Client;
+    @MockitoBean
+    ObjectStorageClient objectStorageClient;
+
+    @MockitoBean
+    EkycProvider ekycProvider;
+
+    @MockitoBean
+    CaregiverProfileClient caregiverClient;
+
+    @MockitoBean
+    ShiftClient shiftClient;
 
     @MockitoBean
     OutboxEventRecorder outboxRecorder;
@@ -98,32 +97,20 @@ class CareRecordIntegrationTest {
     @MockitoBean
     OutboxPublisher outboxPublisher;
 
-    private static final String TEST_BUCKET = "homecare-private";
-
     @BeforeEach
-    void createBucket() {
-        int retries = 3;
-        for (int i = 0; i < retries; i++) {
-            try {
-                boolean exists = s3Client.listBuckets().buckets().stream()
-                        .anyMatch(b -> b.name().equals(TEST_BUCKET));
-                if (!exists) {
-                    s3Client.createBucket(
-                            CreateBucketRequest.builder().bucket(TEST_BUCKET).build());
-                }
-                return;
-            } catch (Exception e) {
-                if (i == retries - 1) {
-                    throw e;
-                }
-                try {
-                    Thread.sleep(1000);
-                } catch (InterruptedException ie) {
-                    Thread.currentThread().interrupt();
-                    throw new RuntimeException(ie);
-                }
-            }
-        }
+    void stubClients() {
+        UUID careRecipientId = UUID.randomUUID();
+        Mockito.when(caregiverClient.resolveCaregiverId(ArgumentMatchers.any()))
+                .thenAnswer(invocation -> invocation.getArgument(0, UUID.class));
+        Mockito.when(shiftClient.getShift(ArgumentMatchers.any()))
+                .thenReturn(new ShiftSnapshot(
+                        UUID.randomUUID(),
+                        UUID.randomUUID(),
+                        careRecipientId,
+                        UUID.randomUUID(),
+                        "SCHEDULED",
+                        null,
+                        null));
     }
 
     @Test
@@ -137,6 +124,8 @@ class CareRecordIntegrationTest {
                   created_at, updated_at, version)
                 values (?, ?, ?, 1, 'SCHEDULED', now(), now(), 0)
                 """, UUID.randomUUID(), shiftId, caregiverId);
+
+        Mockito.when(ekycProvider.verifyFace(ArgumentMatchers.anyString())).thenReturn(0.95);
 
         mvc.perform(post("/api/v1/shifts/{shiftId}/visit/check-in", shiftId)
                         .with(jwt().jwt(j ->
@@ -160,6 +149,7 @@ class CareRecordIntegrationTest {
         UUID visitId = UUID.randomUUID();
         UUID careRecipientId = UUID.randomUUID();
         UUID taskId = UUID.randomUUID();
+        UUID caregiverId = UUID.randomUUID();
 
         jdbc.update("""
                 insert into care_record.care_plans (care_recipient_id, plan_version, status,
@@ -177,10 +167,10 @@ class CareRecordIntegrationTest {
                 insert into care_record.visits (id, shift_id, caregiver_id, care_plan_version, status,
                   created_at, updated_at, version)
                 values (?, ?, ?, 1, 'CHECKED_IN', now(), now(), 0)
-                """, visitId, UUID.randomUUID(), UUID.randomUUID());
+                """, visitId, UUID.randomUUID(), caregiverId);
 
         mvc.perform(put("/api/v1/visits/{visitId}/tasks/{taskId}", visitId, taskId)
-                        .with(jwt().jwt(j -> j.subject(UUID.randomUUID().toString()))
+                        .with(jwt().jwt(j -> j.subject(caregiverId.toString()))
                                 .authorities(new SimpleGrantedAuthority("ROLE_CAREGIVER")))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
@@ -198,19 +188,20 @@ class CareRecordIntegrationTest {
     @DisplayName("TC-US-08-005: ghi chỉ số sinh tồn, care.vital-alert outbox")
     void recordVitalSigns() throws Exception {
         UUID visitId = UUID.randomUUID();
+        UUID caregiverId = UUID.randomUUID();
 
         jdbc.update("""
                 insert into care_record.visits (id, shift_id, caregiver_id, care_plan_version, status,
                   created_at, updated_at, version)
                 values (?, ?, ?, 1, 'CHECKED_IN', now(), now(), 0)
-                """, visitId, UUID.randomUUID(), UUID.randomUUID());
+                """, visitId, UUID.randomUUID(), caregiverId);
 
         mvc.perform(post("/api/v1/visits/{visitId}/vital-signs", visitId)
-                        .with(jwt().jwt(j -> j.subject(UUID.randomUUID().toString()))
+                        .with(jwt().jwt(j -> j.subject(caregiverId.toString()))
                                 .authorities(new SimpleGrantedAuthority("ROLE_CAREGIVER")))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"visitId":"%s","vitalType":"BP_SYS","value":"120/80","unit":"mmHg",
+                                {"visitId":"%s","vitalType":"BP_SYS","value":"120","unit":"mmHg",
                                  "measuredAt":"%s"}
                                 """.formatted(visitId, Instant.now().toString())))
                 .andExpect(status().isOk());
@@ -232,6 +223,9 @@ class CareRecordIntegrationTest {
                   created_at, updated_at, version)
                 values (?, ?, ?, 1, 'CHECKED_IN', now(), now(), 0)
                 """, visitId, UUID.randomUUID(), caregiverId);
+
+        Mockito.when(objectStorageClient.presignedUploadUrl(ArgumentMatchers.any()))
+                .thenReturn("http://localhost:9000/uploads/" + visitId + ".jpg");
 
         mvc.perform(post("/api/v1/visits/{visitId}/photos/upload-url", visitId)
                         .with(jwt().jwt(j ->
