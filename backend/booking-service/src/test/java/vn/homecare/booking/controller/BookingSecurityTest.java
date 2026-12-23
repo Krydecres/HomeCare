@@ -166,6 +166,8 @@ class BookingSecurityTest {
                         "SCHEDULED",
                         null,
                         null,
+                        null,
+                        null,
                         100_000L,
                         1,
                         "21550",

@@ -36,7 +36,9 @@ public class BookingDemoConfig {
     public static final UUID DEMO_SERVICE_HOSPITAL = UUID.fromString("01936000-0000-7000-8000-000000000104");
     public static final String DEMO_WARD_CODE = "GL-QNN";
     public static final UUID DEMO_CAREGIVER_L3 = UUID.fromString("44440000-0000-7000-8000-000000000001");
+    public static final UUID DEMO_CAREGIVER_L3_ACCOUNT_ID = UUID.fromString("11110000-0000-7000-8000-000000000004");
     public static final UUID DEMO_CAREGIVER_L2 = UUID.fromString("44440000-0000-7000-8000-000000000002");
+    public static final UUID DEMO_CAREGIVER_L2_ACCOUNT_ID = UUID.fromString("11110000-0000-7000-8000-000000000009");
     public static final UUID DEMO_CONFIRMED_BOOKING_ID = UUID.fromString("66660000-0000-7000-8000-000000000003");
     public static final UUID DEMO_CONFIRMED_SHIFT_ID = UUID.fromString("77770000-0000-7000-8000-000000000003");
     public static final UUID DEMO_IN_PROGRESS_BOOKING_ID = UUID.fromString("66660000-0000-7000-8000-000000000004");
@@ -199,7 +201,10 @@ public class BookingDemoConfig {
                             null,
                             DEMO_CUSTOMER_ID);
                     if (c.caregiverId() != null) {
-                        shift.assignCaregiver(c.caregiverId(), null, DEMO_CUSTOMER_ID);
+                        UUID caregiverAccountId = DEMO_CAREGIVER_L3.equals(c.caregiverId())
+                                ? DEMO_CAREGIVER_L3_ACCOUNT_ID
+                                : DEMO_CAREGIVER_L2_ACCOUNT_ID;
+                        shift.assignCaregiver(c.caregiverId(), caregiverAccountId, null, null, DEMO_CUSTOMER_ID);
                     }
                     shift.updateStatus(c.shiftStatus(), DEMO_CUSTOMER_ID);
                     shiftRepository.save(shift);

@@ -413,7 +413,6 @@ NM-0431,"StubObjectStorageClient",Class,care-record-service,vn.homecare.carereco
 NM-0432,"CareRecordMessagingConfig",Class,care-record-service,vn.homecare.carerecord.config,Khai bÃ¡o queue dispatch.assigned cho care-record-service (NM-0432),US-14-001,,Approved,,TV5 + AI: Kilo,2026-12-23,Config
 NM-0433,"CareRecordEventListener",Class,care-record-service,vn.homecare.carerecord.event,Consumer RabbitMQ dispatch.assigned táº¡o Visit idempotent (NM-0433),US-14-001,,Approved,,TV5 + AI: Kilo,2026-12-23,Event
 NM-0434,"NoShowScheduler",Class,care-record-service,vn.homecare.carerecord.scheduler,Job @Scheduled quÃ©t Visit NO_SHOW (NM-0434),US-14-001,,Approved,,TV5 + AI: Kilo,2026-12-23,Scheduler
-NM-0435,NoShowDetectedResponse,Record (DTO),care-record-service,vn.homecare.carerecord.dto.response,DTO cho sñ kiÇn care.no-show-detected (NM-0435),US-14-001,,Approved,,AI: Kilo,2026-12-23,Event DTO
-
 NM-0435,NoShowDetectedResponse,Record (DTO),care-record-service,vn.homecare.carerecord.dto.response,DTO cho su kien care.no-show-detected (NM-0435),US-14-001,,Approved,,AI: Kilo,2026-12-23,Event DTO
 NM-0436,S3ObjectStorageClient,Class,care-record-service,vn.homecare.carerecord.client,Thuc hien ObjectStorageClient thong qua S3Presigner (Garage/MinIO) (NM-0436),US-14-001,,Approved,,AI: Kilo,2026-12-23,Object storage client
+NM-0437,"CaregiverDemoConfig, DemoCaregiverSpec",Class-Config,caregiver-service,vn.homecare.caregiver.config,"Seeder nhÃ¢n viÃªn ÄÃ£ xÃ¡c minh nhiÃªu cáº¥p Äá» (C1-C4) vÃ  2 bá»nh viá»n Äá»i tÃ¡c dÆ°á»i @Profile(""demo"") (US-15-009)",US-15-009,,Approved,,TV5 + AI: Antigravity,2026-12-23,BÃ¡o TV4 theo R-36

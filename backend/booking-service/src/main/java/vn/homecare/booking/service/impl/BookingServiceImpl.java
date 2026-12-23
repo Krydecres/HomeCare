@@ -564,7 +564,12 @@ public class BookingServiceImpl implements BookingService {
 
     @Override
     @Transactional
-    public void handleDispatchAssigned(UUID shiftId, UUID caregiverId, UUID backupCaregiverId) {
+    public void handleDispatchAssigned(
+            UUID shiftId,
+            UUID caregiverId,
+            UUID caregiverAccountId,
+            UUID backupCaregiverId,
+            UUID backupCaregiverAccountId) {
         Shift shift = shiftRepository.findById(shiftId).orElse(null);
         if (shift == null) {
             return;
@@ -575,7 +580,7 @@ public class BookingServiceImpl implements BookingService {
         }
         Instant now = Instant.now(clock);
         String prevShiftStatus = shift.getStatus().name();
-        shift.assignCaregiver(caregiverId, backupCaregiverId, null);
+        shift.assignCaregiver(caregiverId, caregiverAccountId, backupCaregiverId, backupCaregiverAccountId, null);
         shiftRepository.save(shift);
         slotHoldService.releaseHold(booking.getSelectedCaregiverId(), shift.getStartAt(), shift.getEndAt());
         recordHistory(
@@ -671,6 +676,7 @@ public class BookingServiceImpl implements BookingService {
             recordHistory(
                     now, booking.getId(), null, prevBooking, BookingStatus.IN_PROGRESS.name(), null, "Shift started");
         }
+        UUID zero = UUID.fromString("00000000-0000-0000-0000-000000000000");
         outbox.record(
                 AGGREGATE,
                 shiftId,
@@ -683,9 +689,9 @@ public class BookingServiceImpl implements BookingService {
                         "careRecipientId",
                         booking.getCareRecipientId(),
                         "caregiverId",
-                        shift.getCaregiverId() != null
-                                ? shift.getCaregiverId()
-                                : UUID.fromString("00000000-0000-0000-0000-000000000000")));
+                        shift.getCaregiverId() != null ? shift.getCaregiverId() : zero,
+                        "caregiverAccountId",
+                        shift.effectiveCaregiverAccountId() != null ? shift.effectiveCaregiverAccountId() : zero));
     }
 
     @Override
@@ -705,6 +711,7 @@ public class BookingServiceImpl implements BookingService {
         shiftRepository.save(shift);
         recordHistory(now, booking.getId(), shiftId, prevShift, ShiftStatus.COMPLETED.name(), null, "Shift completed");
 
+        UUID zero = UUID.fromString("00000000-0000-0000-0000-000000000000");
         outbox.record(
                 AGGREGATE,
                 shiftId,
@@ -713,10 +720,11 @@ public class BookingServiceImpl implements BookingService {
                         "shiftId", shiftId,
                         "bookingId", booking.getId(),
                         "customerAccountId", booking.getCustomerId(),
-                        "caregiverId",
-                                shift.getCaregiverId() != null
-                                        ? shift.getCaregiverId()
-                                        : UUID.fromString("00000000-0000-0000-0000-000000000000"),
+                        "caregiverId", shift.getCaregiverId() != null ? shift.getCaregiverId() : zero,
+                        "caregiverAccountId",
+                                shift.effectiveCaregiverAccountId() != null
+                                        ? shift.effectiveCaregiverAccountId()
+                                        : zero,
                         "careServiceId", booking.getCareServiceId(),
                         "priceVnd", shift.getPriceVnd(),
                         "policyVersion", booking.getPolicyVersion(),
@@ -746,7 +754,7 @@ public class BookingServiceImpl implements BookingService {
     public void handleAccountDeletionRequested(UUID accountId) {
         boolean hasActiveBooking = bookingRepository.existsByCustomerIdAndStatusIn(accountId, ACTIVE_BOOKING_STATUSES);
         boolean hasActiveShift =
-                shiftRepository.existsByCaregiverIdAndStatusIn(accountId, ACTIVE_CAREGIVER_SHIFT_STATUSES);
+                shiftRepository.existsByCaregiverAccountIdAndStatusIn(accountId, ACTIVE_CAREGIVER_SHIFT_STATUSES);
         if (hasActiveBooking || hasActiveShift) {
             outbox.record(
                     AGGREGATE,
@@ -827,7 +835,7 @@ public class BookingServiceImpl implements BookingService {
                             shift.getShiftCode(),
                             booking.getId(),
                             booking.getCustomerId(),
-                            shift.getCaregiverId(),
+                            shift.effectiveCaregiverAccountId(),
                             booking.getCareRecipientId(),
                             shift.getStartAt(),
                             "24H"));
@@ -850,7 +858,7 @@ public class BookingServiceImpl implements BookingService {
                             shift.getShiftCode(),
                             booking.getId(),
                             booking.getCustomerId(),
-                            shift.getCaregiverId(),
+                            shift.effectiveCaregiverAccountId(),
                             booking.getCareRecipientId(),
                             shift.getStartAt(),
                             "2H"));

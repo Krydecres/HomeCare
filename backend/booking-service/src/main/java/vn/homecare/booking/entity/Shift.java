@@ -34,8 +34,14 @@ public class Shift extends BaseEntity {
     @Column(name = "caregiver_id")
     private UUID caregiverId;
 
+    @Column(name = "caregiver_account_id")
+    private UUID caregiverAccountId;
+
     @Column(name = "backup_caregiver_id")
     private UUID backupCaregiverId;
+
+    @Column(name = "backup_caregiver_account_id")
+    private UUID backupCaregiverAccountId;
 
     @Column(name = "price_vnd", nullable = false)
     private long priceVnd;
@@ -90,11 +96,41 @@ public class Shift extends BaseEntity {
     }
 
     public void assignCaregiver(UUID caregiverId, UUID backupCaregiverId, UUID actorId) {
+        assignCaregiver(caregiverId, caregiverId, backupCaregiverId, backupCaregiverId, actorId);
+    }
+
+    public void assignCaregiver(
+            UUID caregiverId,
+            UUID caregiverAccountId,
+            UUID backupCaregiverId,
+            UUID backupCaregiverAccountId,
+            UUID actorId) {
         this.caregiverId = caregiverId;
+        this.caregiverAccountId = caregiverAccountId != null ? caregiverAccountId : caregiverId;
         this.backupCaregiverId = backupCaregiverId;
+        this.backupCaregiverAccountId = backupCaregiverAccountId != null ? backupCaregiverAccountId : backupCaregiverId;
         this.status = ShiftStatus.ASSIGNED;
         this.holdExpiresAt = null;
         this.updatedBy = actorId;
+    }
+
+    public UUID effectiveCaregiverAccountId() {
+        return caregiverAccountId != null ? caregiverAccountId : caregiverId;
+    }
+
+    public boolean isAssignedToAccount(UUID accountId) {
+        if (accountId == null) {
+            return false;
+        }
+        return accountId.equals(caregiverAccountId) || (caregiverAccountId == null && accountId.equals(caregiverId));
+    }
+
+    public boolean isBackupForAccount(UUID accountId) {
+        if (accountId == null) {
+            return false;
+        }
+        return accountId.equals(backupCaregiverAccountId)
+                || (backupCaregiverAccountId == null && accountId.equals(backupCaregiverId));
     }
 
     public void updateStatus(ShiftStatus nextStatus, UUID actorId) {
@@ -131,7 +167,9 @@ public class Shift extends BaseEntity {
         this.rescheduleCount += 1;
         if (retainedCaregiverId == null) {
             this.caregiverId = null;
+            this.caregiverAccountId = null;
             this.backupCaregiverId = null;
+            this.backupCaregiverAccountId = null;
             this.status = ShiftStatus.SCHEDULED;
         }
         this.holdExpiresAt = newHoldExpiresAt;
@@ -150,7 +188,9 @@ public class Shift extends BaseEntity {
     public void caregiverCancel(String reason, UUID actorId) {
         this.status = ShiftStatus.REPLACED;
         this.caregiverId = null;
+        this.caregiverAccountId = null;
         this.backupCaregiverId = null;
+        this.backupCaregiverAccountId = null;
         this.cancelledBy = "CAREGIVER";
         this.cancelReason = reason;
         this.holdExpiresAt = null;
