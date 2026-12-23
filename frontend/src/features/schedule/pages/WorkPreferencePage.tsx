@@ -1,33 +1,74 @@
 // WF-N-13 Khu vực và dịch vụ nhận việc
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { caregiverApi } from '@/features/caregiver-profile/api/caregiverApi';
+import { useCareServices } from '@/features/catalog/api/useCatalog';
 import { CaregiverPageFrame, CaregiverPanel } from '@/features/caregiver-profile/components/CaregiverPageFrame';
 import { HcPrimaryButton } from '@/shared/ui/buttons/HcPrimaryButton';
 import { HcSecondaryButton } from '@/shared/ui/buttons/HcSecondaryButton';
 import { HcSwitch } from '@/shared/ui/inputs/HcSwitch';
 import { HcTextField } from '@/shared/ui/inputs/HcTextField';
+import { HcCheckbox } from '@/shared/ui/inputs/HcCheckbox';
 import { HcSnackbar } from '@/shared/ui/navigation/HcSnackbar';
+import { HcMapPicker } from '@/shared/ui/domain/HcMapPicker';
 
 export function WorkPreferencePage() {
   const { t } = useTranslation();
-  const [latitude, setLatitude] = useState('');
-  const [longitude, setLongitude] = useState('');
-  const [radiusKm, setRadiusKm] = useState('10');
-  const [serviceIds, setServiceIds] = useState('');
+  const [latitudeOverride, setLatitude] = useState<string | null>(null);
+  const [longitudeOverride, setLongitude] = useState<string | null>(null);
+  const [radiusOverride, setRadiusKm] = useState<string | null>(null);
+  const [serviceIdsOverride, setServiceIds] = useState<string[] | null>(null);
   const [urgentEnabled, setUrgentEnabled] = useState(false);
   const [locationError, setLocationError] = useState(false);
+  const savedAreaQuery = useQuery({
+    queryKey: ['caregiver', 'work-area'],
+    queryFn: () =>
+      caregiverApi.get<{ latitude: number; longitude: number; radiusKm: number; serviceIds: string[] }>(
+        '/api/v1/caregivers/me/work-area',
+      ),
+    retry: false,
+  });
+  const latitude = latitudeOverride ?? (savedAreaQuery.data ? String(savedAreaQuery.data.latitude) : '');
+  const longitude = longitudeOverride ?? (savedAreaQuery.data ? String(savedAreaQuery.data.longitude) : '');
+  const radiusKm = radiusOverride ?? (savedAreaQuery.data ? String(savedAreaQuery.data.radiusKm) : '10');
+  const catalogQuery = useCareServices();
+  const eligibleQuery = useQuery({
+    queryKey: ['caregiver', 'eligible-services', catalogQuery.data?.map((service) => service.id)],
+    enabled: Boolean(catalogQuery.data),
+    queryFn: () =>
+      caregiverApi.post<{ serviceIds: string[] }>('/api/v1/caregivers/me/work-area/eligible-services', {
+        serviceIds: catalogQuery.data?.map((service) => service.id) ?? [],
+      }),
+  });
+  const eligibleServices =
+    catalogQuery.data?.filter((service) => eligibleQuery.data?.serviceIds.includes(service.id)) ?? [];
+  const serviceIds =
+    serviceIdsOverride ??
+    savedAreaQuery.data?.serviceIds.filter((id) => eligibleQuery.data?.serviceIds.includes(id)) ??
+    [];
+  const latitudeNumber = Number(latitude);
+  const longitudeNumber = Number(longitude);
+  const radiusNumber = Number(radiusKm);
+  const validWorkArea =
+    latitude.trim() !== '' &&
+    longitude.trim() !== '' &&
+    Number.isFinite(latitudeNumber) &&
+    latitudeNumber >= -90 &&
+    latitudeNumber <= 90 &&
+    Number.isFinite(longitudeNumber) &&
+    longitudeNumber >= -180 &&
+    longitudeNumber <= 180 &&
+    Number.isInteger(radiusNumber) &&
+    radiusNumber >= 2 &&
+    radiusNumber <= 30;
   const areaMutation = useMutation({
     mutationFn: () =>
       caregiverApi.put('/api/v1/caregivers/me/work-area', {
-        latitude: Number(latitude),
-        longitude: Number(longitude),
-        radiusKm: Number(radiusKm),
-        serviceIds: serviceIds
-          .split(',')
-          .map((id) => id.trim())
-          .filter(Boolean),
+        latitude: latitudeNumber,
+        longitude: longitudeNumber,
+        radiusKm: radiusNumber,
+        serviceIds,
       }),
   });
   const urgentMutation = useMutation({
@@ -96,6 +137,22 @@ export function WorkPreferencePage() {
             onChange={(event) => setLongitude(event.target.value)}
             inputMode="decimal"
           />
+          <HcMapPicker
+            latitude={
+              Number.isFinite(latitudeNumber) && latitudeNumber >= -90 && latitudeNumber <= 90
+                ? latitudeNumber
+                : 10.8231
+            }
+            longitude={
+              Number.isFinite(longitudeNumber) && longitudeNumber >= -180 && longitudeNumber <= 180
+                ? longitudeNumber
+                : 106.6297
+            }
+            onChange={(lat, lng) => {
+              setLatitude(String(lat));
+              setLongitude(String(lng));
+            }}
+          />
           <HcTextField
             label={t('caregiver.radius')}
             hint={t('caregiver.radiusHint')}
@@ -105,12 +162,33 @@ export function WorkPreferencePage() {
             value={radiusKm}
             onChange={(event) => setRadiusKm(event.target.value)}
           />
-          <HcTextField
-            label={t('caregiver.services')}
-            hint={t('caregiver.servicesHint')}
-            value={serviceIds}
-            onChange={(event) => setServiceIds(event.target.value)}
-          />
+          <div aria-label={t('caregiver.services')} className="flex flex-col gap-hc-sm">
+            <p className="m-0 text-hc-body font-semibold">{t('caregiver.services')}</p>
+            {catalogQuery.isPending || eligibleQuery.isPending ? (
+              <p className="m-0 text-hc-caption">{t('ui.loading')}</p>
+            ) : catalogQuery.isError || eligibleQuery.isError ? (
+              <p role="alert" className="m-0 text-hc-caption text-hc-danger">
+                {t('ui.loadError')}
+              </p>
+            ) : eligibleServices.length === 0 ? (
+              <p className="m-0 text-hc-caption">{t('ui.noRows')}</p>
+            ) : (
+              eligibleServices.map((service) => (
+                <HcCheckbox
+                  key={service.id}
+                  label={service.name}
+                  checked={serviceIds.includes(service.id)}
+                  onCheckedChange={(checked) =>
+                    setServiceIds((current) =>
+                      checked
+                        ? [...(current ?? savedAreaQuery.data?.serviceIds ?? []), service.id]
+                        : (current ?? savedAreaQuery.data?.serviceIds ?? []).filter((id) => id !== service.id),
+                    )
+                  }
+                />
+              ))
+            )}
+          </div>
           <HcSecondaryButton onClick={requestCurrentLocation} icon="my_location">
             {t('caregiver.getLocation')}
           </HcSecondaryButton>
@@ -121,7 +199,7 @@ export function WorkPreferencePage() {
           )}
           <HcPrimaryButton
             loading={areaMutation.isPending}
-            disabled={!latitude || !longitude || Number(radiusKm) < 2 || Number(radiusKm) > 30}
+            disabled={!validWorkArea || !eligibleQuery.isSuccess}
             onClick={() => areaMutation.mutate()}
           >
             {t('caregiver.save')}

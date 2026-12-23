@@ -28,6 +28,8 @@ public interface AvailabilityService {
 
     WorkAreaResponse getWorkArea(UUID accountId);
 
+    List<UUID> eligibleServiceIds(UUID accountId, List<UUID> serviceIds);
+
     UrgentAvailabilityResponse updateUrgent(UUID accountId, UpdateUrgentAvailabilityRequest request);
 
     UrgentAvailabilityResponse heartbeatUrgent(UUID accountId, UpdateUrgentAvailabilityRequest request);

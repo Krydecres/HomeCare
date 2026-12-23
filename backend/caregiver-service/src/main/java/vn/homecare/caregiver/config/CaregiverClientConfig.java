@@ -16,6 +16,7 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.support.RestClientAdapter;
 import org.springframework.web.service.invoker.HttpServiceProxyFactory;
 import vn.homecare.caregiver.client.BookingProfileAccessClient;
+import vn.homecare.caregiver.client.CatalogRequirementClient;
 import vn.homecare.caregiver.client.IdentityRoleClient;
 
 @Configuration
@@ -77,5 +78,24 @@ public class CaregiverClientConfig {
         return HttpServiceProxyFactory.builderFor(RestClientAdapter.create(client))
                 .build()
                 .createClient(BookingProfileAccessClient.class);
+    }
+
+    @Bean
+    @Profile("!stub")
+    public CatalogRequirementClient catalogRequirementClient(
+            RestClient.Builder caregiverLoadBalancedRestClientBuilder,
+            AuthorizedClientServiceOAuth2AuthorizedClientManager manager) {
+        OAuth2ClientHttpRequestInterceptor interceptor = new OAuth2ClientHttpRequestInterceptor(manager);
+        interceptor.setClientRegistrationIdResolver(request -> "caregiver-service");
+        interceptor.setPrincipalResolver(request -> new AnonymousAuthenticationToken(
+                "caregiver-service", "caregiver-service", AuthorityUtils.createAuthorityList("ROLE_SYSTEM")));
+        RestClient client = caregiverLoadBalancedRestClientBuilder
+                .clone()
+                .baseUrl("http://catalog-service")
+                .requestInterceptor(interceptor)
+                .build();
+        return HttpServiceProxyFactory.builderFor(RestClientAdapter.create(client))
+                .build()
+                .createClient(CatalogRequirementClient.class);
     }
 }
