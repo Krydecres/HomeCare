@@ -15,10 +15,10 @@ import { HcMapPicker } from '@/shared/ui/domain/HcMapPicker';
 
 export function WorkPreferencePage() {
   const { t } = useTranslation();
-  const [latitude, setLatitude] = useState('');
-  const [longitude, setLongitude] = useState('');
-  const [radiusKm, setRadiusKm] = useState('10');
-  const [serviceIds, setServiceIds] = useState<string[]>([]);
+  const [latitudeOverride, setLatitude] = useState<string | null>(null);
+  const [longitudeOverride, setLongitude] = useState<string | null>(null);
+  const [radiusOverride, setRadiusKm] = useState<string | null>(null);
+  const [serviceIdsOverride, setServiceIds] = useState<string[] | null>(null);
   const [urgentEnabled, setUrgentEnabled] = useState(false);
   const [locationError, setLocationError] = useState(false);
   const savedAreaQuery = useQuery({
@@ -29,6 +29,10 @@ export function WorkPreferencePage() {
       ),
     retry: false,
   });
+  const latitude = latitudeOverride ?? (savedAreaQuery.data ? String(savedAreaQuery.data.latitude) : '');
+  const longitude = longitudeOverride ?? (savedAreaQuery.data ? String(savedAreaQuery.data.longitude) : '');
+  const radiusKm = radiusOverride ?? (savedAreaQuery.data ? String(savedAreaQuery.data.radiusKm) : '10');
+  const serviceIds = serviceIdsOverride ?? savedAreaQuery.data?.serviceIds ?? [];
   const catalogQuery = useCareServices();
   const eligibleQuery = useQuery({
     queryKey: ['caregiver', 'eligible-services', catalogQuery.data?.map((service) => service.id)],
@@ -40,13 +44,6 @@ export function WorkPreferencePage() {
   });
   const eligibleServices =
     catalogQuery.data?.filter((service) => eligibleQuery.data?.serviceIds.includes(service.id)) ?? [];
-  useEffect(() => {
-    if (!savedAreaQuery.data) return;
-    setLatitude(String(savedAreaQuery.data.latitude));
-    setLongitude(String(savedAreaQuery.data.longitude));
-    setRadiusKm(String(savedAreaQuery.data.radiusKm));
-    setServiceIds(savedAreaQuery.data.serviceIds);
-  }, [savedAreaQuery.data]);
   const areaMutation = useMutation({
     mutationFn: () =>
       caregiverApi.put('/api/v1/caregivers/me/work-area', {
@@ -157,7 +154,9 @@ export function WorkPreferencePage() {
                   checked={serviceIds.includes(service.id)}
                   onCheckedChange={(checked) =>
                     setServiceIds((current) =>
-                      checked ? [...current, service.id] : current.filter((id) => id !== service.id),
+                      checked
+                        ? [...(current ?? savedAreaQuery.data?.serviceIds ?? []), service.id]
+                        : (current ?? savedAreaQuery.data?.serviceIds ?? []).filter((id) => id !== service.id),
                     )
                   }
                 />
