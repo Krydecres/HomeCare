@@ -128,7 +128,7 @@ public class ShiftServiceImpl implements ShiftService {
         boolean isOwnerCustomer =
                 BookingActor.hasRole(jwt, "CUSTOMER") && booking.getCustomerId().equals(actorId);
         boolean isAssignedCaregiver = BookingActor.hasRole(jwt, "CAREGIVER")
-                && (actorId.equals(shift.getCaregiverId()) || actorId.equals(shift.getBackupCaregiverId()));
+                && (shift.isAssignedToAccount(actorId) || shift.isBackupForAccount(actorId));
 
         if (!isDispatcherOrAdmin && !isOwnerCustomer && !isAssignedCaregiver) {
             throw new BusinessException(
@@ -160,7 +160,7 @@ public class ShiftServiceImpl implements ShiftService {
         UUID actorId = BookingActor.accountId(jwt);
         boolean isDispatcher = BookingActor.hasRole(jwt, "DISPATCHER") || BookingActor.hasRole(jwt, "ADMIN");
         boolean isCustomerOwner = booking.getCustomerId().equals(actorId);
-        boolean isAssignedCaregiver = actorId.equals(shift.getCaregiverId());
+        boolean isAssignedCaregiver = shift.isAssignedToAccount(actorId);
         if (!isDispatcher && !isCustomerOwner && !isAssignedCaregiver) {
             throw new BusinessException(HttpStatus.FORBIDDEN, "ACCESS_DENIED", "Bạn không có quyền gia hạn ca này.");
         }
@@ -230,7 +230,7 @@ public class ShiftServiceImpl implements ShiftService {
                         booking.getId(),
                         shiftId,
                         booking.getCustomerId(),
-                        shift.getCaregiverId(),
+                        shift.effectiveCaregiverAccountId(),
                         request.additionalMinutes(),
                         shift.getExtendedMinutes(),
                         additionalPriceVnd,
@@ -245,7 +245,7 @@ public class ShiftServiceImpl implements ShiftService {
         Shift shift = findShift(shiftId);
         Booking booking = findBooking(shift.getBookingId());
         UUID actorId = BookingActor.accountId(jwt);
-        if (!actorId.equals(shift.getCaregiverId())) {
+        if (!shift.isAssignedToAccount(actorId)) {
             throw new BusinessException(
                     HttpStatus.FORBIDDEN, "ACCESS_DENIED", "Bạn không phải nhân viên đang nhận ca này.");
         }

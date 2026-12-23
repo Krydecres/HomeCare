@@ -16,8 +16,15 @@ public record BookingShiftView(
         Instant endAt,
         String status,
         UUID caregiverId,
+        UUID caregiverAccountId,
         UUID backupCaregiverId,
+        UUID backupCaregiverAccountId,
         long priceVnd,
         int policyVersion,
         String wardCode,
-        String locationSnapshot) {}
+        String locationSnapshot) {
+
+    public UUID effectiveCaregiverAccountId() {
+        return caregiverAccountId != null ? caregiverAccountId : caregiverId;
+    }
+}

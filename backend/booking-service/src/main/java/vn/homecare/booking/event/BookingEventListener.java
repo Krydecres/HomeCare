@@ -60,13 +60,25 @@ public class BookingEventListener {
         idempotentConsumer.runOnce(env.eventId(), BookingMessagingConfig.QUEUE_DISPATCH_ASSIGNED, () -> {
             JsonNode p = env.payload();
             UUID shiftId = uuidField(p, "shiftId");
-            UUID caregiverId = uuidField(p, "caregiverAccountId");
+            UUID caregiverId = uuidField(p, "caregiverId");
+            UUID caregiverAccountId = uuidField(p, "caregiverAccountId");
             if (caregiverId == null) {
-                caregiverId = uuidField(p, "caregiverId");
+                caregiverId = caregiverAccountId;
+            }
+            if (caregiverAccountId == null) {
+                caregiverAccountId = caregiverId;
             }
             UUID backupCaregiverId = uuidField(p, "backupCaregiverId");
+            UUID backupCaregiverAccountId = uuidField(p, "backupCaregiverAccountId");
+            if (backupCaregiverId == null) {
+                backupCaregiverId = backupCaregiverAccountId;
+            }
+            if (backupCaregiverAccountId == null) {
+                backupCaregiverAccountId = backupCaregiverId;
+            }
             if (shiftId != null && caregiverId != null) {
-                bookingService.handleDispatchAssigned(shiftId, caregiverId, backupCaregiverId);
+                bookingService.handleDispatchAssigned(
+                        shiftId, caregiverId, caregiverAccountId, backupCaregiverId, backupCaregiverAccountId);
             }
         });
     }
