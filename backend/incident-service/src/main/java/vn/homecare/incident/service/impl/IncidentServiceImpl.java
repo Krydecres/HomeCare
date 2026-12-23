@@ -160,12 +160,17 @@ public class IncidentServiceImpl implements IncidentService {
     @Transactional(readOnly = true)
     public List<IncidentSummaryResponse> searchIncidents(Jwt jwt, IncidentSearchRequest request) {
         List<Incident> incidents;
-        if (request.status() != null) {
-            incidents = incidentRepository.findByStatus(IncidentStatus.valueOf(request.status()));
-        } else if (isCustomerOrElder(jwt)) {
+        if (isCustomerOrElder(jwt)) {
             incidents = incidentRepository.findAll().stream()
                     .filter(i -> i.getCareRecipientId() != null && isOwnedByAccount(i.getCareRecipientId(), jwt))
                     .collect(Collectors.toList());
+            if (request.status() != null) {
+                incidents = incidents.stream()
+                        .filter(i -> i.getStatus() == IncidentStatus.valueOf(request.status()))
+                        .collect(Collectors.toList());
+            }
+        } else if (request.status() != null) {
+            incidents = incidentRepository.findByStatus(IncidentStatus.valueOf(request.status()));
         } else {
             incidents = incidentRepository.findAll();
         }

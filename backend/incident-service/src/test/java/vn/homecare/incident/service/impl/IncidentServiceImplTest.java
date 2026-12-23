@@ -108,7 +108,7 @@ class IncidentServiceImplTest {
                 null,
                 Instant.now());
 
-        when(caregiverClient.resolveCaregiverId(accountId)).thenReturn(new CaregiverIdResponse(UUID.randomUUID()));
+        when(caregiverClient.resolveCaregiverId(accountId)).thenReturn(UUID.randomUUID());
         when(incidentRepository.save(any(Incident.class))).thenReturn(incident);
         when(incidentMapper.toResponse(any(Incident.class))).thenReturn(response);
 

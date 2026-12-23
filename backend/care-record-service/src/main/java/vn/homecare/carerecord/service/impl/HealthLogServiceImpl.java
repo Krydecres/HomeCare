@@ -98,7 +98,7 @@ public class HealthLogServiceImpl implements HealthLogService {
         if (isCaregiver(jwt)) {
             requireCaregiverExists(jwt);
             UUID caregiverId =
-                    caregiverClient.resolveCaregiverId(accountId(jwt)).caregiverId();
+                    caregiverClient.resolveCaregiverId(accountId(jwt));
             if (!visit.getCaregiverId().equals(caregiverId)) {
                 throw new BusinessException(
                         HttpStatus.FORBIDDEN, "SHIFT_NOT_ASSIGNED_TO_YOU", "Ca không được giao cho bạn");

@@ -129,7 +129,7 @@ public class VisitServiceImpl implements VisitService {
 
     private UUID resolveCaregiverId(Jwt jwt) {
         try {
-            return caregiverClient.resolveCaregiverId(accountId(jwt)).caregiverId();
+            return caregiverClient.resolveCaregiverId(accountId(jwt));
         } catch (BusinessException e) {
             throw e;
         } catch (Exception e) {

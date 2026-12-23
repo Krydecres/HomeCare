@@ -124,7 +124,7 @@ class VisitServiceImplTest {
                 checkInCodeRepository,
                 ekycProvider);
 
-        when(caregiverClient.resolveCaregiverId(accountId)).thenReturn(new CaregiverIdResponse(caregiverId));
+        when(caregiverClient.resolveCaregiverId(accountId)).thenReturn(caregiverId);
     }
 
     private static Jwt mockJwt(String role, UUID subject) {
