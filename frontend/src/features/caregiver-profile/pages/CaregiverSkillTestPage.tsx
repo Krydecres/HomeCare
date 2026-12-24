@@ -6,6 +6,7 @@ import { caregiverApi } from '@/features/caregiver-profile/api/caregiverApi';
 import { CaregiverPageFrame, CaregiverPanel } from '@/features/caregiver-profile/components/CaregiverPageFrame';
 import { HcPrimaryButton } from '@/shared/ui/buttons/HcPrimaryButton';
 import { HcRadioOption } from '@/shared/ui/inputs/HcRadioOption';
+import { HcStatusBadge } from '@/shared/ui/display/HcStatusBadge';
 import { HcErrorState } from '@/shared/ui/states/HcErrorState';
 import { HcLoading } from '@/shared/ui/states/HcLoading';
 
@@ -37,6 +38,7 @@ type TrainingCourse = {
 
 export function CaregiverSkillTestPage() {
   const { t } = useTranslation();
+  const testLabel = (code: string) => t(`caregiver.testTopics.${code}`, { defaultValue: code });
   const queryClient = useQueryClient();
   const [session, setSession] = useState<TestSession | null>(null);
   const [answers, setAnswers] = useState<Record<string, string>>({});
@@ -206,6 +208,15 @@ export function CaregiverSkillTestPage() {
           <p className="m-0 text-hc-body text-hc-text-primary">
             {t('caregiver.testScore', { score: Math.round(result.score) })}
           </p>
+          <div className="flex flex-wrap gap-hc-xs">
+            {result.badges.map((code) => (
+              <HcStatusBadge
+                key={code}
+                label={t('caregiver.testVerifiedSkill', { skill: testLabel(code) })}
+                tone="success"
+              />
+            ))}
+          </div>
           {result.retryAfter && (
             <p className="m-0 text-hc-body text-hc-text-secondary">
               {t('caregiver.testRetryAfter', { date: new Date(result.retryAfter).toLocaleDateString() })}
@@ -224,7 +235,7 @@ export function CaregiverSkillTestPage() {
                 className="flex flex-wrap items-center justify-between gap-hc-md border-b border-hc-border py-hc-sm"
               >
                 <div>
-                  <p className="m-0 font-semibold text-hc-text-primary">{test.testCode}</p>
+                  <p className="m-0 font-semibold text-hc-text-primary">{testLabel(test.testCode)}</p>
                   <p className="m-0 text-hc-caption text-hc-text-secondary">
                     {t('caregiver.testMeta', {
                       count: test.questionCount,
