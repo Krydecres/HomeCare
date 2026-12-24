@@ -9,8 +9,6 @@ import { HcLoading } from '@/shared/ui/states/HcLoading';
 import { HcErrorState } from '@/shared/ui/states/HcErrorState';
 import { apiClient } from '@/shared/api/apiClient';
 
-const SOS_GPS_TIMEOUT_MS = 5000;
-
 export function CaregiverSosPage() {
   const { t } = useTranslation();
   const [loading, setLoading] = useState(false);
@@ -23,14 +21,12 @@ export function CaregiverSosPage() {
     let lng: number | null = null;
     try {
       const pos = await new Promise<GeolocationPosition>((resolve, reject) => {
-        // Own timer: the browser's timeout does not count the time a permission prompt stays unanswered.
-        setTimeout(() => reject(new Error('GPS timeout')), SOS_GPS_TIMEOUT_MS);
         navigator.geolocation.getCurrentPosition(resolve, reject, { enableHighAccuracy: true });
       });
       lat = pos.coords.latitude;
       lng = pos.coords.longitude;
     } catch {
-      // An SOS must never wait for or depend on GPS: send it without coordinates (US-09-001).
+      alert(t('state.locationPermissionDenied'));
     }
     try {
       const { error: err, response } = await apiClient.POST('/api/v1/sos' as any as any, {
