@@ -154,13 +154,21 @@ public class CaregiverProfileServiceImpl implements vn.homecare.caregiver.servic
                     HttpStatus.BAD_REQUEST, "CAREGIVER_TYPE_INVALID", "Loại nhân viên không hợp lệ.");
         }
         Caregiver saved = caregiverRepository.save(caregiver);
-        skillRepository.deleteAll(skillRepository.findByCaregiverId(saved.getId()));
+        List<CaregiverSkill> existingSkills = skillRepository.findByCaregiverId(saved.getId());
+        skillRepository.deleteAll(existingSkills.stream()
+                .filter(skill -> skill.getSource() == SkillSource.SELF_REPORTED)
+                .toList());
+        java.util.Set<String> testedOrVerifiedCodes = existingSkills.stream()
+                .filter(skill -> skill.getSource() != SkillSource.SELF_REPORTED)
+                .map(CaregiverSkill::getSkillCode)
+                .collect(java.util.stream.Collectors.toSet());
         if (request.skills() != null) {
             for (String skill : request.skills().stream()
                     .filter(s -> s != null && !s.isBlank())
                     .map(String::strip)
                     .distinct()
                     .toList()) {
+                if (testedOrVerifiedCodes.contains(skill)) continue;
                 vn.homecare.caregiver.entity.CaregiverSkill item = new vn.homecare.caregiver.entity.CaregiverSkill();
                 item.setId(UuidV7.next(java.time.Instant.now()));
                 item.setCaregiverId(saved.getId());

@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -16,6 +17,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.client.ResourceAccessException;
 import vn.homecare.caregiver.client.BookingProfileAccessClient;
 import vn.homecare.caregiver.client.EkycProvider;
+import vn.homecare.caregiver.dto.request.UpdateCaregiverProfileRequest;
 import vn.homecare.caregiver.entity.Caregiver;
 import vn.homecare.caregiver.entity.CaregiverSkill;
 import vn.homecare.caregiver.entity.CaregiverStatus;
@@ -60,6 +62,44 @@ class CaregiverProfileServiceImplTest {
             mock(LookupHasher.class),
             mock(FileStorageService.class),
             "test-bucket");
+
+    @Test
+    void editingSelfReportedSkillsKeepsTestedBadge() {
+        UUID accountId = UUID.randomUUID();
+        Caregiver caregiver = new Caregiver();
+        caregiver.setId(UUID.randomUUID());
+        caregiver.setAccountId(accountId);
+        CaregiverSkill tested = new CaregiverSkill();
+        tested.setSkillCode("TEST_FIRST_AID");
+        tested.setSource(SkillSource.TESTED);
+        CaregiverSkill selfReported = new CaregiverSkill();
+        selfReported.setSkillCode("BASIC_ADL");
+        selfReported.setSource(SkillSource.SELF_REPORTED);
+        when(caregiverRepository.findByAccountId(accountId)).thenReturn(Optional.of(caregiver));
+        when(caregiverRepository.save(caregiver)).thenReturn(caregiver);
+        when(skillRepository.findByCaregiverId(caregiver.getId())).thenReturn(List.of(tested, selfReported));
+
+        service.updateMine(
+                accountId,
+                null,
+                new UpdateCaregiverProfileRequest(
+                        "Nhân viên",
+                        LocalDate.of(1990, 1, 1),
+                        null,
+                        null,
+                        null,
+                        "CAREGIVER",
+                        List.of("TEST_FIRST_AID", "BASIC_ADL"),
+                        List.of(),
+                        null));
+
+        verify(skillRepository).deleteAll(List.of(selfReported));
+        verify(skillRepository)
+                .save(org.mockito.ArgumentMatchers.argThat(skill ->
+                        skill.getSource() == SkillSource.SELF_REPORTED && "BASIC_ADL".equals(skill.getSkillCode())));
+        org.mockito.Mockito.verify(skillRepository, org.mockito.Mockito.never())
+                .save(org.mockito.ArgumentMatchers.argThat(skill -> "TEST_FIRST_AID".equals(skill.getSkillCode())));
+    }
 
     @Test
     void hidesPublicProfileWhenBookingServiceDeniesAccess() {
