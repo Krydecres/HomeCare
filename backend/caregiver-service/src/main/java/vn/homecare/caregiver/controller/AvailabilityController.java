@@ -68,7 +68,7 @@ public class AvailabilityController {
     @PreAuthorize("hasRole('CAREGIVER')")
     public LeaveRequestResponse requestLeave(
             @AuthenticationPrincipal Jwt jwt, @Valid @RequestBody CreateLeaveRequest request) {
-        return availabilityService.requestLeave(accountId(jwt), request);
+        return availabilityService.requestLeave(accountId(jwt), jwt.getTokenValue(), request);
     }
 
     @PutMapping("/work-area")

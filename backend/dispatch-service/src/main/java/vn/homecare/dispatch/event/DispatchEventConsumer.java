@@ -95,6 +95,31 @@ public class DispatchEventConsumer {
                                 .forEach(shift -> matchingService.replace(shift, "CAREGIVER_SUSPENDED")));
     }
 
+    @RabbitListener(queues = "dispatch.caregiver.license-expiring")
+    public void caregiverLicenseExpiring(Message message) {
+        EventEnvelope<java.util.Map<String, Object>> event = read(message, new TypeReference<>() {});
+        require(event.payload() != null
+                && event.payload().get("caregiverId") != null
+                && event.payload().get("expiresAt") != null);
+        if (!"PRACTICE_LICENSE".equals(event.payload().get("documentType"))) return;
+        if (!"7".equals(event.payload().get("daysRemaining").toString())) return;
+        java.time.Instant expiresAt = java.time.LocalDate.parse(
+                        event.payload().get("expiresAt").toString())
+                .atStartOfDay(java.time.ZoneOffset.UTC)
+                .toInstant();
+        idempotentConsumer.runOnce(
+                event.eventId(),
+                "dispatch.caregiver.license-expiring",
+                () -> dispatchRepository
+                        .findBySelectedCaregiverIdAndStatus(
+                                java.util.UUID.fromString(
+                                        event.payload().get("caregiverId").toString()),
+                                DispatchStatus.ASSIGNED)
+                        .stream()
+                        .filter(r -> r.getStartAt().isAfter(expiresAt))
+                        .forEach(r -> matchingService.replace(r.getShiftId(), "CAREGIVER_LICENSE_EXPIRING")));
+    }
+
     @RabbitListener(queues = "dispatch.booking.cancelled")
     public void bookingCancelled(Message message) {
         EventEnvelope<BookingCancelledEvent> event = read(message, new TypeReference<>() {});
@@ -113,6 +138,19 @@ public class DispatchEventConsumer {
                 event.eventId(),
                 "dispatch.care.no-show-detected",
                 () -> matchingService.replace(event.payload().shiftId(), "CAREGIVER_NO_SHOW"));
+    }
+
+    @RabbitListener(queues = "dispatch.shift.caregiver-cancelled")
+    public void caregiverCancelledShift(Message message) {
+        EventEnvelope<ShiftCaregiverCancelledEvent> event = read(message, new TypeReference<>() {});
+        require(event.payload() != null && event.payload().shiftId() != null);
+        idempotentConsumer.runOnce(
+                event.eventId(),
+                "dispatch.shift.caregiver-cancelled",
+                () -> matchingService.replace(
+                        event.payload().shiftId(),
+                        "CAREGIVER_CANCELLED",
+                        event.payload().backupCaregiverId()));
     }
 
     @RabbitListener(queues = "dispatch.caregiver.availability-changed")

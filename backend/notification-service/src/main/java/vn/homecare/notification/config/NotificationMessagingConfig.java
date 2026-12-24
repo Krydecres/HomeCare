@@ -28,6 +28,7 @@ public class NotificationMessagingConfig {
             "booking.created",
             "booking.cancelled",
             "dispatch.assigned",
+            "shift.caregiver-cancelled",
             "offer.sent",
             "shift.started",
             "shift.completed",

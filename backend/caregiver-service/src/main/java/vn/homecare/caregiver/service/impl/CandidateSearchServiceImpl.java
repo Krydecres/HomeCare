@@ -93,10 +93,7 @@ public class CandidateSearchServiceImpl implements vn.homecare.caregiver.service
                                         && (d.getExpiresAt() == null
                                                 || !d.getExpiresAt().isBefore(localEndDate))))
                 .filter(c -> isAvailableFor(c.getId(), request.startAt(), request.endAt()))
-                .filter(c -> !leaveRepository.findByCaregiverIdOrderByFromAtDesc(c.getId()).stream()
-                        .anyMatch(l -> l.getStatus() == vn.homecare.caregiver.entity.LeaveStatus.APPROVED
-                                && l.getFromAt().isBefore(request.endAt())
-                                && l.getToAt().isAfter(request.startAt())))
+                .filter(c -> !isOnLeaveFor(c.getId(), request.startAt(), request.endAt()))
                 .filter(c -> !request.urgent()
                         || urgentRepository
                                 .findByCaregiverId(c.getId())
@@ -115,6 +112,14 @@ public class CandidateSearchServiceImpl implements vn.homecare.caregiver.service
                         .thenComparingDouble(CandidateResponse::distanceKm))
                 .limit(Math.min(Math.max(request.limit(), 1), 100))
                 .toList();
+    }
+
+    boolean isOnLeaveFor(UUID caregiverId, java.time.Instant startAt, java.time.Instant endAt) {
+        return leaveRepository.findByCaregiverIdOrderByFromAtDesc(caregiverId).stream()
+                .anyMatch(leave -> (leave.getStatus() == vn.homecare.caregiver.entity.LeaveStatus.PENDING
+                                || leave.getStatus() == vn.homecare.caregiver.entity.LeaveStatus.APPROVED)
+                        && leave.getFromAt().isBefore(endAt)
+                        && leave.getToAt().isAfter(startAt));
     }
 
     boolean isAvailableFor(UUID caregiverId, java.time.Instant startAt, java.time.Instant endAt) {
