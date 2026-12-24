@@ -17,8 +17,8 @@ export function CaregiverSosPage() {
 
   async function raiseSos() {
     setLoading(true);
-    let lat: number | null;
-    let lng: number | null;
+    let lat: number | null = null;
+    let lng: number | null = null;
     try {
       const pos = await new Promise<GeolocationPosition>((resolve, reject) => {
         navigator.geolocation.getCurrentPosition(resolve, reject, { enableHighAccuracy: true });
@@ -27,13 +27,6 @@ export function CaregiverSosPage() {
       lng = pos.coords.longitude;
     } catch {
       alert(t('state.locationPermissionDenied'));
-      setLoading(false);
-      return;
-    }
-    if (lat == null || lng == null) {
-      alert(t('state.locationRequired'));
-      setLoading(false);
-      return;
     }
     try {
       const { error: err, response } = await apiClient.POST('/api/v1/sos' as any as any, {
