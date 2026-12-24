@@ -31,6 +31,7 @@ class LicenseExpiryServiceImplTest {
     private final CaregiverRepository caregivers = mock(CaregiverRepository.class);
     private final PartnerOrganizationRepository partners = mock(PartnerOrganizationRepository.class);
     private final OutboxEventRecorder outbox = mock(OutboxEventRecorder.class);
+    private final FileStorageService fileStorage = mock(FileStorageService.class);
     private final LicenseExpiryServiceImpl service = new LicenseExpiryServiceImpl(
             documents,
             caregivers,
@@ -39,7 +40,7 @@ class LicenseExpiryServiceImplTest {
             mock(IdentityRoleClient.class),
             partners,
             mock(CaregiverSuspensionRepository.class),
-            mock(FileStorageService.class),
+            fileStorage,
             "private-bucket");
 
     @Test
@@ -101,5 +102,34 @@ class LicenseExpiryServiceImplTest {
                 .containsEntry("caregiverId", caregiverId)
                 .containsEntry("caregiverAccountId", accountId)
                 .containsEntry("daysRemaining", 30);
+    }
+
+    @Test
+    void purgesApprovedHealthCertificateImageAfterNinetyDays() {
+        VerificationDocument document = new VerificationDocument();
+        document.setId(UUID.randomUUID());
+        document.setDocumentType(DocumentType.HEALTH_CERTIFICATE);
+        document.setFileKey("private/health-certificate");
+        document.setDocumentNumber("sensitive-number");
+        when(documents.findByDocumentTypeInAndStatusAndReviewedAtBefore(
+                        org.mockito.ArgumentMatchers.anyList(),
+                        org.mockito.ArgumentMatchers.eq(DocumentStatus.VERIFIED),
+                        org.mockito.ArgumentMatchers.any()))
+                .thenReturn(List.of(document));
+
+        service.purgeExpiredSensitiveFiles();
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<DocumentType>> types = ArgumentCaptor.forClass(List.class);
+        verify(documents)
+                .findByDocumentTypeInAndStatusAndReviewedAtBefore(
+                        types.capture(),
+                        org.mockito.ArgumentMatchers.eq(DocumentStatus.VERIFIED),
+                        org.mockito.ArgumentMatchers.any());
+        org.assertj.core.api.Assertions.assertThat(types.getValue()).contains(DocumentType.HEALTH_CERTIFICATE);
+        verify(fileStorage).delete("private-bucket", "private/health-certificate");
+        org.assertj.core.api.Assertions.assertThat(document.getFileKey()).isEqualTo("deleted/" + document.getId());
+        org.assertj.core.api.Assertions.assertThat(document.getDocumentNumber()).isNull();
+        verify(documents).save(document);
     }
 }

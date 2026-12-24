@@ -180,13 +180,15 @@ public class LicenseExpiryServiceImpl implements LicenseExpiryService {
                 vn.homecare.caregiver.entity.DocumentType.IDENTITY_FRONT,
                 vn.homecare.caregiver.entity.DocumentType.IDENTITY_BACK,
                 vn.homecare.caregiver.entity.DocumentType.SELFIE,
-                vn.homecare.caregiver.entity.DocumentType.CRIMINAL_RECORD);
+                vn.homecare.caregiver.entity.DocumentType.CRIMINAL_RECORD,
+                vn.homecare.caregiver.entity.DocumentType.HEALTH_CERTIFICATE);
         for (VerificationDocument document : documentRepository.findByDocumentTypeInAndStatusAndReviewedAtBefore(
                 types, DocumentStatus.VERIFIED, cutoff)) {
             String oldKey = document.getFileKey();
             fileStorage.delete(privateBucket, oldKey);
             document.setFileKey("deleted/" + document.getId());
-            if (document.getDocumentType() == vn.homecare.caregiver.entity.DocumentType.CRIMINAL_RECORD) {
+            if (document.getDocumentType() == vn.homecare.caregiver.entity.DocumentType.CRIMINAL_RECORD
+                    || document.getDocumentType() == vn.homecare.caregiver.entity.DocumentType.HEALTH_CERTIFICATE) {
                 document.setDocumentNumber(null);
             }
             documentRepository.save(document);
