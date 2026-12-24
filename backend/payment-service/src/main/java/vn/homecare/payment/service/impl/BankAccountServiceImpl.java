@@ -73,9 +73,9 @@ public class BankAccountServiceImpl implements BankAccountService {
     @Override
     @Transactional(readOnly = true)
     public BankAccountResponse getMyBankAccount(Jwt jwt) {
-        UUID caregiverId = PaymentActor.accountId(jwt);
+        UUID caregiverAccountId = PaymentActor.accountId(jwt);
         BankAccount account = bankAccountRepository
-                .findByOwnerTypeAndOwnerId(WalletOwnerType.CAREGIVER, caregiverId)
+                .findByOwnerTypeAndOwnerId(WalletOwnerType.CAREGIVER, caregiverAccountId)
                 .orElseThrow(() -> new BusinessException(
                         HttpStatus.NOT_FOUND, "BANK_ACCOUNT_NOT_FOUND", "Bạn chưa liên kết tài khoản ngân hàng."));
         return walletMapper.toBankAccount(account);
@@ -89,12 +89,19 @@ public class BankAccountServiceImpl implements BankAccountService {
                     HttpStatus.FORBIDDEN, "STEP_UP_REQUIRED", "Vui lòng xác thực lại OTP trước khi đổi tài khoản.");
         }
 
-        UUID caregiverId = PaymentActor.accountId(jwt);
-        AffiliationContractResponse affiliation = clientExecutor.executeOptional(
+        UUID caregiverAccountId = PaymentActor.accountId(jwt);
+        UUID caregiverProfileId = clientExecutor.executeOptional(
                 "caregiver-service",
-                () -> affiliationClient.getAffiliation(caregiverId),
+                () -> affiliationClient.getCaregiverIdByAccountId(caregiverAccountId),
                 "CAREGIVER_SERVICE_UNAVAILABLE",
                 "Không thể xác minh thông tin nhân viên lúc này.");
+        AffiliationContractResponse affiliation = caregiverProfileId == null
+                ? null
+                : clientExecutor.executeOptional(
+                        "caregiver-service",
+                        () -> affiliationClient.getAffiliation(caregiverProfileId),
+                        "CAREGIVER_SERVICE_UNAVAILABLE",
+                        "Không thể xác minh thông tin nhân viên lúc này.");
         String expectedName = (affiliation != null && affiliation.caregiverFullName() != null)
                 ? affiliation.caregiverFullName()
                 : PaymentActor.fullName(jwt);
@@ -110,7 +117,7 @@ public class BankAccountServiceImpl implements BankAccountService {
 
         Instant now = Instant.now(clock);
         BankAccount account = bankAccountRepository
-                .findByOwnerTypeAndOwnerId(WalletOwnerType.CAREGIVER, caregiverId)
+                .findByOwnerTypeAndOwnerId(WalletOwnerType.CAREGIVER, caregiverAccountId)
                 .map(existing -> {
                     existing.updateDetails(
                             request.bankCode().trim().toUpperCase(Locale.ROOT),
@@ -122,14 +129,14 @@ public class BankAccountServiceImpl implements BankAccountService {
                 .orElseGet(() -> new BankAccount(
                         UuidV7.next(now),
                         WalletOwnerType.CAREGIVER,
-                        caregiverId,
+                        caregiverAccountId,
                         request.bankCode().trim().toUpperCase(Locale.ROOT),
                         request.accountNumber().trim(),
                         request.holderName().trim(),
                         true));
         BankAccount saved = bankAccountRepository.save(account);
 
-        Wallet wallet = walletService.getOrCreateWallet(WalletOwnerType.CAREGIVER, caregiverId);
+        Wallet wallet = walletService.getOrCreateWallet(WalletOwnerType.CAREGIVER, caregiverAccountId);
         wallet.lockPayoutUntil(now.plus(properties.bankChangeLockHoursOrDefault(), ChronoUnit.HOURS));
         walletRepository.save(wallet);
 

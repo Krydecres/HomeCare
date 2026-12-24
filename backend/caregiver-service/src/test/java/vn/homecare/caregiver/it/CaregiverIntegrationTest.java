@@ -1,5 +1,7 @@
 package vn.homecare.caregiver.it;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -78,6 +80,44 @@ class CaregiverIntegrationTest {
     vn.homecare.caregiver.client.BookingLeaveClient bookingLeaveClient;
 
     @Test
+    void seededTopicBanksAreAvailableWithoutLeakingAnswers() throws Exception {
+        String accountId = UUID.randomUUID().toString();
+        var pending =
+                jwt().jwt(j -> j.subject(accountId)).authorities(new SimpleGrantedAuthority("ROLE_CAREGIVER_PENDING"));
+        var list = mvc.perform(get("/api/v1/caregivers/tests").with(pending))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        for (String topic : List.of(
+                "FIRST_AID",
+                "FALL_PREVENTION",
+                "CHOKING_RESPONSE",
+                "PRESSURE_CARE",
+                "INFECTION_CONTROL",
+                "DEMENTIA_COMMUNICATION",
+                "SOS_PROTOCOL")) {
+            assertTrue(list.contains("TEST_" + topic));
+        }
+        mvc.perform(put("/api/v1/caregivers/me/profile")
+                        .with(pending)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"fullName":"Skill Test Caregiver","dateOfBirth":"1990-01-01",
+                                 "caregiverType":"CAREGIVER","skills":[],"languages":[],"workHistory":[]}
+                                """))
+                .andExpect(status().isOk());
+        String session = mvc.perform(post("/api/v1/caregivers/me/tests/TEST_FIRST_AID/sessions")
+                        .with(pending))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.questions.length()").value(5))
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        assertFalse(session.contains("correctOptionId"));
+    }
+
+    @Test
     void testSessionCanBeSubmittedOnlyByItsOwnerAndOnlyOnce() throws Exception {
         String owner = UUID.randomUUID().toString();
         String other = UUID.randomUUID().toString();
@@ -129,13 +169,15 @@ class CaregiverIntegrationTest {
         var response = mvc.perform(
                         post("/api/v1/caregivers/me/tests/SAFETY/sessions").with(pending))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.questions.length()").value(20))
+                .andExpect(jsonPath("$.questions.length()").value(5))
                 .andReturn()
                 .getResponse()
                 .getContentAsString();
         String session = json.readTree(response).path("sessionId").asText();
         var answers = new java.util.HashMap<String, String>();
-        IntStream.range(0, 20).forEach(i -> answers.put("q" + i, "a"));
+        json.readTree(response)
+                .path("questions")
+                .forEach(q -> answers.put(q.path("id").asText(), "a"));
         String body = json.writeValueAsString(Map.of("answers", answers));
         String path = "/api/v1/caregivers/me/tests/SAFETY/attempts";
         mvc.perform(post(path)

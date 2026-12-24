@@ -92,19 +92,26 @@ public class PayoutServiceImpl implements PayoutService {
                     HttpStatus.FORBIDDEN, "STEP_UP_REQUIRED", "Vui lòng xác thực OTP trước khi rút tiền.");
         }
 
-        UUID caregiverId = PaymentActor.accountId(jwt);
-        AffiliationContractResponse affiliation = clientExecutor.executeOptional(
+        UUID caregiverAccountId = PaymentActor.accountId(jwt);
+        UUID caregiverProfileId = clientExecutor.executeOptional(
                 "caregiver-service",
-                () -> affiliationClient.getAffiliation(caregiverId),
+                () -> affiliationClient.getCaregiverIdByAccountId(caregiverAccountId),
                 "CAREGIVER_SERVICE_UNAVAILABLE",
                 "Không thể kiểm tra trạng thái gian lận của nhân viên lúc này.");
+        AffiliationContractResponse affiliation = caregiverProfileId == null
+                ? null
+                : clientExecutor.executeOptional(
+                        "caregiver-service",
+                        () -> affiliationClient.getAffiliation(caregiverProfileId),
+                        "CAREGIVER_SERVICE_UNAVAILABLE",
+                        "Không thể kiểm tra trạng thái gian lận của nhân viên lúc này.");
         if (affiliation != null && affiliation.fraudSuspended()) {
             throw new BusinessException(
                     HttpStatus.FORBIDDEN, "PAYOUT_FROZEN", "Tài khoản đang bị tạm khóa rút tiền do xác minh gian lận.");
         }
 
         BankAccount bank = bankAccountRepository
-                .findByOwnerTypeAndOwnerId(WalletOwnerType.CAREGIVER, caregiverId)
+                .findByOwnerTypeAndOwnerId(WalletOwnerType.CAREGIVER, caregiverAccountId)
                 .filter(BankAccount::isVerified)
                 .orElseThrow(() -> new BusinessException(
                         HttpStatus.UNPROCESSABLE_CONTENT,
@@ -112,7 +119,7 @@ public class PayoutServiceImpl implements PayoutService {
                         "Vui lòng liên kết tài khoản ngân hàng đã xác thực."));
 
         Instant now = Instant.now(clock);
-        Wallet wallet = walletService.getOrCreateWallet(WalletOwnerType.CAREGIVER, caregiverId);
+        Wallet wallet = walletService.getOrCreateWallet(WalletOwnerType.CAREGIVER, caregiverAccountId);
         if (wallet.isPayoutLocked(now)) {
             throw new BusinessException(
                     HttpStatus.UNPROCESSABLE_CONTENT,

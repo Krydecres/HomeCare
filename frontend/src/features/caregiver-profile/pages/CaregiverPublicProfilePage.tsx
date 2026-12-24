@@ -1,10 +1,11 @@
 // WF-C-14 — CaregiverPublicProfilePage (NM-0147): verified caregiver public profile, reputation score, favorite/block preference toggles (US-02-011), and anonymized family reviews.
 import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { useNavigate, useParams } from 'react-router';
+import { useNavigate, useParams, useSearchParams } from 'react-router';
 import { useCaregiverPreferences, useSetCaregiverPreference } from '@/features/care-recipient/api/useCareRecipients';
-import { useCaregiverPublicProfile } from '@/features/home/api/useHomeData';
 import { useCaregiverReputation, useCaregiverReviews } from '@/features/review/api/useReviews';
+import { caregiverApi } from '@/features/caregiver-profile/api/caregiverApi';
 import { AppFormatters } from '@/shared/theme/AppFormatters';
 import { HcDangerButton } from '@/shared/ui/buttons/HcDangerButton';
 import { HcPrimaryButton } from '@/shared/ui/buttons/HcPrimaryButton';
@@ -12,20 +13,43 @@ import { HcSecondaryButton } from '@/shared/ui/buttons/HcSecondaryButton';
 import { HcRatingStars } from '@/shared/ui/display/HcRatingStars';
 import { HcSectionHeader } from '@/shared/ui/display/HcSectionHeader';
 import { HcStatusBadge } from '@/shared/ui/display/HcStatusBadge';
-import { HcVerifiedAvatar } from '@/shared/ui/display/HcVerifiedAvatar';
 import { HcChip } from '@/shared/ui/inputs/HcChip';
+import { HcVerifiedAvatar } from '@/shared/ui/display/HcVerifiedAvatar';
 import { HcPageHeader } from '@/shared/ui/navigation/HcPageHeader';
 import { HcSnackbar } from '@/shared/ui/navigation/HcSnackbar';
 import { HcEmptyState } from '@/shared/ui/states/HcEmptyState';
 import { HcErrorState } from '@/shared/ui/states/HcErrorState';
 import { HcLoading } from '@/shared/ui/states/HcLoading';
 
+type PublicProfile = {
+  id: string;
+  displayName: string;
+  portraitUrl?: string;
+  caregiverType: string;
+  title?: string;
+  level: string;
+  ratingAverage: number;
+  reviewCount: number;
+  completedShiftCount: number;
+  reputationScore: number;
+  badges: string[];
+  verifiedSkills: string[];
+  licenseLastFour?: string;
+  verifiedYearsExperience: number;
+};
+
 export function CaregiverPublicProfilePage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { id } = useParams<{ id: string }>();
+  const [searchParams] = useSearchParams();
+  const bookingId = searchParams.get('bookingId');
 
-  const profileQuery = useCaregiverPublicProfile(id);
+  const profileQuery = useQuery({
+    queryKey: ['caregivers', 'public-profile', id, bookingId],
+    enabled: Boolean(id && bookingId),
+    queryFn: () => caregiverApi.get<PublicProfile>(`/api/v1/caregivers/${id}/public-profile?bookingId=${bookingId}`),
+  });
   const reviewsQuery = useCaregiverReviews(id);
   const reputationQuery = useCaregiverReputation(id);
   const preferencesQuery = useCaregiverPreferences();
@@ -33,7 +57,7 @@ export function CaregiverPublicProfilePage() {
 
   const [toast, setToast] = useState<string | null>(null);
 
-  if (profileQuery.isPending) {
+  if (id && bookingId && profileQuery.isPending) {
     return (
       <div className="mx-auto max-w-hc-content p-hc-lg">
         <HcLoading lines={5} />
@@ -41,7 +65,7 @@ export function CaregiverPublicProfilePage() {
     );
   }
 
-  if (profileQuery.isError || !profileQuery.data || !id) {
+  if (profileQuery.isError || !profileQuery.data || !id || !bookingId) {
     return (
       <div className="mx-auto max-w-hc-content p-hc-lg">
         <HcErrorState onRetry={() => void profileQuery.refetch()} />
@@ -84,19 +108,35 @@ export function CaregiverPublicProfilePage() {
       <section className="flex flex-col gap-hc-md rounded-hc-sm border border-hc-border bg-hc-surface p-hc-lg shadow-hc-card">
         <div className="flex flex-col justify-between gap-hc-md md:flex-row md:items-center">
           <div className="flex items-center gap-hc-md">
-            <HcVerifiedAvatar name={profile.fullName} verified={profile.verified} size="lg" />
+            <HcVerifiedAvatar
+              name={profile.displayName}
+              src={profile.portraitUrl}
+              verified={profile.badges.includes('IDENTITY_VERIFIED')}
+              size="lg"
+            />
             <div className="flex flex-col gap-hc-xs">
               <div className="flex flex-wrap items-center gap-hc-sm">
-                <h2 className="m-0 text-hc-title text-hc-text-primary">{profile.fullName}</h2>
+                <h2 className="m-0 text-hc-title text-hc-text-primary">{profile.displayName}</h2>
                 <HcStatusBadge label={`Cấp ${profile.level}`} tone="primary" icon="workspace_premium" />
-                {profile.verified && <HcStatusBadge label={t('ui.verifiedBadge')} tone="success" icon="verified" />}
+                {profile.badges.includes('IDENTITY_VERIFIED') && (
+                  <HcStatusBadge label={t('caregiverProfile.identityVerified')} tone="success" icon="verified" />
+                )}
+                {profile.badges.includes('LICENSE_VERIFIED') && (
+                  <HcStatusBadge label={t('caregiverProfile.licenseVerified')} tone="success" icon="verified" />
+                )}
+                {profile.badges.includes('CRIMINAL_RECORD_CLEAR') && (
+                  <HcStatusBadge label={t('caregiverProfile.criminalRecordClear')} tone="success" icon="verified" />
+                )}
               </div>
               <p className="m-0 text-hc-body text-hc-text-secondary">
-                {profile.partnerHospitalName ?? 'Bệnh viện đối tác HomeCare'} ·{' '}
+                {profile.title ?? profile.caregiverType} ·{' '}
                 {t('ui.yearsExp', { years: profile.verifiedYearsExperience })}
               </p>
+              <p className="m-0 text-hc-body text-hc-text-secondary">
+                {t('caregiverProfile.completedShifts', { count: profile.completedShiftCount })}
+              </p>
               <div className="flex flex-wrap items-center gap-hc-md">
-                <HcRatingStars value={profile.averageRating} count={profile.reviewCount} />
+                <HcRatingStars value={profile.ratingAverage} count={profile.reviewCount} />
                 {reputationQuery.data && (
                   <span className="hc-tabular text-hc-caption font-semibold text-hc-primary">
                     {t('caregiverProfile.reputationScore', { score: reputationQuery.data.score })}
@@ -121,15 +161,20 @@ export function CaregiverPublicProfilePage() {
           </div>
         </div>
 
-        {profile.bio && <p className="m-0 text-hc-body text-hc-text-primary">{profile.bio}</p>}
-
-        {profile.skills.length > 0 && (
+        {profile.licenseLastFour && (
+          <div className="flex flex-col gap-hc-xs">
+            <span className="text-hc-caption font-semibold text-hc-text-secondary">
+              {t('caregiverProfile.licenseLastFour', { lastFour: profile.licenseLastFour })}
+            </span>
+          </div>
+        )}
+        {profile.verifiedSkills.length > 0 && (
           <div className="flex flex-col gap-hc-xs">
             <span className="text-hc-caption font-semibold text-hc-text-secondary">
               {t('caregiverProfile.skillsTitle')}
             </span>
             <div className="flex flex-wrap gap-hc-sm">
-              {profile.skills.map((skill) => (
+              {profile.verifiedSkills.map((skill) => (
                 <HcChip key={skill} label={skill} selected onClick={() => {}} />
               ))}
             </div>
