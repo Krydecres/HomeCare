@@ -11,7 +11,7 @@ public interface EkycProvider {
 }
 
 @Component
-@Profile("stub")
+@Profile("!prod")
 class StubEkycProvider implements EkycProvider {
 
     @Override

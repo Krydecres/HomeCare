@@ -21,13 +21,16 @@ export function ShiftCheckoutPage() {
   const [summary, setSummary] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
+  const [visitId, setVisitId] = useState<string | null>(null);
+
   const load = useCallback(async () => {
     try {
       setLoading(true);
-      const { error: err, response } = await apiClient.GET('/api/v1/shifts/{shiftId}/visit/live' as any as any, {
+      const { data, error: err, response } = await apiClient.GET('/api/v1/shifts/{shiftId}/visit/live' as any as any, {
         params: { path: { shiftId: shiftIdStr } },
       });
-      if (err || !response.ok) throw new Error(t('state.errorTitle'));
+      if (err || !data || !response.ok) throw new Error(t('state.errorTitle'));
+      setVisitId((data as { id: string }).id);
     } catch (e) {
       setError(e instanceof Error ? e.message : t('state.errorHint'));
     } finally {
@@ -41,11 +44,12 @@ export function ShiftCheckoutPage() {
   }, [shiftIdStr, load]);
 
   async function handleCheckout() {
+    if (!visitId) return;
     setSubmitting(true);
     try {
       const { error: err, response } = await apiClient.POST('/api/v1/visits/{visitId}/check-out' as any as any, {
-        params: { path: { visitId: shiftIdStr } },
-        body: { visitId: shiftIdStr, deviceTime: new Date().toISOString(), summary },
+        params: { path: { visitId } },
+        body: { visitId, deviceTime: new Date().toISOString(), summary },
       });
       if (err || !response.ok) throw new Error(t('state.errorTitle'));
     } catch (e) {

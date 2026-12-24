@@ -23,20 +23,28 @@ import vn.homecare.common.storage.StorageProperties;
 public class CommonStorageAutoConfiguration {
 
     @Bean
-    public FileStorageService fileStorageService(StorageProperties properties) {
+    public S3Presigner s3Presigner(StorageProperties properties) {
+        StaticCredentialsProvider credentials = StaticCredentialsProvider.create(
+                AwsBasicCredentials.create(properties.accessKeyId(), properties.secretAccessKey()));
+        S3Configuration pathStyle =
+                S3Configuration.builder().pathStyleAccessEnabled(true).build();
+        return S3Presigner.builder()
+                .endpointOverride(URI.create(
+                        properties.publicEndpoint() == null ? properties.endpoint() : properties.publicEndpoint()))
+                .region(Region.of(properties.region()))
+                .credentialsProvider(credentials)
+                .serviceConfiguration(pathStyle)
+                .build();
+    }
+
+    @Bean
+    public FileStorageService fileStorageService(StorageProperties properties, S3Presigner presigner) {
         StaticCredentialsProvider credentials = StaticCredentialsProvider.create(
                 AwsBasicCredentials.create(properties.accessKeyId(), properties.secretAccessKey()));
         S3Configuration pathStyle =
                 S3Configuration.builder().pathStyleAccessEnabled(true).build();
         S3Client client = S3Client.builder()
                 .endpointOverride(URI.create(properties.endpoint()))
-                .region(Region.of(properties.region()))
-                .credentialsProvider(credentials)
-                .serviceConfiguration(pathStyle)
-                .build();
-        S3Presigner presigner = S3Presigner.builder()
-                .endpointOverride(URI.create(
-                        properties.publicEndpoint() == null ? properties.endpoint() : properties.publicEndpoint()))
                 .region(Region.of(properties.region()))
                 .credentialsProvider(credentials)
                 .serviceConfiguration(pathStyle)

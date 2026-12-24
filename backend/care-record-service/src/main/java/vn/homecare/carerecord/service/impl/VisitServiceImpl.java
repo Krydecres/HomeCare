@@ -105,6 +105,21 @@ public class VisitServiceImpl implements VisitService {
         this.thresholdsRepository = thresholdsRepository;
     }
 
+    /** SHA-256 hash helper for check-in codes. */
+    private static String sha256(String input) {
+        try {
+            java.security.MessageDigest digest = java.security.MessageDigest.getInstance("SHA-256");
+            byte[] hash = digest.digest(input.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            StringBuilder hex = new StringBuilder();
+            for (byte b : hash) {
+                hex.append(String.format("%02x", b));
+            }
+            return hex.toString();
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new RuntimeException(e);
+        }
+    }
+
     private static final double CHECKIN_RADIUS_M = 200.0;
 
     private UUID accountId(Jwt jwt) {
@@ -270,9 +285,37 @@ public class VisitServiceImpl implements VisitService {
             return visitMapper.toResponse(visit);
         }
 
-        requireWithinGpsRadius(request.lat(), request.lng(), null, null);
+        // GPS check: get target coordinates from care-context
+        UUID careRecipientId =
+                visit.getCareRecipientId() != null ? visit.getCareRecipientId() : resolveCareRecipientId(shiftId);
+        CareContextResponse careContext = customerClient.checkOwnership(careRecipientId);
+        Double targetLat = null;
+        Double targetLng = null;
+        if (careContext != null) {
+            // Extract coordinates from care context if available
+            try {
+                targetLat = careContext.latitude();
+                targetLng = careContext.longitude();
+            } catch (Exception ignored) {
+                // coordinates not available in care context
+            }
+        }
 
-        if (request.sixDigitCode() != null && !request.sixDigitCode().isBlank()) {
+        if (request.lat() == null || request.lng() == null) {
+            throw new BusinessException(
+                    HttpStatus.BAD_REQUEST, "GPS_COORDINATES_REQUIRED", "Tọa độ GPS là bắt buộc cho check-in");
+        }
+        if (targetLat == null || targetLng == null) {
+            throw new BusinessException(
+                    HttpStatus.BAD_REQUEST, "TARGET_COORDINATES_MISSING", "Thiếu tọa độ đích của địa chỉ chăm sóc");
+        }
+        requireWithinGpsRadius(request.lat(), request.lng(), targetLat, targetLng);
+
+        // Check-in code verification for CODE method
+        if ("CODE".equals(request.checkinMethod())) {
+            if (request.sixDigitCode() == null || request.sixDigitCode().isBlank()) {
+                throw new BusinessException(HttpStatus.BAD_REQUEST, "CHECKIN_CODE_REQUIRED", "Mã check-in là bắt buộc");
+            }
             CheckInCode code = checkInCodeRepository
                     .findByShiftId(shiftId)
                     .orElseThrow(() -> new BusinessException(
@@ -280,7 +323,8 @@ public class VisitServiceImpl implements VisitService {
             if (code.getExpiresAt().isBefore(Instant.now())) {
                 throw new BusinessException(HttpStatus.BAD_REQUEST, "CHECKIN_CODE_EXPIRED", "Mã check-in đã hết hạn");
             }
-            if (!code.getCodeHash().equals(request.sixDigitCode())) {
+            String providedHash = sha256(request.sixDigitCode());
+            if (!code.getCodeHash().equals(providedHash)) {
                 throw new BusinessException(
                         HttpStatus.BAD_REQUEST, "CHECKIN_CODE_INVALID", "Mã check-in không chính xác");
             }
@@ -288,7 +332,15 @@ public class VisitServiceImpl implements VisitService {
             checkInCodeRepository.save(code);
         }
 
-        Double faceScore = request.faceImageKey() != null ? ekycProvider.verifyFace(request.faceImageKey()) : null;
+        // EkycProvider face score check
+        Double faceScore = null;
+        if (request.faceImageKey() != null && !request.faceImageKey().isBlank()) {
+            faceScore = ekycProvider.verifyFace(request.faceImageKey());
+            if (faceScore < 0.8) {
+                throw new BusinessException(
+                        HttpStatus.FORBIDDEN, "FACE_MISMATCH", "Điểm khớp khuôn mặt thấp hơn ngưỡng quy định");
+            }
+        }
         visit.setFaceMatchScore(faceScore != null ? java.math.BigDecimal.valueOf(faceScore) : null);
         visit.setCheckinAt(Instant.now());
         visit.setCheckinMethod(CheckInMethod.valueOf(request.checkinMethod()));
@@ -307,7 +359,7 @@ public class VisitServiceImpl implements VisitService {
     }
 
     @Override
-    @Transactional(readOnly = true)
+    @Transactional
     public CheckInCodeResponse getCheckInCode(Jwt jwt, UUID shiftId) {
         Visit visit = visitRepository
                 .findByShiftId(shiftId)
@@ -319,10 +371,13 @@ public class VisitServiceImpl implements VisitService {
             requireCareRecipientOwnedByShift(jwt, shiftId);
         }
 
-        String code = String.format("%06d", (int) (Math.random() * 1_000_000));
+        java.security.SecureRandom random = new java.security.SecureRandom();
+        int code = 100000 + random.nextInt(900000);
+        String codeStr = String.valueOf(code);
+        String codeHash = sha256(codeStr);
         Instant expiresAt = Instant.now().plusSeconds(300);
-        checkInCodeRepository.save(new CheckInCode(shiftId, code, expiresAt));
-        return new CheckInCodeResponse(code, expiresAt);
+        checkInCodeRepository.save(new CheckInCode(shiftId, codeHash, expiresAt));
+        return new CheckInCodeResponse(codeStr, expiresAt);
     }
 
     @Override
@@ -332,11 +387,16 @@ public class VisitServiceImpl implements VisitService {
                 .findById(visitId)
                 .orElseThrow(() -> new BusinessException(HttpStatus.NOT_FOUND, "VISIT_NOT_FOUND", "Không tìm thấy ca"));
 
+        VisitReport report = new VisitReport(
+                UUID.randomUUID(), visit, request.summary() != null ? request.summary() : "", Instant.now());
+        visitReportRepository.save(report);
+
         visit.setCheckoutAt(Instant.now());
         visit.setDeviceTime(request.deviceTime());
         visit.setStatus(VisitStatus.CHECKED_OUT);
         visitRepository.save(visit);
 
+        outboxRecorder.record("VisitReport", report.getId(), "care.report-ready", visitReportMapper.toResponse(report));
         outboxRecorder.record("Visit", visit.getId(), "care.checked-out", visitMapper.toResponse(visit));
 
         return visitMapper.toResponse(visit);
@@ -494,7 +554,13 @@ public class VisitServiceImpl implements VisitService {
                 UUID.randomUUID(), visit, request.summary() != null ? request.summary() : "", Instant.now());
         visitReportRepository.save(report);
 
+        visit.setCheckoutAt(Instant.now());
+        visit.setDeviceTime(request.deviceTime());
+        visit.setStatus(VisitStatus.CHECKED_OUT);
+        visitRepository.save(visit);
+
         outboxRecorder.record("VisitReport", report.getId(), "care.report-ready", visitReportMapper.toResponse(report));
+        outboxRecorder.record("Visit", visit.getId(), "care.checked-out", visitMapper.toResponse(visit));
 
         return visitReportMapper.toResponse(report);
     }
@@ -566,6 +632,7 @@ public class VisitServiceImpl implements VisitService {
         if (visitRepository.findByShiftId(shiftId).isPresent()) {
             return; // idempotent
         }
+        UUID caregiverId = null;
         Instant scheduledStart = null;
         try {
             ShiftSnapshot shift = shiftClient.getShift(shiftId);
@@ -573,12 +640,13 @@ public class VisitServiceImpl implements VisitService {
                 if (careRecipientId == null) {
                     careRecipientId = shift.careRecipientId();
                 }
+                caregiverId = shift.caregiverId();
                 scheduledStart = shift.startAt();
             }
         } catch (Exception ignored) {
             // shift service unavailable; continue with null values
         }
-        Visit visit = new Visit(UUID.randomUUID(), shiftId, null, 1, VisitStatus.SCHEDULED);
+        Visit visit = new Visit(UUID.randomUUID(), shiftId, caregiverId, 1, VisitStatus.SCHEDULED);
         visit.setCareRecipientId(careRecipientId);
         visit.setScheduledStart(scheduledStart);
         visitRepository.save(visit);
@@ -588,8 +656,13 @@ public class VisitServiceImpl implements VisitService {
     @Transactional
     public int detectAndMarkNoShows() {
         Instant cutoff = Instant.now().minusSeconds(noShowGracePeriodSeconds);
-        List<Visit> overdue =
+        List<Visit> overdueScheduled =
                 visitRepository.findByStatusAndCheckinAtIsNullAndScheduledStartBefore(VisitStatus.SCHEDULED, cutoff);
+        List<Visit> overdueEnRoute =
+                visitRepository.findByStatusAndCheckinAtIsNullAndScheduledStartBefore(VisitStatus.EN_ROUTE, cutoff);
+        List<Visit> overdue = new java.util.ArrayList<>();
+        overdue.addAll(overdueScheduled);
+        overdue.addAll(overdueEnRoute);
         int count = 0;
         for (Visit visit : overdue) {
             visit.setStatus(VisitStatus.NO_SHOW);

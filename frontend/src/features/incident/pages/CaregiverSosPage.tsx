@@ -17,13 +17,24 @@ export function CaregiverSosPage() {
 
   async function raiseSos() {
     setLoading(true);
+    let lat = 0;
+    let lng = 0;
+    try {
+      const pos = await new Promise<GeolocationPosition>((resolve, reject) => {
+        navigator.geolocation.getCurrentPosition(resolve, reject, { enableHighAccuracy: true });
+      });
+      lat = pos.coords.latitude;
+      lng = pos.coords.longitude;
+    } catch (e) {
+      // GPS unavailable
+    }
     try {
       const { error: err, response } = await apiClient.POST('/api/v1/sos' as any as any, {
         body: {
           incidentType: 'SOS',
           priority: 'P1',
-          lat: 0,
-          lng: 0,
+          lat,
+          lng,
           silent: false,
           atHospital: false,
         },

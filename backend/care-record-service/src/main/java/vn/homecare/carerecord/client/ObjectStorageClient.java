@@ -1,6 +1,6 @@
 package vn.homecare.carerecord.client;
 
-import org.springframework.context.annotation.Profile;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 /** Sinh presigned URL tải lên object storage (MinIO/S3). */
@@ -11,7 +11,7 @@ public interface ObjectStorageClient {
 }
 
 @Component
-@Profile("stub")
+@ConditionalOnProperty(name = "homecare.storage.endpoint", matchIfMissing = true, havingValue = "false")
 class StubObjectStorageClient implements ObjectStorageClient {
 
     @Override

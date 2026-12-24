@@ -64,6 +64,17 @@ export function LiveShiftPage() {
   }
 
   async function checkIn() {
+    let lat = 0;
+    let lng = 0;
+    try {
+      const pos = await new Promise<GeolocationPosition>((resolve, reject) => {
+        navigator.geolocation.getCurrentPosition(resolve, reject, { enableHighAccuracy: true });
+      });
+      lat = pos.coords.latitude;
+      lng = pos.coords.longitude;
+    } catch (e) {
+      // GPS unavailable
+    }
     try {
       const {
         data,
@@ -73,8 +84,8 @@ export function LiveShiftPage() {
         params: { path: { shiftId: shiftIdStr } },
         body: {
           shiftId: shiftIdStr,
-          lat: 0,
-          lng: 0,
+          lat,
+          lng,
           checkinMethod: 'GPS_FACE',
           deviceTime: new Date().toISOString(),
         },

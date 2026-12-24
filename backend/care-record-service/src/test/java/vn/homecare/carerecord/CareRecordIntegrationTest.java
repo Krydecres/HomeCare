@@ -29,11 +29,11 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 import vn.homecare.carerecord.client.CaregiverProfileClient;
-import vn.homecare.carerecord.client.ObjectStorageClient;
+import vn.homecare.carerecord.client.CustomerCareRecipientClient;
 import vn.homecare.carerecord.client.ShiftClient;
+import vn.homecare.carerecord.client.dto.CareContextResponse;
 import vn.homecare.carerecord.client.dto.ShiftSnapshot;
 import vn.homecare.carerecord.dto.request.*;
-import vn.homecare.carerecord.security.EkycProvider;
 import vn.homecare.common.outbox.OutboxEventRecorder;
 import vn.homecare.common.outbox.OutboxPublisher;
 
@@ -80,13 +80,10 @@ class CareRecordIntegrationTest {
     JdbcTemplate jdbc;
 
     @MockitoBean
-    ObjectStorageClient objectStorageClient;
-
-    @MockitoBean
-    EkycProvider ekycProvider;
-
-    @MockitoBean
     CaregiverProfileClient caregiverClient;
+
+    @MockitoBean
+    CustomerCareRecipientClient customerClient;
 
     @MockitoBean
     ShiftClient shiftClient;
@@ -102,6 +99,34 @@ class CareRecordIntegrationTest {
         UUID careRecipientId = UUID.randomUUID();
         Mockito.when(caregiverClient.resolveCaregiverId(ArgumentMatchers.any()))
                 .thenAnswer(invocation -> invocation.getArgument(0, UUID.class));
+        Mockito.when(customerClient.checkOwnership(ArgumentMatchers.any()))
+                .thenReturn(new CareContextResponse(
+                        careRecipientId,
+                        UUID.randomUUID(),
+                        UUID.randomUUID(),
+                        "Test",
+                        "ELDERLY",
+                        null,
+                        null,
+                        null,
+                        false,
+                        false,
+                        true,
+                        false,
+                        null,
+                        java.util.List.of(),
+                        "HOME",
+                        "GL-QNN",
+                        10.8231,
+                        106.6297,
+                        false,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        java.util.Map.of(),
+                        java.util.List.of()));
         Mockito.when(shiftClient.getShift(ArgumentMatchers.any()))
                 .thenReturn(new ShiftSnapshot(
                         UUID.randomUUID(),
@@ -124,8 +149,6 @@ class CareRecordIntegrationTest {
                   created_at, updated_at, version)
                 values (?, ?, ?, 1, 'SCHEDULED', now(), now(), 0)
                 """, UUID.randomUUID(), shiftId, caregiverId);
-
-        Mockito.when(ekycProvider.verifyFace(ArgumentMatchers.anyString())).thenReturn(0.95);
 
         mvc.perform(post("/api/v1/shifts/{shiftId}/visit/check-in", shiftId)
                         .with(jwt().jwt(j ->
@@ -223,9 +246,6 @@ class CareRecordIntegrationTest {
                   created_at, updated_at, version)
                 values (?, ?, ?, 1, 'CHECKED_IN', now(), now(), 0)
                 """, visitId, UUID.randomUUID(), caregiverId);
-
-        Mockito.when(objectStorageClient.presignedUploadUrl(ArgumentMatchers.any()))
-                .thenReturn("http://localhost:9000/uploads/" + visitId + ".jpg");
 
         mvc.perform(post("/api/v1/visits/{visitId}/photos/upload-url", visitId)
                         .with(jwt().jwt(j ->
