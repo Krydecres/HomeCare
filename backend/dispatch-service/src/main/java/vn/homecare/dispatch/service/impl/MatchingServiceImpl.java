@@ -180,7 +180,11 @@ public class MatchingServiceImpl implements MatchingService {
                 List.of(request.getRequiredSkills()),
                 request.isRequiresMedicalLicense(),
                 unavailableCaregiverId == null ? java.util.Set.of() : java.util.Set.of(unavailableCaregiverId),
-                backupCaregiverId);
+                backupCaregiverId != null
+                        ? backupCaregiverId
+                        : dispatchRepository
+                                .findBackupByBookingId(request.getBookingId())
+                                .orElse(null));
     }
 
     @Override

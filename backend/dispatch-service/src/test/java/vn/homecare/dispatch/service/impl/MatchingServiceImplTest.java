@@ -40,8 +40,8 @@ class MatchingServiceImplTest {
             mock(WorkLimitService.class));
 
     @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
-    void prefersBackupOnlyWhenEligible(boolean available) {
+    @org.junit.jupiter.params.provider.CsvSource({"true,true", "true,false", "false,true", "false,false"})
+    void prefersBackupOnlyWhenEligible(boolean available, boolean fromEvent) {
         var client = mock(CaregiverCandidateClient.class);
         var catalog = mock(CatalogRequirementClient.class);
         var limits = mock(WorkLimitService.class);
@@ -75,7 +75,10 @@ class MatchingServiceImplTest {
                 .thenReturn(true);
         when(limits.isEligible(backup.caregiverId(), request.getStartAt(), request.getEndAt()))
                 .thenReturn(available);
-        matching.replace(request.getShiftId(), "CAREGIVER_CANCELLED", backup.caregiverId());
+        if (!fromEvent)
+            when(dispatchRepository.findBackupByBookingId(request.getBookingId()))
+                    .thenReturn(Optional.of(backup.caregiverId()));
+        matching.replace(request.getShiftId(), "CAREGIVER_CANCELLED", fromEvent ? backup.caregiverId() : null);
         org.mockito.Mockito.verify(sender)
                 .send(
                         org.mockito.ArgumentMatchers.eq(request),
