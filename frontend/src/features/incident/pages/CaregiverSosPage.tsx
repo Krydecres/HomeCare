@@ -17,15 +17,15 @@ export function CaregiverSosPage() {
 
   async function raiseSos() {
     setLoading(true);
-    let lat: number | null = null;
-    let lng: number | null = null;
+    let lat: number | null;
+    let lng: number | null;
     try {
       const pos = await new Promise<GeolocationPosition>((resolve, reject) => {
         navigator.geolocation.getCurrentPosition(resolve, reject, { enableHighAccuracy: true });
       });
       lat = pos.coords.latitude;
       lng = pos.coords.longitude;
-    } catch (e) {
+    } catch {
       alert(t('state.locationPermissionDenied'));
       setLoading(false);
       return;

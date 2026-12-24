@@ -64,8 +64,8 @@ export function LiveShiftPage() {
   }
 
   async function checkIn() {
-    let lat: number | null = null;
-    let lng: number | null = null;
+    let lat: number | null;
+    let lng: number | null;
     let faceImageKey: string | undefined;
     try {
       const pos = await new Promise<GeolocationPosition>((resolve, reject) => {
@@ -73,7 +73,7 @@ export function LiveShiftPage() {
       });
       lat = pos.coords.latitude;
       lng = pos.coords.longitude;
-    } catch (e) {
+    } catch {
       alert(t('state.locationPermissionDenied'));
       return;
     }
@@ -87,7 +87,7 @@ export function LiveShiftPage() {
         });
         if (!uploadResp.response.ok) throw new Error(t('state.uploadFailed'));
         faceImageKey = (uploadResp.data as { fileKey?: string }).fileKey;
-      } catch (e) {
+      } catch {
         alert(t('state.uploadFailed'));
         return;
       }
