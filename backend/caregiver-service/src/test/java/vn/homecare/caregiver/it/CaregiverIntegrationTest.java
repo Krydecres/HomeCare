@@ -174,23 +174,50 @@ class CaregiverIntegrationTest {
         UUID shift1 = UUID.randomUUID();
         UUID shift2 = UUID.randomUUID();
 
-        org.mockito.Mockito.when(bookingLeaveClient.listMyShifts(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.eq(from), org.mockito.ArgumentMatchers.eq(to)))
+        org.mockito.Mockito.when(bookingLeaveClient.listMyShifts(
+                        org.mockito.ArgumentMatchers.anyString(),
+                        org.mockito.ArgumentMatchers.eq(from),
+                        org.mockito.ArgumentMatchers.eq(to)))
                 .thenReturn(java.util.List.of(
                         new vn.homecare.caregiver.dto.response.ShiftSummaryResponse(
-                                shift1, UUID.randomUUID(), "S-1", null, null,
-                                from.plusSeconds(3600), from.plusSeconds(7200), "ASSIGNED", caregiver.getId(), null,
-                                0, "21550", null),
+                                shift1,
+                                UUID.randomUUID(),
+                                "S-1",
+                                null,
+                                null,
+                                from.plusSeconds(3600),
+                                from.plusSeconds(7200),
+                                "ASSIGNED",
+                                caregiver.getId(),
+                                null,
+                                0,
+                                "21550",
+                                null),
                         new vn.homecare.caregiver.dto.response.ShiftSummaryResponse(
-                                shift2, UUID.randomUUID(), "S-2", null, null,
-                                from.plusSeconds(10800), from.plusSeconds(14400), "ASSIGNED", caregiver.getId(), null,
-                                0, "21550", null)));
+                                shift2,
+                                UUID.randomUUID(),
+                                "S-2",
+                                null,
+                                null,
+                                from.plusSeconds(10800),
+                                from.plusSeconds(14400),
+                                "ASSIGNED",
+                                caregiver.getId(),
+                                null,
+                                0,
+                                "21550",
+                                null)));
         org.mockito.Mockito.doThrow(new org.springframework.web.client.RestClientException("timeout"))
                 .when(bookingLeaveClient)
-                .cancelShift(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.eq(shift2), org.mockito.ArgumentMatchers.any());
+                .cancelShift(
+                        org.mockito.ArgumentMatchers.anyString(),
+                        org.mockito.ArgumentMatchers.eq(shift2),
+                        org.mockito.ArgumentMatchers.any());
 
         var caregiverJwt = jwt().jwt(j -> j.subject(accountId.toString()).claim("accountId", accountId.toString()))
                 .authorities(new SimpleGrantedAuthority("ROLE_CAREGIVER"));
-        String payload = json.writeValueAsString(new vn.homecare.caregiver.dto.request.CreateLeaveRequest(from, to, "Nghỉ phép", true));
+        String payload = json.writeValueAsString(
+                new vn.homecare.caregiver.dto.request.CreateLeaveRequest(from, to, "Nghỉ phép", true));
 
         mvc.perform(post("/api/v1/caregivers/me/leave-requests")
                         .with(caregiverJwt)
@@ -206,7 +233,10 @@ class CaregiverIntegrationTest {
 
         org.mockito.Mockito.doNothing()
                 .when(bookingLeaveClient)
-                .cancelShift(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.eq(shift2), org.mockito.ArgumentMatchers.any());
+                .cancelShift(
+                        org.mockito.ArgumentMatchers.anyString(),
+                        org.mockito.ArgumentMatchers.eq(shift2),
+                        org.mockito.ArgumentMatchers.any());
 
         mvc.perform(post("/api/v1/caregivers/me/leave-requests")
                         .with(caregiverJwt)

@@ -61,10 +61,7 @@ describe('LeaveRequestPage (WF-N-08)', () => {
   it('directs the caregiver to dispatch when a shift is less than two hours away', async () => {
     server.use(
       http.post('*/api/v1/caregivers/me/leave-requests', () =>
-        HttpResponse.json(
-          { status: 422, errorCode: 'TOO_LATE_TO_CANCEL', detail: 'Call dispatch' },
-          { status: 422 },
-        ),
+        HttpResponse.json({ status: 422, errorCode: 'TOO_LATE_TO_CANCEL', detail: 'Call dispatch' }, { status: 422 }),
       ),
     );
     const user = userEvent.setup();

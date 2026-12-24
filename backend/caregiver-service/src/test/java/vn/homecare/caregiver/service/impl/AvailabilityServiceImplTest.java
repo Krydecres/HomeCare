@@ -141,11 +141,22 @@ class AvailabilityServiceImplTest {
         var to = from.plus(java.time.Duration.ofDays(1));
         when(bookingLeave.listMyShifts("Bearer token", from, to))
                 .thenReturn(List.of(new ShiftSummaryResponse(
-                        UUID.randomUUID(), UUID.randomUUID(), "S-2", null, null,
-                        from.plusSeconds(3600), from.plusSeconds(7200), "ASSIGNED", caregiver.getId(), null,
-                        0, "21550", null)));
+                        UUID.randomUUID(),
+                        UUID.randomUUID(),
+                        "S-2",
+                        null,
+                        null,
+                        from.plusSeconds(3600),
+                        from.plusSeconds(7200),
+                        "ASSIGNED",
+                        caregiver.getId(),
+                        null,
+                        0,
+                        "21550",
+                        null)));
 
-        BusinessException error = assertThrows(BusinessException.class,
+        BusinessException error = assertThrows(
+                BusinessException.class,
                 () -> service.requestLeave(accountId, "token", new CreateLeaveRequest(from, to, "Nghỉ", true)));
 
         assertEquals("TOO_LATE_TO_CANCEL", error.getErrorCode());
@@ -168,26 +179,62 @@ class AvailabilityServiceImplTest {
         when(bookingLeave.listMyShifts("Bearer token", from, to))
                 .thenReturn(List.of(
                         new ShiftSummaryResponse(
-                                shift1, UUID.randomUUID(), "S-1", null, null,
-                                from.plusSeconds(3600), from.plusSeconds(7200), "ASSIGNED", caregiver.getId(), null,
-                                0, "21550", null),
+                                shift1,
+                                UUID.randomUUID(),
+                                "S-1",
+                                null,
+                                null,
+                                from.plusSeconds(3600),
+                                from.plusSeconds(7200),
+                                "ASSIGNED",
+                                caregiver.getId(),
+                                null,
+                                0,
+                                "21550",
+                                null),
                         new ShiftSummaryResponse(
-                                shift2, UUID.randomUUID(), "S-2", null, null,
-                                from.plusSeconds(10800), from.plusSeconds(14400), "ASSIGNED", caregiver.getId(), null,
-                                0, "21550", null)));
+                                shift2,
+                                UUID.randomUUID(),
+                                "S-2",
+                                null,
+                                null,
+                                from.plusSeconds(10800),
+                                from.plusSeconds(14400),
+                                "ASSIGNED",
+                                caregiver.getId(),
+                                null,
+                                0,
+                                "21550",
+                                null)));
         org.mockito.Mockito.doThrow(new org.springframework.web.client.RestClientException("timeout"))
                 .when(bookingLeave)
-                .cancelShift(org.mockito.ArgumentMatchers.eq("Bearer token"), org.mockito.ArgumentMatchers.eq(shift2), org.mockito.ArgumentMatchers.any());
+                .cancelShift(
+                        org.mockito.ArgumentMatchers.eq("Bearer token"),
+                        org.mockito.ArgumentMatchers.eq(shift2),
+                        org.mockito.ArgumentMatchers.any());
 
         when(leaves.save(org.mockito.ArgumentMatchers.any())).thenAnswer(inv -> inv.getArgument(0));
-        BusinessException error = assertThrows(BusinessException.class,
+        BusinessException error = assertThrows(
+                BusinessException.class,
                 () -> service.requestLeave(accountId, "token", new CreateLeaveRequest(from, to, "Nghỉ", true)));
 
         assertEquals("SHIFT_TRANSFER_PARTIAL_FAILURE", error.getErrorCode());
-        verify(bookingLeave).cancelShift(org.mockito.ArgumentMatchers.eq("Bearer token"), org.mockito.ArgumentMatchers.eq(shift1), org.mockito.ArgumentMatchers.any());
-        verify(bookingLeave).cancelShift(org.mockito.ArgumentMatchers.eq("Bearer token"), org.mockito.ArgumentMatchers.eq(shift2), org.mockito.ArgumentMatchers.any());
-        verify(leaves).save(org.mockito.ArgumentMatchers.argThat(l -> l.getStatus() == vn.homecare.caregiver.entity.LeaveStatus.PENDING));
-        verify(leaves, org.mockito.Mockito.never()).save(org.mockito.ArgumentMatchers.argThat(l -> l.getStatus() == vn.homecare.caregiver.entity.LeaveStatus.APPROVED));
+        verify(bookingLeave)
+                .cancelShift(
+                        org.mockito.ArgumentMatchers.eq("Bearer token"),
+                        org.mockito.ArgumentMatchers.eq(shift1),
+                        org.mockito.ArgumentMatchers.any());
+        verify(bookingLeave)
+                .cancelShift(
+                        org.mockito.ArgumentMatchers.eq("Bearer token"),
+                        org.mockito.ArgumentMatchers.eq(shift2),
+                        org.mockito.ArgumentMatchers.any());
+        verify(leaves)
+                .save(org.mockito.ArgumentMatchers.argThat(
+                        l -> l.getStatus() == vn.homecare.caregiver.entity.LeaveStatus.PENDING));
+        verify(leaves, org.mockito.Mockito.never())
+                .save(org.mockito.ArgumentMatchers.argThat(
+                        l -> l.getStatus() == vn.homecare.caregiver.entity.LeaveStatus.APPROVED));
     }
 
     @Test
