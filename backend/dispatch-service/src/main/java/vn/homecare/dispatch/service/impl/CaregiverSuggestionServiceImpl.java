@@ -83,7 +83,9 @@ public class CaregiverSuggestionServiceImpl implements CaregiverSuggestionServic
                 candidate.probation(),
                 candidate.verified(),
                 candidate.licenseValid(),
-                List.of());
+                List.of(),
+                null,
+                null);
     }
 
     private static BusinessException notFound(String code) {

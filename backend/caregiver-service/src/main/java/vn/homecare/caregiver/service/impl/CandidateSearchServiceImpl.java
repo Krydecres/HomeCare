@@ -197,7 +197,9 @@ public class CandidateSearchServiceImpl implements vn.homecare.caregiver.service
                 matched,
                 caregiver.isProbation(),
                 caregiver.getStatus().name().equals("ACTIVE"),
-                licenseValid);
+                licenseValid,
+                area.getLatitude(),
+                area.getLongitude());
     }
 
     private static double haversine(double lat1, double lon1, double lat2, double lon2) {

@@ -24,6 +24,36 @@ class CaregiverSuggestionServiceImplTest {
             new CaregiverSuggestionServiceImpl(bookingClient, dispatchRepository, matchingService, offerService);
 
     @Test
+    void customerSuggestionsNeverExposeCaregiverHomeCoordinates() {
+        UUID bookingId = UUID.randomUUID();
+        UUID accountId = UUID.randomUUID();
+        when(bookingClient.canSelectCaregiver(bookingId, accountId)).thenReturn(true);
+        when(matchingService.candidatesForBooking(bookingId))
+                .thenReturn(java.util.List.of(new vn.homecare.dispatch.dto.response.CandidateResponse(
+                        UUID.randomUUID(),
+                        UUID.randomUUID(),
+                        "CAREGIVER",
+                        "C2",
+                        null,
+                        4.8,
+                        80,
+                        2.0,
+                        90.0,
+                        java.util.List.of(),
+                        false,
+                        true,
+                        true,
+                        10.8,
+                        106.6)));
+
+        var suggestions = service.list(bookingId, accountId);
+
+        assertEquals(1, suggestions.size());
+        org.junit.jupiter.api.Assertions.assertNull(suggestions.getFirst().latitude());
+        org.junit.jupiter.api.Assertions.assertNull(suggestions.getFirst().longitude());
+    }
+
+    @Test
     void hidesSuggestionsWhenBookingOwnershipIsDenied() {
         UUID bookingId = UUID.randomUUID();
         UUID accountId = UUID.randomUUID();

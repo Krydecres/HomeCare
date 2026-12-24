@@ -74,6 +74,33 @@ class ManualDispatchServiceImplTest {
     }
 
     @Test
+    void dispatcherCandidateIncludesCoordinatesForMap() {
+        UUID shiftId = UUID.randomUUID();
+        when(matching.candidates(shiftId))
+                .thenReturn(List.of(new CandidateResponse(
+                        UUID.randomUUID(),
+                        UUID.randomUUID(),
+                        "CAREGIVER",
+                        "C2",
+                        null,
+                        4.8,
+                        80,
+                        2.0,
+                        90.0,
+                        List.of(),
+                        false,
+                        true,
+                        true,
+                        10.8,
+                        106.6)));
+
+        var candidate = service.candidates(shiftId).getFirst();
+
+        org.junit.jupiter.api.Assertions.assertEquals(10.8, candidate.latitude());
+        org.junit.jupiter.api.Assertions.assertEquals(106.6, candidate.longitude());
+    }
+
+    @Test
     void manualAssignmentPublishesProfileAndAccountIds() {
         UUID shiftId = UUID.randomUUID(), caregiverId = UUID.randomUUID(), accountId = UUID.randomUUID();
         DispatchRequest request = new DispatchRequest();
@@ -83,7 +110,7 @@ class ManualDispatchServiceImplTest {
         request.setStartAt(Instant.now().plusSeconds(3600));
         request.setEndAt(Instant.now().plusSeconds(7200));
         CandidateResponse candidate = new CandidateResponse(
-                caregiverId, accountId, "NURSE", "C1", null, 5, 100, 1, 90, List.of(), false, true, true);
+                caregiverId, accountId, "NURSE", "C1", null, 5, 100, 1, 90, List.of(), false, true, true, 10.8, 106.6);
         when(dispatchRepository.findByShiftId(shiftId)).thenReturn(Optional.of(request));
         when(matching.candidates(shiftId)).thenReturn(List.of(candidate));
 

@@ -11,6 +11,7 @@ import { HcStatusBadge } from '@/shared/ui/display/HcStatusBadge';
 import { HcTextField } from '@/shared/ui/inputs/HcTextField';
 import { HcErrorState } from '@/shared/ui/states/HcErrorState';
 import { HcLoading } from '@/shared/ui/states/HcLoading';
+import { HcMapView } from '@/shared/ui/domain/HcMapView';
 
 type QueueItem = {
   shiftId: string;
@@ -36,6 +37,8 @@ type Candidate = {
   verified: boolean;
   licenseValid: boolean;
   exclusionReasons: string[];
+  latitude: number | null;
+  longitude: number | null;
 };
 type QueuePage = { content: QueueItem[]; totalElements: number };
 
@@ -131,6 +134,21 @@ export function ManualMatchPage() {
               ))}
             </div>
           )}
+          {candidates.data
+            ?.filter(
+              (candidate) =>
+                candidate.caregiverId === selectedCaregiver &&
+                candidate.latitude != null &&
+                candidate.longitude != null,
+            )
+            .map((candidate) => (
+              <HcMapView
+                key={candidate.caregiverId}
+                latitude={candidate.latitude!}
+                longitude={candidate.longitude!}
+                label={`${candidate.caregiverType} · ${candidate.level}`}
+              />
+            ))}
           <HcTextField
             label={t('caregiver.dispatchReason')}
             value={reason}

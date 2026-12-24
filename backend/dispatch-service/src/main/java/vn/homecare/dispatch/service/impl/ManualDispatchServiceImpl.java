@@ -186,7 +186,9 @@ public class ManualDispatchServiceImpl implements ManualDispatchService {
                 c.probation(),
                 c.verified(),
                 c.licenseValid(),
-                List.of());
+                List.of(),
+                c.latitude(),
+                c.longitude());
     }
 
     private static BusinessException notFound(String code) {
