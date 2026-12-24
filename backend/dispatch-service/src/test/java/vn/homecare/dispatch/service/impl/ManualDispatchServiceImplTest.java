@@ -49,6 +49,31 @@ class ManualDispatchServiceImplTest {
     }
 
     @Test
+    void defaultQueueExcludesAssignedShiftsAndSortsByStart() {
+        DispatchRequest later = new DispatchRequest();
+        later.setId(UUID.randomUUID());
+        later.setShiftId(UUID.randomUUID());
+        later.setStatus(vn.homecare.dispatch.entity.DispatchStatus.NO_MATCH);
+        later.setStartAt(Instant.parse("2027-01-03T10:00:00Z"));
+        DispatchRequest earlier = new DispatchRequest();
+        earlier.setId(UUID.randomUUID());
+        earlier.setShiftId(UUID.randomUUID());
+        earlier.setStatus(vn.homecare.dispatch.entity.DispatchStatus.SEARCHING);
+        earlier.setStartAt(Instant.parse("2027-01-02T10:00:00Z"));
+        DispatchRequest assigned = new DispatchRequest();
+        assigned.setId(UUID.randomUUID());
+        assigned.setShiftId(UUID.randomUUID());
+        assigned.setStatus(vn.homecare.dispatch.entity.DispatchStatus.ASSIGNED);
+        assigned.setStartAt(Instant.parse("2027-01-01T10:00:00Z"));
+        when(dispatchRepository.findAll()).thenReturn(List.of(later, assigned, earlier));
+        org.junit.jupiter.api.Assertions.assertEquals(
+                List.of(earlier.getShiftId(), later.getShiftId()),
+                service.queue(new DispatchQueueRequest(null, null, 0, 20)).stream()
+                        .map(vn.homecare.dispatch.dto.response.DispatchQueueItemResponse::shiftId)
+                        .toList());
+    }
+
+    @Test
     void manualAssignmentPublishesProfileAndAccountIds() {
         UUID shiftId = UUID.randomUUID(), caregiverId = UUID.randomUUID(), accountId = UUID.randomUUID();
         DispatchRequest request = new DispatchRequest();

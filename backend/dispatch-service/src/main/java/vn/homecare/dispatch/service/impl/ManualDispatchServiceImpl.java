@@ -62,7 +62,11 @@ public class ManualDispatchServiceImpl implements ManualDispatchService {
     public List<DispatchQueueItemResponse> queue(DispatchQueueRequest query) {
         int page = Math.max(0, query.page()), size = Math.min(Math.max(query.size(), 1), 100);
         return dispatchRepository.findAll().stream()
-                .filter(r -> query.status() == null || r.getStatus().name().equalsIgnoreCase(query.status()))
+                .filter(r -> query.status() == null
+                        ? r.getStatus() == DispatchStatus.SEARCHING
+                                || r.getStatus() == DispatchStatus.OFFERED
+                                || r.getStatus() == DispatchStatus.NO_MATCH
+                        : r.getStatus().name().equalsIgnoreCase(query.status()))
                 .filter(r -> query.urgent() == null || r.isUrgent() == query.urgent())
                 .sorted(java.util.Comparator.comparing(DispatchRequest::getStartAt))
                 .skip((long) page * size)
