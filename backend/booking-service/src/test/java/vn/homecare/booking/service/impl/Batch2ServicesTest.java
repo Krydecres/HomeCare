@@ -364,6 +364,9 @@ class Batch2ServicesTest {
                 .isEqualTo("TOO_LATE_TO_CANCEL");
 
         Shift normalShift = assignedShift(NOW.plus(10, ChronoUnit.HOURS), NOW.plus(14, ChronoUnit.HOURS), 300_000L);
+        UUID backup = UUID.randomUUID();
+        normalShift.assignCaregiver(
+                normalShift.getCaregiverId(), normalShift.getCaregiverAccountId(), backup, UUID.randomUUID(), null);
         when(shiftRepository.findById(shiftId)).thenReturn(Optional.of(normalShift));
         when(shiftRepository.findByBookingIdOrderByStartAtAsc(bookingId)).thenReturn(List.of(normalShift));
 
@@ -371,7 +374,15 @@ class Batch2ServicesTest {
                 caregiverJwt, shiftId, new CaregiverCancelShiftRequest("Ốm đột xuất", true));
         assertThat(cancelled.status()).isEqualTo("REPLACED");
         assertThat(cancelled.caregiverId()).isNull();
-        verify(outbox).record(eq("Shift"), eq(shiftId), eq("shift.caregiver-cancelled"), any());
+        assertThat(normalShift.getBackupCaregiverId()).isNull();
+        verify(outbox)
+                .record(
+                        eq("Shift"),
+                        eq(shiftId),
+                        eq("shift.caregiver-cancelled"),
+                        org.mockito.ArgumentMatchers.argThat(payload ->
+                                payload instanceof vn.homecare.booking.event.ShiftCaregiverCancelledEvent event
+                                        && backup.equals(event.backupCaregiverId())));
     }
 
     @Test

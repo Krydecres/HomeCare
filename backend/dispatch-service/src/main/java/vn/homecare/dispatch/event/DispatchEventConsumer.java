@@ -122,7 +122,10 @@ public class DispatchEventConsumer {
         idempotentConsumer.runOnce(
                 event.eventId(),
                 "dispatch.shift.caregiver-cancelled",
-                () -> matchingService.replace(event.payload().shiftId(), "CAREGIVER_CANCELLED"));
+                () -> matchingService.replace(
+                        event.payload().shiftId(),
+                        "CAREGIVER_CANCELLED",
+                        event.payload().backupCaregiverId()));
     }
 
     @RabbitListener(queues = "dispatch.caregiver.availability-changed")

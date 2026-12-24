@@ -127,6 +127,20 @@ class NotificationIntegrationTest {
     @Autowired
     MockMvc mvc;
 
+    @Test
+    void caregiverCancellationAlertsCustomerWithoutPrivateReason() {
+        UUID customer = UUID.randomUUID();
+        event("shift.caregiver-cancelled", """
+                {"customerAccountId":"%s","bookingId":"%s","shiftId":"%s","startAt":"2030-01-10T03:00:00Z","reason":"private reason"}
+                """.formatted(customer, UUID.randomUUID(), UUID.randomUUID()));
+        assertThat(jdbc.queryForObject(
+                        "SELECT body FROM notification.notifications WHERE account_id = ? AND notification_type = 'REPLACEMENT_SEARCH_STARTED'",
+                        String.class,
+                        customer))
+                .contains("đang tìm")
+                .doesNotContain("private reason");
+    }
+
     private void event(String type, String payload) {
         String body = """
                 {"eventId":"%s","eventType":"%s","occurredAt":"%s","producer":"test","correlationId":null,

@@ -152,7 +152,7 @@ public class MatchingServiceImpl implements MatchingService {
 
     @Override
     @Transactional
-    public void replace(UUID shiftId, String reasonCode) {
+    public void replace(UUID shiftId, String reasonCode, UUID backupCaregiverId) {
         DispatchRequest request =
                 dispatchRepository.findByShiftId(shiftId).orElseThrow(() -> notFound("DISPATCH_REQUEST_NOT_FOUND"));
         if (request.getStatus() == DispatchStatus.CANCELLED || request.getStatus() == DispatchStatus.REPLACED) return;
@@ -179,7 +179,8 @@ public class MatchingServiceImpl implements MatchingService {
                 request,
                 List.of(request.getRequiredSkills()),
                 request.isRequiresMedicalLicense(),
-                unavailableCaregiverId == null ? java.util.Set.of() : java.util.Set.of(unavailableCaregiverId));
+                unavailableCaregiverId == null ? java.util.Set.of() : java.util.Set.of(unavailableCaregiverId),
+                backupCaregiverId);
     }
 
     @Override
@@ -226,14 +227,15 @@ public class MatchingServiceImpl implements MatchingService {
     }
 
     private void runMatch(DispatchRequest request, List<String> additionalSkills, boolean requiresMedicalLicense) {
-        runMatch(request, additionalSkills, requiresMedicalLicense, java.util.Set.of());
+        runMatch(request, additionalSkills, requiresMedicalLicense, java.util.Set.of(), null);
     }
 
     private void runMatch(
             DispatchRequest request,
             List<String> additionalSkills,
             boolean requiresMedicalLicense,
-            java.util.Set<UUID> excludedCaregivers) {
+            java.util.Set<UUID> excludedCaregivers,
+            UUID backupCaregiverId) {
         if (request.getStatus() == DispatchStatus.ASSIGNED || request.getStatus() == DispatchStatus.CANCELLED) return;
         ServiceRequirementResponse requirement;
         try {
@@ -277,6 +279,7 @@ public class MatchingServiceImpl implements MatchingService {
                                 || o.getStatus() == vn.homecare.dispatch.entity.OfferStatus.DECLINED
                                 || o.getStatus() == vn.homecare.dispatch.entity.OfferStatus.EXPIRED)
                         .isPresent())
+                .sorted(java.util.Comparator.comparing(c -> !c.caregiverId().equals(backupCaregiverId)))
                 .toList();
         if (candidates.isEmpty()) {
             request.setAttempt(request.getAttempt() + 1);

@@ -245,7 +245,8 @@ public class AvailabilityServiceImpl implements AvailabilityService {
                 saved.getReason(),
                 saved.getStatus().name(),
                 !affected.isEmpty(),
-                java.time.Duration.between(request.fromAt(), request.toAt()).toDays() > 14);
+                java.time.Duration.between(request.fromAt(), request.toAt()).compareTo(java.time.Duration.ofDays(14))
+                        > 0);
     }
 
     private List<ShiftSummaryResponse> listBookingShifts(String authorization, Instant from, Instant to) {

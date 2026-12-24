@@ -57,7 +57,8 @@ class DispatchEventConsumerTest {
                 Instant.now(),
                 false,
                 false,
-                "Nghỉ");
+                "Nghỉ",
+                UUID.randomUUID());
         var event = new EventEnvelope<>(
                 UUID.randomUUID(), "shift.caregiver-cancelled", Instant.now(), "booking-service", "test", 1, payload);
         Message message = new Message(JsonMapper.builder().build().writeValueAsBytes(event), new MessageProperties());
@@ -65,7 +66,7 @@ class DispatchEventConsumerTest {
         consumer.caregiverCancelledShift(message);
         consumer.caregiverCancelledShift(message);
 
-        verify(matching).replace(shiftId, "CAREGIVER_CANCELLED");
+        verify(matching).replace(shiftId, "CAREGIVER_CANCELLED", payload.backupCaregiverId());
         verify(dedupe, org.mockito.Mockito.times(2))
                 .runOnce(eq(event.eventId()), eq("dispatch.shift.caregiver-cancelled"), any());
     }

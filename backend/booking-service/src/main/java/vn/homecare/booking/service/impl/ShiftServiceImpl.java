@@ -266,6 +266,7 @@ public class ShiftServiceImpl implements ShiftService {
         }
 
         String prevStatus = shift.getStatus().name();
+        UUID backupCaregiverId = shift.getBackupCaregiverId();
         shift.caregiverCancel(request.reason(), actorId);
         shiftRepository.save(shift);
 
@@ -300,7 +301,8 @@ public class ShiftServiceImpl implements ShiftService {
                         shift.getStartAt(),
                         request.isEmergency(),
                         lateCancellation,
-                        request.reason()));
+                        request.reason(),
+                        backupCaregiverId));
         audit.record("SHIFT_CAREGIVER_CANCELLED", "Shift", shiftId, null);
         return shiftMapper.toShiftResponse(shift);
     }

@@ -92,8 +92,9 @@ class AvailabilityServiceImplTest {
         verifyNoInteractions(weekly, workAreas);
     }
 
-    @Test
-    void confirmedLeaveCancelsAssignedShiftAndBlocksNewOffers() {
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"0, false", "1, true"})
+    void confirmedLeaveCancelsAssignedShiftAndBlocksNewOffers(long extraSeconds, boolean noticeRequired) {
         UUID accountId = UUID.randomUUID();
         UUID shiftId = UUID.randomUUID();
         Caregiver caregiver = new Caregiver();
@@ -101,7 +102,7 @@ class AvailabilityServiceImplTest {
         caregiver.setStatus(CaregiverStatus.ACTIVE);
         when(caregivers.findByAccountId(accountId)).thenReturn(Optional.of(caregiver));
         var from = java.time.Instant.now().plus(java.time.Duration.ofDays(3));
-        var to = from.plus(java.time.Duration.ofDays(1));
+        var to = from.plus(java.time.Duration.ofDays(14)).plusSeconds(extraSeconds);
         when(bookingLeave.listMyShifts("Bearer token", from, to))
                 .thenReturn(List.of(new ShiftSummaryResponse(
                         shiftId,
@@ -123,6 +124,7 @@ class AvailabilityServiceImplTest {
 
         assertEquals("APPROVED", response.status());
         assertTrue(response.conflictingShifts());
+        assertEquals(noticeRequired, response.recurringShiftNoticeRequired());
         verify(bookingLeave)
                 .cancelShift(
                         org.mockito.ArgumentMatchers.eq("Bearer token"),
