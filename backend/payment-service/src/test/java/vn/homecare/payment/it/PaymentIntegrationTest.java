@@ -173,6 +173,7 @@ class PaymentIntegrationTest {
                         "admin",
                         null,
                         Instant.now()));
+        when(affiliationClient.getCaregiverIdByAccountId(caregiverAccountId)).thenReturn(caregiverId);
         when(affiliationClient.getAffiliation(caregiverId))
                 .thenReturn(new AffiliationContractResponse(
                         caregiverId,
@@ -253,7 +254,16 @@ class PaymentIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.pendingVnd").value(394_000));
 
-        // Register encrypted bank account (AES-256-GCM)
+        // Register encrypted bank account (AES-256-GCM) with eKYC name verification via caregiverId
+        mvc.perform(
+                        put("/api/v1/bank-accounts/me")
+                                .with(caregiverToken)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        "{\"bankCode\":\"VCB\",\"accountNumber\":\"0999888777\",\"holderName\":\"TRAN VAN SAI\"}"))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.errorCode").value("NAME_MISMATCH"));
+
         mvc.perform(
                         put("/api/v1/bank-accounts/me")
                                 .with(caregiverToken)
@@ -268,6 +278,25 @@ class PaymentIntegrationTest {
                 String.class,
                 caregiverAccountId.toString());
         assertThat(encAcc).startsWith("v2:");
+
+        // Fraud-suspended caregiver resolved by profile ID must be blocked from payout (403 PAYOUT_FROZEN)
+        when(affiliationClient.getAffiliation(caregiverId))
+                .thenReturn(new AffiliationContractResponse(
+                        caregiverId,
+                        caregiverAccountId,
+                        "Nguyễn Thị Bình",
+                        "C3",
+                        partnerOrgId,
+                        "BV Gia Lai",
+                        500,
+                        true,
+                        true));
+        mvc.perform(post("/api/v1/payouts")
+                        .with(caregiverToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"amountVnd\":150000}"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.errorCode").value("PAYOUT_FROZEN"));
 
         // Partner settlement visible without customer PII
         var partnerToken = jwt().jwt(j -> j.subject("kc-partner")
