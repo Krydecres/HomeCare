@@ -147,8 +147,13 @@ public class VisitServiceImpl implements VisitService {
     }
 
     private void requireWithinGpsRadius(Double lat, Double lng, Double targetLat, Double targetLng) {
-        if (lat == null || lng == null || targetLat == null || targetLng == null) {
-            return;
+        if (targetLat == null || targetLng == null) {
+            throw new BusinessException(
+                    HttpStatus.BAD_REQUEST, "TARGET_COORDINATES_MISSING", "Thiếu tọa độ đích của địa chỉ chăm sóc");
+        }
+        if (lat == null || lng == null) {
+            throw new BusinessException(
+                    HttpStatus.BAD_REQUEST, "GPS_COORDINATES_REQUIRED", "Tọa độ GPS là bắt buộc cho check-in");
         }
         if (haversineMeters(lat, lng, targetLat, targetLng) > CHECKIN_RADIUS_M) {
             throw new BusinessException(
@@ -382,7 +387,8 @@ public class VisitServiceImpl implements VisitService {
 
     @Override
     @Transactional
-    public VisitResponse checkOut(UUID visitId, CheckOutRequest request) {
+    public VisitResponse checkOut(Jwt jwt, UUID visitId, CheckOutRequest request) {
+        requireCaregiverOwnsVisit(jwt, visitId);
         Visit visit = visitRepository
                 .findById(visitId)
                 .orElseThrow(() -> new BusinessException(HttpStatus.NOT_FOUND, "VISIT_NOT_FOUND", "Không tìm thấy ca"));
@@ -545,23 +551,11 @@ public class VisitServiceImpl implements VisitService {
     @Override
     @Transactional
     public VisitReportResponse checkOutReport(Jwt jwt, UUID visitId, CheckOutRequest request) {
-        requireCaregiverOwnsVisit(jwt, visitId);
-        Visit visit = visitRepository
-                .findById(visitId)
-                .orElseThrow(() -> new BusinessException(HttpStatus.NOT_FOUND, "VISIT_NOT_FOUND", "Không tìm thấy ca"));
-
-        VisitReport report = new VisitReport(
-                UUID.randomUUID(), visit, request.summary() != null ? request.summary() : "", Instant.now());
-        visitReportRepository.save(report);
-
-        visit.setCheckoutAt(Instant.now());
-        visit.setDeviceTime(request.deviceTime());
-        visit.setStatus(VisitStatus.CHECKED_OUT);
-        visitRepository.save(visit);
-
-        outboxRecorder.record("VisitReport", report.getId(), "care.report-ready", visitReportMapper.toResponse(report));
-        outboxRecorder.record("Visit", visit.getId(), "care.checked-out", visitMapper.toResponse(visit));
-
+        checkOut(jwt, visitId, request);
+        VisitReport report = visitReportRepository
+                .findByVisitId(visitId)
+                .orElseThrow(() ->
+                        new BusinessException(HttpStatus.NOT_FOUND, "REPORT_NOT_FOUND", "Không tìm thấy báo cáo ca"));
         return visitReportMapper.toResponse(report);
     }
 

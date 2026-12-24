@@ -34,6 +34,8 @@ import vn.homecare.carerecord.client.ShiftClient;
 import vn.homecare.carerecord.client.dto.CareContextResponse;
 import vn.homecare.carerecord.client.dto.ShiftSnapshot;
 import vn.homecare.carerecord.dto.request.*;
+import vn.homecare.carerecord.repository.VisitRepository;
+import vn.homecare.carerecord.service.VisitService;
 import vn.homecare.common.outbox.OutboxEventRecorder;
 import vn.homecare.common.outbox.OutboxPublisher;
 
@@ -78,6 +80,12 @@ class CareRecordIntegrationTest {
 
     @Autowired
     JdbcTemplate jdbc;
+
+    @Autowired
+    VisitService visitService;
+
+    @Autowired
+    VisitRepository visitRepository;
 
     @MockitoBean
     CaregiverProfileClient caregiverClient;
@@ -256,5 +264,95 @@ class CareRecordIntegrationTest {
                                 {"visitId":"%s","photoKind":"CHECKIN_SELFIE","consentRef":"%s"}
                                 """.formatted(visitId, consentRef)))
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("TC-US-08-001/002/008: e2e dispatch.assigned -> check-in -> check-out")
+    void dispatchAssignedCheckInCheckOutE2e() throws Exception {
+        UUID shiftId = UUID.randomUUID();
+        UUID careRecipientId = UUID.randomUUID();
+        UUID caregiverId = UUID.randomUUID();
+
+        Mockito.when(shiftClient.getShift(shiftId))
+                .thenReturn(new ShiftSnapshot(
+                        shiftId,
+                        UUID.randomUUID(),
+                        careRecipientId,
+                        caregiverId,
+                        "SCHEDULED",
+                        Instant.now().plusSeconds(3600),
+                        null));
+
+        Mockito.when(customerClient.checkOwnership(careRecipientId))
+                .thenReturn(new CareContextResponse(
+                        careRecipientId,
+                        UUID.randomUUID(),
+                        UUID.randomUUID(),
+                        "Test",
+                        "ELDERLY",
+                        null,
+                        null,
+                        null,
+                        false,
+                        false,
+                        true,
+                        false,
+                        null,
+                        java.util.List.of(),
+                        "HOME",
+                        "GL-QNN",
+                        10.8231,
+                        106.6297,
+                        false,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        java.util.Map.of(),
+                        java.util.List.of()));
+
+        // 1. dispatch.assigned -> creates Visit with caregiverId
+        visitService.handleDispatchAssigned(shiftId, careRecipientId);
+
+        assertThat(jdbc.queryForObject(
+                        "select caregiver_id from care_record.visits where shift_id = ?", UUID.class, shiftId))
+                .isEqualTo(caregiverId);
+
+        // 2. check-in via MVC (GPS + FACE)
+        mvc.perform(post("/api/v1/shifts/{shiftId}/visit/check-in", shiftId)
+                        .with(jwt().jwt(j ->
+                                        j.subject(caregiverId.toString()).claim("accountId", caregiverId.toString()))
+                                .authorities(new SimpleGrantedAuthority("ROLE_CAREGIVER")))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"shiftId":"%s","lat":10.8231,"lng":106.6297,"checkinMethod":"GPS_FACE",
+                                 "faceImageKey":"selfie-1","deviceTime":"%s"}
+                                """.formatted(shiftId, Instant.now().toString())))
+                .andExpect(status().isOk());
+
+        assertThat(jdbc.queryForObject(
+                        "select status from care_record.visits where shift_id = ?", String.class, shiftId))
+                .isEqualTo("CHECKED_IN");
+
+        // 3. check-out via MVC
+        UUID visitId = jdbc.queryForObject("select id from care_record.visits where shift_id = ?", UUID.class, shiftId);
+
+        mvc.perform(post("/api/v1/visits/{visitId}/check-out", visitId)
+                        .with(jwt().jwt(j ->
+                                        j.subject(caregiverId.toString()).claim("accountId", caregiverId.toString()))
+                                .authorities(new SimpleGrantedAuthority("ROLE_CAREGIVER")))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"visitId":"%s","summary":"Hoàn thành ca","deviceTime":"%s"}
+                                """.formatted(visitId, Instant.now().toString())))
+                .andExpect(status().isOk());
+
+        // 4. Verify CHECKED_OUT status and care.checked-out outbox event
+        assertThat(jdbc.queryForObject("select status from care_record.visits where id = ?", String.class, visitId))
+                .isEqualTo("CHECKED_OUT");
+
+        Mockito.verify(outboxRecorder, Mockito.atLeastOnce())
+                .record(Mockito.eq("Visit"), Mockito.eq(visitId), Mockito.eq("care.checked-out"), Mockito.any());
     }
 }

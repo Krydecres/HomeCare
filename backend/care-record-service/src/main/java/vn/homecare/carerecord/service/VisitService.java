@@ -17,7 +17,7 @@ public interface VisitService {
 
     vn.homecare.carerecord.dto.response.CheckInCodeResponse getCheckInCode(Jwt jwt, UUID shiftId);
 
-    VisitResponse checkOut(UUID visitId, CheckOutRequest request);
+    VisitResponse checkOut(Jwt jwt, UUID visitId, CheckOutRequest request);
 
     TaskLogResponse updateTaskLog(Jwt jwt, UUID visitId, UpdateTaskLogRequest request);
 
