@@ -7,6 +7,7 @@ import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import vn.homecare.caregiver.client.CatalogRequirementClient;
 import vn.homecare.caregiver.dto.request.CreateAvailabilityExceptionRequest;
 import vn.homecare.caregiver.dto.request.CreateLeaveRequest;
 import vn.homecare.caregiver.dto.request.UpdateUrgentAvailabilityRequest;
@@ -15,19 +16,23 @@ import vn.homecare.caregiver.dto.request.UpdateWorkAreaRequest;
 import vn.homecare.caregiver.dto.response.AvailabilityExceptionResponse;
 import vn.homecare.caregiver.dto.response.AvailabilityResponse;
 import vn.homecare.caregiver.dto.response.LeaveRequestResponse;
+import vn.homecare.caregiver.dto.response.ServiceRequirementResponse;
 import vn.homecare.caregiver.dto.response.UrgentAvailabilityResponse;
 import vn.homecare.caregiver.dto.response.WorkAreaResponse;
 import vn.homecare.caregiver.entity.AvailabilityException;
 import vn.homecare.caregiver.entity.Caregiver;
 import vn.homecare.caregiver.entity.CaregiverStatus;
+import vn.homecare.caregiver.entity.CaregiverType;
 import vn.homecare.caregiver.entity.ExceptionType;
 import vn.homecare.caregiver.entity.LeaveRequest;
 import vn.homecare.caregiver.entity.LeaveStatus;
+import vn.homecare.caregiver.entity.SkillSource;
 import vn.homecare.caregiver.entity.UrgentAvailability;
 import vn.homecare.caregiver.entity.WeeklyAvailability;
 import vn.homecare.caregiver.entity.WorkArea;
 import vn.homecare.caregiver.repository.AvailabilityExceptionRepository;
 import vn.homecare.caregiver.repository.CaregiverRepository;
+import vn.homecare.caregiver.repository.CaregiverSkillRepository;
 import vn.homecare.caregiver.repository.LeaveRequestRepository;
 import vn.homecare.caregiver.repository.UrgentAvailabilityRepository;
 import vn.homecare.caregiver.repository.WeeklyAvailabilityRepository;
@@ -46,6 +51,8 @@ public class AvailabilityServiceImpl implements AvailabilityService {
     private final WorkAreaRepository workAreaRepository;
     private final UrgentAvailabilityRepository urgentRepository;
     private final OutboxEventRecorder outbox;
+    private final CatalogRequirementClient catalogRequirementClient;
+    private final CaregiverSkillRepository skillRepository;
 
     public AvailabilityServiceImpl(
             CaregiverRepository caregiverRepository,
@@ -54,7 +61,9 @@ public class AvailabilityServiceImpl implements AvailabilityService {
             LeaveRequestRepository leaveRepository,
             WorkAreaRepository workAreaRepository,
             UrgentAvailabilityRepository urgentRepository,
-            OutboxEventRecorder outbox) {
+            OutboxEventRecorder outbox,
+            CatalogRequirementClient catalogRequirementClient,
+            CaregiverSkillRepository skillRepository) {
         this.caregiverRepository = caregiverRepository;
         this.weeklyRepository = weeklyRepository;
         this.exceptionRepository = exceptionRepository;
@@ -62,6 +71,8 @@ public class AvailabilityServiceImpl implements AvailabilityService {
         this.workAreaRepository = workAreaRepository;
         this.urgentRepository = urgentRepository;
         this.outbox = outbox;
+        this.catalogRequirementClient = catalogRequirementClient;
+        this.skillRepository = skillRepository;
     }
 
     @Override
@@ -132,6 +143,20 @@ public class AvailabilityServiceImpl implements AvailabilityService {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public List<AvailabilityExceptionResponse> getExceptions(UUID accountId) {
+        Caregiver caregiver = requireActive(accountId);
+        return exceptionRepository.findByCaregiverIdOrderByOnDateAsc(caregiver.getId()).stream()
+                .map(value -> new AvailabilityExceptionResponse(
+                        value.getId(),
+                        value.getOnDate(),
+                        value.getStartTime(),
+                        value.getEndTime(),
+                        value.getExceptionType().name()))
+                .toList();
+    }
+
+    @Override
     @Transactional
     public LeaveRequestResponse requestLeave(UUID accountId, CreateLeaveRequest request) {
         Caregiver caregiver = requireActive(accountId);
@@ -166,6 +191,12 @@ public class AvailabilityServiceImpl implements AvailabilityService {
                 || request.longitude() > 180) throw invalid("WORK_AREA_COORDINATES_INVALID", "Tọa độ không hợp lệ.");
         if (request.radiusKm() < 2 || request.radiusKm() > 30)
             throw invalid("WORK_AREA_RADIUS_INVALID", "Bán kính phải từ 2 đến 30 km.");
+        if (request.serviceIds() != null) {
+            for (UUID serviceId : request.serviceIds()) {
+                if (!isEligible(caregiver, serviceId))
+                    throw invalid("SERVICE_NOT_ELIGIBLE", "Nhân viên chưa đủ điều kiện nhận dịch vụ.");
+            }
+        }
         WorkArea area = workAreaRepository.findByCaregiverId(caregiver.getId()).orElseGet(() -> {
             WorkArea created = new WorkArea();
             created.setCaregiverId(caregiver.getId());
@@ -192,6 +223,43 @@ public class AvailabilityServiceImpl implements AvailabilityService {
                         HttpStatus.NOT_FOUND, "WORK_AREA_NOT_FOUND", "Chưa thiết lập khu vực nhận việc."));
         return new WorkAreaResponse(
                 area.getLatitude(), area.getLongitude(), area.getMaxRadiusKm(), List.of(area.getServiceIds()));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<UUID> eligibleServiceIds(UUID accountId, List<UUID> serviceIds) {
+        Caregiver caregiver = requireActive(accountId);
+        if (serviceIds == null || serviceIds.size() > 100)
+            throw invalid("SERVICE_LIST_INVALID", "Danh sách dịch vụ không hợp lệ.");
+        return serviceIds.stream()
+                .filter(serviceId -> isEligible(caregiver, serviceId))
+                .toList();
+    }
+
+    private boolean isEligible(Caregiver caregiver, UUID serviceId) {
+        if (serviceId == null) return false;
+        ServiceRequirementResponse requirement;
+        try {
+            requirement = catalogRequirementClient.getRequirements(serviceId);
+        } catch (RuntimeException ex) {
+            throw new BusinessException(
+                    HttpStatus.SERVICE_UNAVAILABLE,
+                    "SERVICE_REQUIREMENTS_UNAVAILABLE",
+                    "Chưa lấy được yêu cầu năng lực của dịch vụ.");
+        }
+        if (requirement == null || !serviceId.equals(requirement.careServiceId())) return false;
+        if ((requirement.requiresMedical() || "NURSE".equals(requirement.staffType()))
+                && caregiver.getCaregiverType() != CaregiverType.NURSE_MEDICAL) return false;
+        if (requirement.minLevel() != null && caregiver.getLevel().name().compareTo(requirement.minLevel()) < 0)
+            return false;
+        var verifiedSkills = skillRepository.findByCaregiverId(caregiver.getId()).stream()
+                .filter(skill -> skill.getSource() != SkillSource.SELF_REPORTED)
+                .map(skill -> skill.getSkillCode().toLowerCase(java.util.Locale.ROOT))
+                .collect(java.util.stream.Collectors.toSet());
+        return requirement.requiredSkills() == null
+                || requirement.requiredSkills().stream()
+                        .map(skill -> skill.toLowerCase(java.util.Locale.ROOT))
+                        .allMatch(verifiedSkills::contains);
     }
 
     @Override
@@ -247,6 +315,24 @@ public class AvailabilityServiceImpl implements AvailabilityService {
         value.setLastSeenAt(now);
         UrgentAvailability saved = urgentRepository.save(value);
         return new UrgentAvailabilityResponse(true, saved.getEnabledUntil(), saved.getLastSeenAt(), false);
+    }
+
+    @Override
+    @Transactional
+    public void disableUrgentForShiftStart(UUID caregiverId) {
+        urgentRepository.findByCaregiverId(caregiverId).ifPresent(value -> {
+            value.setEnabledUntil(Instant.now());
+            value.setLatitude(null);
+            value.setLongitude(null);
+            value.setLastSeenAt(null);
+            urgentRepository.save(value);
+        });
+    }
+
+    @Override
+    @Transactional
+    public int purgeExpiredUrgentLocations(Instant cutoff) {
+        return urgentRepository.purgeStaleLocations(cutoff);
     }
 
     private Caregiver requireActive(UUID accountId) {

@@ -6,8 +6,10 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.util.List;
 import java.util.UUID;
 import java.util.stream.Stream;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -24,6 +26,22 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 
 @Testcontainers
 class CaregiverSecurityTest extends CaregiverIntegrationTest {
+    @Test
+    void accountLookupAllowsOnlyNamedSystemClients() throws Exception {
+        UUID accountId = UUID.randomUUID();
+        String uri = "/internal/v1/caregivers/accounts/" + accountId + "/id";
+        for (String caller : List.of("dispatch-service", "care-record-service", "incident-service")) {
+            mvc.perform(request(HttpMethod.GET, uri)
+                            .with(jwt().jwt(j -> j.claim("azp", caller))
+                                    .authorities(new SimpleGrantedAuthority("ROLE_SYSTEM"))))
+                    .andExpect(status().isNotFound());
+        }
+        mvc.perform(request(HttpMethod.GET, uri)
+                        .with(jwt().jwt(j -> j.claim("azp", "payment-service"))
+                                .authorities(new SimpleGrantedAuthority("ROLE_SYSTEM"))))
+                .andExpect(status().isForbidden());
+    }
+
     @TestConfiguration
     static class SecurityOnlyMvcConfig {
         @Bean
@@ -60,9 +78,12 @@ class CaregiverSecurityTest extends CaregiverIntegrationTest {
                 arguments("POST", "/api/v1/admin/verifications/{caregiverId}/forward"),
                 arguments("POST", "/api/v1/admin/verifications/{caregiverId}/reject"),
                 arguments("PUT", "/api/v1/caregivers/me/availability"),
+                arguments("GET", "/api/v1/caregivers/me/availability"),
                 arguments("POST", "/api/v1/caregivers/me/availability-exceptions"),
+                arguments("GET", "/api/v1/caregivers/me/availability-exceptions"),
                 arguments("POST", "/api/v1/caregivers/me/leave-requests"),
                 arguments("PUT", "/api/v1/caregivers/me/work-area"),
+                arguments("POST", "/api/v1/caregivers/me/work-area/eligible-services"),
                 arguments("PUT", "/api/v1/caregivers/me/urgent-availability"),
                 arguments("POST", "/api/v1/caregivers/me/urgent-availability/heartbeat"),
                 arguments("POST", "/api/v1/caregivers/me/appeals"),
@@ -136,6 +157,7 @@ class CaregiverSecurityTest extends CaregiverIntegrationTest {
             return "{\"fromAt\":\"2026-12-23T10:00:00Z\",\"toAt\":\"2026-12-23T12:00:00Z\",\"reason\":\"Test\",\"confirmShiftTransfer\":true}";
         if (path.endsWith("/work-area"))
             return "{\"latitude\":13.75,\"longitude\":109.21,\"radiusKm\":5,\"serviceIds\":[]}";
+        if (path.endsWith("/eligible-services")) return "{\"serviceIds\":[]}";
         if (path.endsWith("/urgent-availability")) return "{\"enabled\":false,\"latitude\":13.75,\"longitude\":109.21}";
         if (path.endsWith("/urgent-availability/heartbeat"))
             return "{\"enabled\":false,\"latitude\":13.75,\"longitude\":109.21}";

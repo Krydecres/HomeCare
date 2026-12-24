@@ -117,7 +117,7 @@ public class CandidateSearchServiceImpl implements vn.homecare.caregiver.service
                 .toList();
     }
 
-    private boolean isAvailableFor(UUID caregiverId, java.time.Instant startAt, java.time.Instant endAt) {
+    boolean isAvailableFor(UUID caregiverId, java.time.Instant startAt, java.time.Instant endAt) {
         var weekly = weeklyRepository.findByCaregiverIdOrderByDayOfWeekAscStartTimeAsc(caregiverId);
         var exceptions = exceptionRepository.findByCaregiverIdOrderByOnDateAsc(caregiverId);
         LocalDate firstDay = startAt.atZone(HOMECARE_ZONE).toLocalDate();
@@ -142,10 +142,11 @@ public class CandidateSearchServiceImpl implements vn.homecare.caregiver.service
                             && !w.getEndTime().isBefore(segmentEnd));
             boolean exceptionAvailable = dayExceptions.stream()
                     .filter(e -> e.getExceptionType() == vn.homecare.caregiver.entity.ExceptionType.AVAILABLE)
-                    .anyMatch(e -> e.getStartTime() != null
-                            && e.getEndTime() != null
-                            && !e.getStartTime().isAfter(segmentStart)
-                            && !e.getEndTime().isBefore(segmentEnd));
+                    .anyMatch(e -> (e.getStartTime() == null && e.getEndTime() == null)
+                            || (e.getStartTime() != null
+                                    && e.getEndTime() != null
+                                    && !e.getStartTime().isAfter(segmentStart)
+                                    && !e.getEndTime().isBefore(segmentEnd)));
             if (!weeklyAvailable && !exceptionAvailable) return false;
         }
         return true;
