@@ -79,7 +79,9 @@
     "offlineTitle": "Đang mất kết nối mạng",
     "offlineSyncPending": "{{count}} thao tác đang chờ đồng bộ khi có mạng lại",
     "offlineSnapshotAt": "Dữ liệu lúc {{time}}",
-    "offlineRetry": "Thử đồng bộ lại"
+    "offlineRetry": "Thử đồng bộ lại",
+    "locationPermissionDenied": "Vui lòng cấp quyền vị trí để check-in.",
+    "uploadFailed": "Không tải được ảnh lên server, vui lòng thử lại."
   },
   "ui": {
     "requiredMark": "Bắt buộc",
@@ -117,6 +119,7 @@
     "totalAmount": "Tổng thanh toán",
     "estimatedIncome": "Thu nhập dự kiến",
     "acceptShift": "Nhận ca",
+    "checkinSelfie": "Chụp selfie check-in",
     "declineShift": "Từ chối",
     "viewDetails": "Xem chi tiết",
     "lastUpdated": "Vị trí cập nhật lần cuối {{time}}",

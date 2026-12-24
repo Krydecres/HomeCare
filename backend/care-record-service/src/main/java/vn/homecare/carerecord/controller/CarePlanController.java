@@ -1,8 +1,11 @@
 package vn.homecare.carerecord.controller;
 
+import jakarta.validation.Valid;
 import java.util.UUID;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
 import vn.homecare.carerecord.dto.request.*;
 import vn.homecare.carerecord.dto.response.*;
@@ -22,15 +25,18 @@ public class CarePlanController {
 
     @GetMapping
     @PreAuthorize("hasAnyRole('CUSTOMER', 'CAREGIVER')")
-    public ResponseEntity<CarePlanResponse> getCarePlan(@PathVariable UUID careRecipientId) {
-        return ResponseEntity.ok(carePlanService.getCarePlan(careRecipientId));
+    public ResponseEntity<CarePlanResponse> getCarePlan(
+            @AuthenticationPrincipal Jwt jwt, @PathVariable UUID careRecipientId) {
+        return ResponseEntity.ok(carePlanService.getCarePlan(jwt, careRecipientId));
     }
 
     @PutMapping
     @PreAuthorize("hasRole('CUSTOMER')")
     public ResponseEntity<CarePlanResponse> upsertCarePlan(
-            @PathVariable UUID careRecipientId, @RequestBody UpsertCarePlanRequest request) {
-        return ResponseEntity.ok(carePlanService.upsertCarePlan(careRecipientId, request));
+            @AuthenticationPrincipal Jwt jwt,
+            @PathVariable UUID careRecipientId,
+            @Valid @RequestBody UpsertCarePlanRequest request) {
+        return ResponseEntity.ok(carePlanService.upsertCarePlan(jwt, careRecipientId, request));
     }
 }
 
@@ -49,8 +55,10 @@ class CarePlanProposalController {
     @PostMapping
     @PreAuthorize("hasRole('CAREGIVER')")
     public ResponseEntity<CarePlanProposalResponse> proposeChange(
-            @PathVariable UUID id, @RequestBody ProposeCarePlanChangeRequest request) {
+            @AuthenticationPrincipal Jwt jwt,
+            @PathVariable UUID id,
+            @Valid @RequestBody ProposeCarePlanChangeRequest request) {
         // id here is careRecipientId based on API path
-        return ResponseEntity.ok(carePlanService.proposeChange(id, request));
+        return ResponseEntity.ok(carePlanService.proposeChange(jwt, id, request));
     }
 }
