@@ -189,13 +189,7 @@ export function LiveShiftPage() {
           <span className="text-hc-caption text-hc-text-secondary">{t('ui.acceptShift')}</span>
         </button>
         <label className="hc-pressable flex flex-col items-center gap-hc-sm rounded-hc-sm border p-hc-lg bg-hc-surface text-hc-body font-semibold hover:border-hc-primary disabled:opacity-50 disabled:cursor-not-allowed">
-          <input
-            id="checkin-selfie"
-            type="file"
-            accept="image/*"
-            capture="user"
-            className="hidden"
-          />
+          <input id="checkin-selfie" type="file" accept="image/*" capture="user" className="hidden" />
           <span className="text-hc-caption text-hc-text-secondary">{t('ui.checkinSelfie')}</span>
         </label>
       </section>
