@@ -61,6 +61,9 @@ public class LicenseExpiryServiceImpl implements LicenseExpiryService {
             for (VerificationDocument document :
                     documentRepository.findByStatusAndExpiresAtLessThanEqualAndExpiresAtGreaterThanEqual(
                             DocumentStatus.VERIFIED, target, target)) {
+                var caregiver =
+                        caregiverRepository.findById(document.getCaregiverId()).orElse(null);
+                if (caregiver == null) continue;
                 outbox.record(
                         "VerificationDocument",
                         document.getId(),
@@ -68,6 +71,8 @@ public class LicenseExpiryServiceImpl implements LicenseExpiryService {
                         Map.of(
                                 "caregiverId",
                                 document.getCaregiverId(),
+                                "caregiverAccountId",
+                                caregiver.getAccountId(),
                                 "documentType",
                                 document.getDocumentType().name(),
                                 "expiresAt",
