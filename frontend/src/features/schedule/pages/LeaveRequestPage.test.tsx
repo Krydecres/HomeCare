@@ -22,8 +22,8 @@ const server = setupServer(
       {
         id: 'shift-1',
         shiftCode: 'CA-101',
-        startAt: '2030-01-10T03:00:00Z',
-        endAt: '2030-01-10T05:00:00Z',
+        startAt: new Date('2030-01-10T10:00').toISOString(),
+        endAt: new Date('2030-01-10T12:00').toISOString(),
         status: 'ASSIGNED',
       },
     ]),
