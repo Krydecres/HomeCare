@@ -30,14 +30,15 @@ class CaregiverSecurityTest extends CaregiverIntegrationTest {
     void accountLookupAllowsOnlyNamedSystemClients() throws Exception {
         UUID accountId = UUID.randomUUID();
         String uri = "/internal/v1/caregivers/accounts/" + accountId + "/id";
-        for (String caller : List.of("dispatch-service", "care-record-service", "incident-service")) {
+        for (String caller :
+                List.of("dispatch-service", "care-record-service", "incident-service", "payment-service")) {
             mvc.perform(request(HttpMethod.GET, uri)
                             .with(jwt().jwt(j -> j.claim("azp", caller))
                                     .authorities(new SimpleGrantedAuthority("ROLE_SYSTEM"))))
                     .andExpect(status().isNotFound());
         }
         mvc.perform(request(HttpMethod.GET, uri)
-                        .with(jwt().jwt(j -> j.claim("azp", "payment-service"))
+                        .with(jwt().jwt(j -> j.claim("azp", "review-service"))
                                 .authorities(new SimpleGrantedAuthority("ROLE_SYSTEM"))))
                 .andExpect(status().isForbidden());
     }
