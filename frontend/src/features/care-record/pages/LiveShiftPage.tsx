@@ -64,8 +64,8 @@ export function LiveShiftPage() {
   }
 
   async function checkIn() {
-    let lat: number;
-    let lng: number;
+    let lat: number | null;
+    let lng: number | null;
     let faceImageKey: string | undefined;
     try {
       const pos = await new Promise<GeolocationPosition>((resolve, reject) => {
@@ -91,6 +91,10 @@ export function LiveShiftPage() {
         alert(t('state.uploadFailed'));
         return;
       }
+    }
+    if (lat == null || lng == null) {
+      alert(t('state.locationRequired'));
+      return;
     }
     try {
       const {
@@ -185,7 +189,13 @@ export function LiveShiftPage() {
           <span className="text-hc-caption text-hc-text-secondary">{t('ui.acceptShift')}</span>
         </button>
         <label className="hc-pressable flex flex-col items-center gap-hc-sm rounded-hc-sm border p-hc-lg bg-hc-surface text-hc-body font-semibold hover:border-hc-primary disabled:opacity-50 disabled:cursor-not-allowed">
-          <input id="checkin-selfie" type="file" accept="image/*" capture="user" className="hidden" />
+          <input
+            id="checkin-selfie"
+            type="file"
+            accept="image/*"
+            capture="user"
+            className="hidden"
+          />
           <span className="text-hc-caption text-hc-text-secondary">{t('ui.checkinSelfie')}</span>
         </label>
       </section>
