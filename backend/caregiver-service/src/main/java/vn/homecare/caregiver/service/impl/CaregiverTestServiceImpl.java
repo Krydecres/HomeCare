@@ -41,7 +41,8 @@ import vn.homecare.common.outbox.UuidV7;
 
 @Service
 public class CaregiverTestServiceImpl implements CaregiverTestService {
-    private static final int QUESTION_COUNT = 20;
+    private static final int QUESTION_COUNT = 5;
+    private static final int MIN_BANK_SIZE = 6;
     private static final int MAX_ATTEMPTS = 3;
     private static final Duration RETRY_DELAY = Duration.ofDays(7);
     private final CaregiverRepository caregiverRepository;
@@ -121,7 +122,7 @@ public class CaregiverTestServiceImpl implements CaregiverTestService {
                         "Chỉ có thể làm lại bài sau " + retryAfter + ".");
         }
         List<JsonNode> bank = readQuestions(test);
-        if (bank.size() < QUESTION_COUNT) throw failure(HttpStatus.SERVICE_UNAVAILABLE, "TEST_BANK_INCOMPLETE");
+        if (bank.size() < MIN_BANK_SIZE) throw failure(HttpStatus.SERVICE_UNAVAILABLE, "TEST_BANK_INCOMPLETE");
         Collections.shuffle(bank);
         List<JsonNode> selected = bank.subList(0, QUESTION_COUNT);
         List<String> ids = selected.stream().map(q -> q.path("id").asText()).toList();
@@ -239,9 +240,14 @@ public class CaregiverTestServiceImpl implements CaregiverTestService {
     }
 
     private void validateQuestionBank(List<CreateCaregiverTestRequest.Question> questions) {
+        if (questions.size() < MIN_BANK_SIZE) throw failure(HttpStatus.BAD_REQUEST, "TEST_BANK_INVALID");
+        String topicCode = questions.getFirst().topicCode();
+        String skillCode = questions.getFirst().skillCode();
         Set<String> ids = new HashSet<>();
         for (var q : questions) {
             if (!ids.add(q.id())
+                    || !topicCode.equals(q.topicCode())
+                    || !skillCode.equals(q.skillCode())
                     || q.options().size() < 2
                     || q.options().stream()
                                     .filter(o -> o.id().equals(q.correctOptionId()))

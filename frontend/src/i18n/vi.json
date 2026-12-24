@@ -295,6 +295,16 @@
     "testFailed": "Chưa đạt",
     "testScore": "Điểm: {{score}}%",
     "testRetryAfter": "Có thể làm lại từ ngày {{date}}.",
+    "testVerifiedSkill": "Đã kiểm tra: {{skill}}",
+    "testTopics": {
+      "TEST_FIRST_AID": "Sơ cứu",
+      "TEST_FALL_PREVENTION": "Phòng té ngã",
+      "TEST_CHOKING_RESPONSE": "Xử trí sặc và khó thở",
+      "TEST_PRESSURE_CARE": "Phòng loét tì đè",
+      "TEST_INFECTION_CONTROL": "Kiểm soát nhiễm khuẩn",
+      "TEST_DEMENTIA_COMMUNICATION": "Giao tiếp với người sa sút trí tuệ",
+      "TEST_SOS_PROTOCOL": "Quy trình SOS"
+    },
     "changeRole": "Đổi vai trò hoặc chức danh",
     "transfer": "Chuyển cơ sở",
     "leavePartner": "Rời cơ sở",
