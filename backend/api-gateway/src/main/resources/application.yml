@@ -28,8 +28,9 @@ spring:
       port: ${REDIS_PORT:6379}
       password: ${REDIS_PASSWORD:}
   session:
-    redis:
-      namespace: homecare:gateway:session
+    data:
+      redis:
+        namespace: homecare:gateway:session
   security:
     oauth2:
       client:
