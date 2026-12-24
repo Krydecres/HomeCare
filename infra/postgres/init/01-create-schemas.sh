@@ -9,8 +9,11 @@ psql_admin() {
 }
 
 psql_admin <<'SQL'
-CREATE EXTENSION IF NOT EXISTS postgis;
--- Nobody but the admin may create objects in public (PostGIS types stay usable).
+-- PostGIS lives in its own schema: caregiver-service migrations use extensions.geography / extensions.ST_*.
+CREATE SCHEMA IF NOT EXISTS extensions;
+CREATE EXTENSION IF NOT EXISTS postgis WITH SCHEMA extensions;
+GRANT USAGE ON SCHEMA extensions TO PUBLIC;
+-- Nobody but the admin may create objects in public.
 REVOKE CREATE ON SCHEMA public FROM PUBLIC;
 SQL
 
@@ -24,7 +27,7 @@ create_schema() {
 CREATE ROLE :"role" LOGIN PASSWORD :'password';
 CREATE SCHEMA :"schema" AUTHORIZATION :"role";
 REVOKE ALL ON SCHEMA :"schema" FROM PUBLIC;
-ALTER ROLE :"role" SET search_path = :"schema", public;
+ALTER ROLE :"role" SET search_path = :"schema", extensions, public;
 SQL
   echo "schema $schema -> role $role"
 }

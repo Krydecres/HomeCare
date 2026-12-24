@@ -8,3 +8,7 @@
 - API-SV06-007, 033, 036, 037, 039..054; API-SV08-021..026; API-SV09-010..011 đã được đối chiếu. API-SV09-011 Deprecated vì trùng API-SV08-025.
 - NM-0413..0416, DD-0204..0236, CL-0057 và SV09 booking.confirmed đã có trên Sheet. DD-0232 được cập nhật caregiver_account_id.
 - OQ-045 vẫn mở về payload cho các consumer TV1.
+
+## Chờ đưa lên Sheet (2026-12-24)
+
+- `15_Change_Log`: thêm CL-0072, CL-0073 (nội dung ở `15_Change_Log.csv`).

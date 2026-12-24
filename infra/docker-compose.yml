@@ -219,6 +219,9 @@ services:
       <<: *service-env
       DB_USERNAME: identity_svc
       DB_PASSWORD: "${DB_PASSWORD_IDENTITY}"
+      # OTP codes and attempt counters (US-01-001)
+      REDIS_HOST: redis
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
       KEYCLOAK_INTERNAL_URL: http://keycloak:8080
       KC_SECRET_IDENTITY_SERVICE: ${KC_SECRET_IDENTITY_SERVICE}
       # US-14-002 data exports in the private bucket
@@ -228,11 +231,24 @@ services:
   customer-service:
     <<: *service
     build: { context: ../backend, args: { MODULE: customer-service } }
-    environment: { <<: *service-env, DB_USERNAME: customer_svc, DB_PASSWORD: "${DB_PASSWORD_CUSTOMER}" }
+    environment:
+      <<: *service-env
+      DB_USERNAME: customer_svc
+      DB_PASSWORD: "${DB_PASSWORD_CUSTOMER}"
+      KEYCLOAK_INTERNAL_URL: http://keycloak:8080
+      KC_SECRET_CUSTOMER_SERVICE: ${KC_SECRET_CUSTOMER_SERVICE}
   caregiver-service:
     <<: *service
     build: { context: ../backend, args: { MODULE: caregiver-service } }
-    environment: { <<: *service-env, DB_USERNAME: caregiver_svc, DB_PASSWORD: "${DB_PASSWORD_CAREGIVER}" }
+    environment:
+      <<: *service-env
+      DB_USERNAME: caregiver_svc
+      DB_PASSWORD: "${DB_PASSWORD_CAREGIVER}"
+      KEYCLOAK_INTERNAL_URL: http://keycloak:8080
+      KC_SECRET_CAREGIVER_SERVICE: ${KC_SECRET_CAREGIVER_SERVICE}
+      STORAGE_ENDPOINT: http://garage:3900
+      GARAGE_ACCESS_KEY_ID: ${GARAGE_ACCESS_KEY_ID}
+      GARAGE_SECRET_ACCESS_KEY: ${GARAGE_SECRET_ACCESS_KEY}
   catalog-service:
     <<: *service
     build: { context: ../backend, args: { MODULE: catalog-service } }
@@ -251,7 +267,12 @@ services:
   dispatch-service:
     <<: *service
     build: { context: ../backend, args: { MODULE: dispatch-service } }
-    environment: { <<: *service-env, DB_USERNAME: dispatch_svc, DB_PASSWORD: "${DB_PASSWORD_DISPATCH}" }
+    environment:
+      <<: *service-env
+      DB_USERNAME: dispatch_svc
+      DB_PASSWORD: "${DB_PASSWORD_DISPATCH}"
+      KEYCLOAK_INTERNAL_URL: http://keycloak:8080
+      KC_SECRET_DISPATCH_SERVICE: ${KC_SECRET_DISPATCH_SERVICE}
   care-record-service:
     <<: *service
     build: { context: ../backend, args: { MODULE: care-record-service } }
@@ -284,7 +305,12 @@ services:
   review-service:
     <<: *service
     build: { context: ../backend, args: { MODULE: review-service } }
-    environment: { <<: *service-env, DB_USERNAME: review_svc, DB_PASSWORD: "${DB_PASSWORD_REVIEW}" }
+    environment:
+      <<: *service-env
+      DB_USERNAME: review_svc
+      DB_PASSWORD: "${DB_PASSWORD_REVIEW}"
+      KEYCLOAK_INTERNAL_URL: http://keycloak:8080
+      KC_SECRET_REVIEW_SERVICE: ${KC_SECRET_REVIEW_SERVICE}
   incident-service:
     <<: *service
     build: { context: ../backend, args: { MODULE: incident-service } }
