@@ -32,6 +32,8 @@ import vn.homecare.caregiver.repository.CaregiverRepository;
 import vn.homecare.caregiver.repository.CaregiverSkillRepository;
 import vn.homecare.caregiver.repository.CaregiverSuspensionRepository;
 import vn.homecare.caregiver.repository.StaffAffiliationRepository;
+import vn.homecare.caregiver.repository.TrainingCourseRepository;
+import vn.homecare.caregiver.repository.TrainingProgressRepository;
 import vn.homecare.caregiver.repository.VerificationCheckRepository;
 import vn.homecare.caregiver.repository.VerificationDocumentRepository;
 import vn.homecare.caregiver.repository.WorkHistoryRepository;
@@ -56,6 +58,8 @@ public class VerificationServiceImpl implements VerificationService {
     private final String privateBucket;
     private final WorkHistoryRepository workHistoryRepository;
     private final StaffAffiliationRepository affiliationRepository;
+    private final TrainingCourseRepository trainingCourseRepository;
+    private final TrainingProgressRepository trainingProgressRepository;
 
     public VerificationServiceImpl(
             CaregiverRepository caregiverRepository,
@@ -70,7 +74,9 @@ public class VerificationServiceImpl implements VerificationService {
             FileStorageService fileStorage,
             @Value("${homecare.storage.bucket:homecare-private}") String privateBucket,
             WorkHistoryRepository workHistoryRepository,
-            StaffAffiliationRepository affiliationRepository) {
+            StaffAffiliationRepository affiliationRepository,
+            TrainingCourseRepository trainingCourseRepository,
+            TrainingProgressRepository trainingProgressRepository) {
         this.caregiverRepository = caregiverRepository;
         this.documentRepository = documentRepository;
         this.checkRepository = checkRepository;
@@ -84,6 +90,8 @@ public class VerificationServiceImpl implements VerificationService {
         this.privateBucket = privateBucket;
         this.workHistoryRepository = workHistoryRepository;
         this.affiliationRepository = affiliationRepository;
+        this.trainingCourseRepository = trainingCourseRepository;
+        this.trainingProgressRepository = trainingProgressRepository;
     }
 
     @Override
@@ -363,7 +371,19 @@ public class VerificationServiceImpl implements VerificationService {
             if (checks.stream().noneMatch(c -> c.checkType().equals(required.name()) && isPositive(c.result())))
                 missing.add(required.name());
         }
+        if (!hasCompletedActiveTraining(caregiver.getId())) missing.add(CheckType.TRAINING.name());
         return List.copyOf(missing);
+    }
+
+    boolean hasCompletedActiveTraining(UUID caregiverId) {
+        var activeCourses = trainingCourseRepository.findByActiveTrueOrderByCourseCodeAscCourseVersionDesc();
+        return !activeCourses.isEmpty()
+                && activeCourses.stream()
+                        .allMatch(course -> trainingProgressRepository
+                                .findByCaregiverIdAndCourseCodeAndCourseVersion(
+                                        caregiverId, course.getCourseCode(), course.getCourseVersion())
+                                .filter(progress -> progress.getCompletedAt() != null)
+                                .isPresent());
     }
 
     private void verifyDocumentsFor(CheckType type, UUID caregiverId, UUID adminId) {
