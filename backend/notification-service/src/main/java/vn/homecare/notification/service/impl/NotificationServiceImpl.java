@@ -63,6 +63,7 @@ public class NotificationServiceImpl implements NotificationService {
     static final String INCIDENT_TOPIC = "/topic/incidents";
     private static final Set<NotificationType> EMAIL_TYPES = EnumSet.of(
             NotificationType.WELCOME,
+            NotificationType.DOCUMENT_RENEWAL_DUE,
             NotificationType.BOOKING_CREATED,
             NotificationType.PAYMENT_SUCCEEDED,
             NotificationType.PAYMENT_REFUNDED,
@@ -287,6 +288,10 @@ public class NotificationServiceImpl implements NotificationService {
             }
             case "caregiver.verified" ->
                 send(EventFields.caregiverAccount(p), NotificationType.PROFILE_APPROVED, vars, "/caregiver", eventId);
+            case "caregiver.license-expiring" -> {
+                vars.put("daysRemaining", text(p, "daysRemaining", ""));
+                send(caregiver, NotificationType.DOCUMENT_RENEWAL_DUE, vars, "/caregiver-setup/documents", eventId);
+            }
             default -> {
                 // routing keys only used for the audience read model
             }

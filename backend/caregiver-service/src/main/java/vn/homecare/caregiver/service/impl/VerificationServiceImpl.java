@@ -170,14 +170,22 @@ public class VerificationServiceImpl implements VerificationService {
             throw new BusinessException(
                     HttpStatus.FORBIDDEN, "SELF_REVIEW_FORBIDDEN", "Không được tự kiểm tra hồ sơ của chính mình.");
         CheckType type = parseCheckType(request.checkType());
+        String result = request.result().toUpperCase(java.util.Locale.ROOT);
+        if ((type == CheckType.CRIMINAL_RECORD || type == CheckType.HEALTH_CERTIFICATE)
+                && !result.equals("PASS")
+                && !result.equals("FAIL")) {
+            throw new BusinessException(
+                    HttpStatus.BAD_REQUEST, "CHECK_RESULT_INVALID", "Kết quả kiểm tra phải là PASS hoặc FAIL.");
+        }
         VerificationCheck check = new VerificationCheck();
         check.setCaregiverId(caregiverId);
         check.setCheckType(type);
-        check.setResult(request.result().toUpperCase(java.util.Locale.ROOT));
+        check.setResult(result);
         check.setScore(request.score());
         check.setCheckedBy(adminId);
         check.setCheckedAt(Instant.now());
-        check.setNote(request.note());
+        check.setNote(
+                type == CheckType.CRIMINAL_RECORD || type == CheckType.HEALTH_CERTIFICATE ? null : request.note());
         VerificationCheck saved = checkRepository.save(check);
         if (isPositive(saved.getResult())) verifyDocumentsFor(type, caregiverId, adminId);
         audit.record(
@@ -290,6 +298,17 @@ public class VerificationServiceImpl implements VerificationService {
                     HttpStatus.FORBIDDEN, "SELF_REVIEW_FORBIDDEN", "Không được duyệt hồ sơ của chính mình.");
         caregiver.setStatus(CaregiverStatus.NEEDS_MORE_INFORMATION);
         caregiverRepository.save(caregiver);
+        List<VerificationCheck> previousChecks = checkRepository.findByCaregiverId(caregiverId);
+        boolean sensitiveDocumentFailed = java.util.stream.Stream.of(
+                        CheckType.CRIMINAL_RECORD, CheckType.HEALTH_CERTIFICATE)
+                .anyMatch(type -> previousChecks.stream()
+                        .filter(check -> check.getCheckType() == type)
+                        .max(java.util.Comparator.comparing(
+                                VerificationCheck::getCheckedAt,
+                                java.util.Comparator.nullsFirst(java.util.Comparator.naturalOrder())))
+                        .map(check -> "FAIL".equals(check.getResult()))
+                        .orElse(false));
+        String safeReason = sensitiveDocumentFailed ? "VERIFICATION_DOCUMENT_NOT_CLEAR" : request.reason();
         Map<String, String> reasons = request.itemReasons() == null ? Map.of() : request.itemReasons();
         for (VerificationDocument document : documentRepository.findByCaregiverId(caregiverId)) {
             String reason = reasons.get(document.getDocumentType().name());
@@ -297,13 +316,17 @@ public class VerificationServiceImpl implements VerificationService {
                 document.setStatus(DocumentStatus.REJECTED);
                 document.setReviewedBy(adminId);
                 document.setReviewedAt(Instant.now());
-                document.setRejectReason(reason.strip());
+                document.setRejectReason(
+                        document.getDocumentType() == DocumentType.CRIMINAL_RECORD
+                                        || document.getDocumentType() == DocumentType.HEALTH_CERTIFICATE
+                                ? null
+                                : reason.strip());
                 documentRepository.save(document);
             }
         }
-        audit.record("CAREGIVER_VERIFICATION_RETURNED", "Caregiver", caregiverId, request.reason());
+        audit.record("CAREGIVER_VERIFICATION_RETURNED", "Caregiver", caregiverId, safeReason);
         return new VerificationStatusResponse(
-                caregiverId, caregiver.getStatus().name(), List.of(request.reason()), List.of(), true);
+                caregiverId, caregiver.getStatus().name(), List.of(safeReason), List.of(), true);
     }
 
     @Override
@@ -368,8 +391,13 @@ public class VerificationServiceImpl implements VerificationService {
                 CheckType.TRAINING,
                 CheckType.INTERVIEW,
                 CheckType.BANK_ACCOUNT)) {
-            if (checks.stream().noneMatch(c -> c.checkType().equals(required.name()) && isPositive(c.result())))
-                missing.add(required.name());
+            if (checks.stream()
+                    .filter(c -> c.checkType().equals(required.name()))
+                    .max(java.util.Comparator.comparing(
+                            VerificationCheckResponse::checkedAt,
+                            java.util.Comparator.nullsFirst(java.util.Comparator.naturalOrder())))
+                    .filter(c -> isPositive(c.result()))
+                    .isEmpty()) missing.add(required.name());
         }
         if (!hasCompletedActiveTraining(caregiver.getId())) missing.add(CheckType.TRAINING.name());
         return List.copyOf(missing);

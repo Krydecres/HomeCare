@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
@@ -17,6 +17,54 @@ const server = setupServer(
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
 afterEach(() => server.resetHandlers());
 afterAll(() => server.close());
+
+describe('CaregiverReviewPage (WF-A-02)', () => {
+  it('allows rechecking a criminal record without sending sensitive free text', async () => {
+    let checkBody: Record<string, unknown> | undefined;
+    server.use(
+      http.get('*/api/v1/admin/interviews', () => HttpResponse.json([])),
+      http.get('*/api/v1/admin/verifications', () =>
+        HttpResponse.json([
+          {
+            caregiverId: 'cg-1',
+            displayName: 'Nguyễn Văn A',
+            caregiverType: 'CAREGIVER',
+            status: 'PENDING_VERIFICATION',
+            waitingBusinessDays: 1,
+          },
+        ]),
+      ),
+      http.get('*/api/v1/admin/verifications/cg-1', () =>
+        HttpResponse.json({
+          profile: {},
+          documents: [],
+          checks: [{ checkType: 'CRIMINAL_RECORD', result: 'PASS', checkedBy: 'admin-2' }],
+          checklist: [],
+        }),
+      ),
+      http.post('*/api/v1/admin/verifications/cg-1/checks', async ({ request }) => {
+        checkBody = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json({ id: 'check-2', ...checkBody });
+      }),
+    );
+    const user = userEvent.setup();
+    renderRoute('/admin/caregiver-review');
+    await user.click(await screen.findByRole('button', { name: /Nguyễn Văn A/ }));
+    const row = (await screen.findByText('CRIMINAL_RECORD')).closest('div');
+    expect(row).not.toBeNull();
+    const fail = within(row as HTMLElement).getByRole('button', { name: 'Không đạt' });
+    expect(fail).toBeEnabled();
+    await user.type(screen.getByLabelText('Lý do từ chối'), 'Có án tích liên quan bạo lực');
+    await user.click(fail);
+    await waitFor(() =>
+      expect(checkBody).toMatchObject({
+        checkType: 'CRIMINAL_RECORD',
+        result: 'FAIL',
+      }),
+    );
+    expect(checkBody).not.toHaveProperty('note');
+  });
+});
 
 describe('AdminDashboardPage (WF-A-01)', () => {
   it('TC-US-13-001-5: hiện KPI từ read model, lọc theo phường gửi lên API', async () => {
