@@ -15,6 +15,7 @@ import vn.homecare.dispatch.client.CaregiverCandidateClient;
 import vn.homecare.dispatch.client.CatalogRequirementClient;
 import vn.homecare.dispatch.dto.request.CandidateSearchRequest;
 import vn.homecare.dispatch.dto.request.CreateDispatchRequest;
+import vn.homecare.dispatch.dto.response.CandidateAssessmentResponse;
 import vn.homecare.dispatch.dto.response.CandidateResponse;
 import vn.homecare.dispatch.dto.response.DispatchRequestResponse;
 import vn.homecare.dispatch.dto.response.ServiceRequirementResponse;
@@ -125,6 +126,63 @@ public class MatchingServiceImpl implements MatchingService {
         DispatchRequest request =
                 dispatchRepository.findByShiftId(shiftId).orElseThrow(() -> notFound("DISPATCH_REQUEST_NOT_FOUND"));
         return search(request, request.getRadiusKm(), null, false).stream().toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<CandidateAssessmentResponse> assessCandidates(UUID shiftId) {
+        DispatchRequest request =
+                dispatchRepository.findByShiftId(shiftId).orElseThrow(() -> notFound("DISPATCH_REQUEST_NOT_FOUND"));
+        ServiceRequirementResponse requirement;
+        try {
+            requirement = catalogClient.getRequirements(request.getServiceId());
+        } catch (RuntimeException ex) {
+            throw new BusinessException(
+                    HttpStatus.SERVICE_UNAVAILABLE,
+                    "SERVICE_REQUIREMENTS_UNAVAILABLE",
+                    "Chưa lấy được yêu cầu chuyên môn của dịch vụ.");
+        }
+        if (requirement == null)
+            throw new BusinessException(
+                    HttpStatus.SERVICE_UNAVAILABLE,
+                    "SERVICE_REQUIREMENTS_UNAVAILABLE",
+                    "Dịch vụ chưa có yêu cầu chuyên môn để đánh giá ứng viên.");
+        List<String> skills = new java.util.ArrayList<>();
+        if (requirement.requiredSkills() != null) skills.addAll(requirement.requiredSkills());
+        skills.addAll(List.of(request.getRequiredSkills()));
+        boolean probationAllowed = requirement.probationAllowed()
+                && request.isCustomerAcceptsNewCaregivers()
+                && !request.isLivesAlone()
+                && !request.isHighDependency()
+                && !request.isUrgent();
+        CandidateSearchRequest query = new CandidateSearchRequest(
+                request.getShiftId(),
+                request.getServiceId(),
+                request.getServiceCode(),
+                request.getStartAt(),
+                request.getEndAt(),
+                request.getLatitude(),
+                request.getLongitude(),
+                request.getRadiusKm(),
+                request.isUrgent(),
+                skills,
+                request.isRequiresMedicalLicense() || requirement.medicalLicenseRequired(),
+                probationAllowed,
+                requirement.minimumLevel(),
+                request.getPartnerOrgId(),
+                100,
+                List.of(request.getBlockedCaregiverIds()));
+        return caregiverClient.assess(query).stream()
+                .map(assessment -> {
+                    if (!workLimitService.isEligible(
+                            assessment.candidate().caregiverId(), request.getStartAt(), request.getEndAt())) {
+                        List<String> reasons = new java.util.ArrayList<>(assessment.exclusionReasons());
+                        reasons.add("WORK_LIMIT_EXCEEDED");
+                        return new CandidateAssessmentResponse(assessment.candidate(), List.copyOf(reasons));
+                    }
+                    return assessment;
+                })
+                .toList();
     }
 
     @Override

@@ -9,8 +9,10 @@ import { HcPrimaryButton } from '@/shared/ui/buttons/HcPrimaryButton';
 import { HcSecondaryButton } from '@/shared/ui/buttons/HcSecondaryButton';
 import { HcStatusBadge } from '@/shared/ui/display/HcStatusBadge';
 import { HcTextField } from '@/shared/ui/inputs/HcTextField';
+import { HcCheckbox } from '@/shared/ui/inputs/HcCheckbox';
 import { HcErrorState } from '@/shared/ui/states/HcErrorState';
 import { HcLoading } from '@/shared/ui/states/HcLoading';
+import { HcMapView } from '@/shared/ui/domain/HcMapView';
 
 type QueueItem = {
   shiftId: string;
@@ -36,6 +38,8 @@ type Candidate = {
   verified: boolean;
   licenseValid: boolean;
   exclusionReasons: string[];
+  latitude: number | null;
+  longitude: number | null;
 };
 type QueuePage = { content: QueueItem[]; totalElements: number };
 
@@ -45,6 +49,7 @@ export function ManualMatchPage() {
   const [selectedShift, setSelectedShift] = useState<QueueItem | null>(null);
   const [selectedCaregiver, setSelectedCaregiver] = useState('');
   const [reason, setReason] = useState('');
+  const [acceptedByPhone, setAcceptedByPhone] = useState(false);
   const queue = useQuery({
     queryKey: ['dispatch', 'queue'],
     queryFn: () => caregiverApi.get<QueuePage>('/api/v1/dispatch-queue?page=0&size=50'),
@@ -59,12 +64,13 @@ export function ManualMatchPage() {
       caregiverApi.post(`/api/v1/dispatch-queue/${selectedShift?.shiftId}/assignment`, {
         caregiverId: selectedCaregiver,
         reason,
-        caregiverAcceptedByPhone: false,
+        caregiverAcceptedByPhone: acceptedByPhone,
       }),
     onSuccess: async () => {
       setSelectedShift(null);
       setSelectedCaregiver('');
       setReason('');
+      setAcceptedByPhone(false);
       await qc.invalidateQueries({ queryKey: ['dispatch', 'queue'] });
     },
   });
@@ -104,6 +110,7 @@ export function ManualMatchPage() {
                 <button
                   key={candidate.caregiverId}
                   type="button"
+                  disabled={candidate.exclusionReasons.length > 0}
                   onClick={() => setSelectedCaregiver(candidate.caregiverId)}
                   className={`flex flex-col gap-hc-sm rounded-hc-sm border p-hc-md text-left ${selectedCaregiver === candidate.caregiverId ? 'border-hc-primary bg-hc-primary-subtle' : 'border-hc-border bg-hc-surface'}`}
                 >
@@ -126,17 +133,44 @@ export function ManualMatchPage() {
                   <div className="flex flex-wrap gap-hc-xs">
                     {candidate.probation && <HcStatusBadge label={t('caregiver.probation')} tone="warning" />}
                     {!candidate.licenseValid && <HcStatusBadge label={t('caregiver.licenseInvalid')} tone="danger" />}
+                    {candidate.exclusionReasons.map((exclusionReason) => (
+                      <HcStatusBadge
+                        key={exclusionReason}
+                        label={t(`caregiver.exclusionReasons.${exclusionReason}`)}
+                        tone="danger"
+                      />
+                    ))}
                   </div>
                 </button>
               ))}
             </div>
           )}
+          <div className="grid gap-hc-sm md:grid-cols-2">
+            {candidates.data
+              ?.filter(
+                (candidate) =>
+                  candidate.exclusionReasons.length === 0 && candidate.latitude != null && candidate.longitude != null,
+              )
+              .map((candidate) => (
+                <HcMapView
+                  key={candidate.caregiverId}
+                  latitude={candidate.latitude!}
+                  longitude={candidate.longitude!}
+                  label={`${candidate.caregiverType} · ${candidate.level}`}
+                />
+              ))}
+          </div>
           <HcTextField
             label={t('caregiver.dispatchReason')}
             value={reason}
             onChange={(event) => setReason(event.target.value)}
             multiline
             required
+          />
+          <HcCheckbox
+            label={t('caregiver.phoneAccepted')}
+            checked={acceptedByPhone}
+            onCheckedChange={setAcceptedByPhone}
           />
           <div className="flex justify-end gap-hc-sm">
             <HcSecondaryButton onClick={() => setSelectedShift(null)}>{t('ui.cancel')}</HcSecondaryButton>
@@ -145,7 +179,7 @@ export function ManualMatchPage() {
               loading={assign.isPending}
               onClick={() => assign.mutate()}
             >
-              {t('caregiver.sendOffer')}
+              {acceptedByPhone ? t('caregiver.assignByPhone') : t('caregiver.sendOffer')}
             </HcPrimaryButton>
           </div>
         </CaregiverPanel>

@@ -391,7 +391,23 @@
     "candidate": "Nhân viên",
     "shifts": "Ca",
     "loadError": "Không tải được danh sách",
-    "sendOffer": "Gửi lời mời"
+    "sendOffer": "Gửi lời mời",
+    "assignByPhone": "Gán ca đã xác nhận qua điện thoại",
+    "exclusionReasons": {
+      "CAREGIVER_NOT_ACTIVE": "Hồ sơ chưa hoạt động",
+      "OUTSIDE_SERVICE_AREA": "Ngoài khu vực hoặc dịch vụ đăng ký",
+      "CUSTOMER_BLOCKED": "Khách đã chặn nhân viên",
+      "PARTNER_MISMATCH": "Không thuộc cơ sở yêu cầu",
+      "PROBATION_NOT_ALLOWED": "Chưa đủ điều kiện thử việc",
+      "LEVEL_TOO_LOW": "Cấp độ chưa đạt",
+      "MEDICAL_LICENSE_REQUIRED": "Thiếu giấy phép hành nghề hợp lệ",
+      "REQUIRED_SKILL_MISSING": "Thiếu kỹ năng bắt buộc",
+      "NOT_AVAILABLE": "Không rảnh trong giờ ca",
+      "ON_LEAVE": "Đang nghỉ trong giờ ca",
+      "NOT_URGENT_AVAILABLE": "Chưa bật nhận ca gấp",
+      "WORK_LIMIT_EXCEEDED": "Vượt giới hạn giờ làm",
+      "OTHER_HARD_FILTER": "Không đạt điều kiện bắt buộc"
+    }
   },
   "gallery": {
     "title": "Bộ chuẩn giao diện HomeCare",

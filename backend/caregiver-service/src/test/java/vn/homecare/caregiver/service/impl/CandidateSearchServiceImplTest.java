@@ -12,7 +12,9 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import vn.homecare.caregiver.dto.request.CandidateSearchRequest;
 import vn.homecare.caregiver.entity.AvailabilityException;
+import vn.homecare.caregiver.entity.Caregiver;
 import vn.homecare.caregiver.entity.ExceptionType;
+import vn.homecare.caregiver.entity.WorkArea;
 import vn.homecare.caregiver.repository.AvailabilityExceptionRepository;
 import vn.homecare.caregiver.repository.CaregiverRepository;
 import vn.homecare.caregiver.repository.CaregiverSkillRepository;
@@ -100,5 +102,43 @@ class CandidateSearchServiceImplTest {
 
         assertTrue(service.isAvailableFor(
                 caregiverId, Instant.parse("2026-12-24T02:00:00Z"), Instant.parse("2026-12-24T04:00:00Z")));
+    }
+
+    @Test
+    void dispatcherAssessmentExplainsRejectedNearbyCaregiver() {
+        UUID caregiverId = UUID.randomUUID(), serviceId = UUID.randomUUID();
+        Instant start = Instant.parse("2027-01-03T10:00:00Z");
+        var request = new CandidateSearchRequest(
+                UUID.randomUUID(),
+                serviceId,
+                "CARE",
+                start,
+                start.plusSeconds(3600),
+                10.0,
+                106.0,
+                5,
+                false,
+                List.of("BASIC_ADL"),
+                false,
+                true,
+                "C1",
+                null,
+                20,
+                List.of());
+        Caregiver caregiver = new Caregiver();
+        caregiver.setId(caregiverId);
+        WorkArea area = new WorkArea();
+        area.setCaregiverId(caregiverId);
+        area.setLatitude(10.0);
+        area.setLongitude(106.0);
+        area.setServiceIds(new UUID[] {serviceId});
+        when(workAreas.findNearbyCaregiverIds(10.0, 106.0)).thenReturn(List.of(caregiverId));
+        when(caregivers.findAllById(List.of(caregiverId))).thenReturn(List.of(caregiver));
+        when(workAreas.findByCaregiverId(caregiverId)).thenReturn(java.util.Optional.of(area));
+
+        var assessment = service.assess(request).getFirst();
+
+        assertTrue(assessment.exclusionReasons().contains("CAREGIVER_NOT_ACTIVE"));
+        assertTrue(assessment.exclusionReasons().contains("REQUIRED_SKILL_MISSING"));
     }
 }

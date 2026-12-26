@@ -62,7 +62,11 @@ public class ManualDispatchServiceImpl implements ManualDispatchService {
     public List<DispatchQueueItemResponse> queue(DispatchQueueRequest query) {
         int page = Math.max(0, query.page()), size = Math.min(Math.max(query.size(), 1), 100);
         return dispatchRepository.findAll().stream()
-                .filter(r -> query.status() == null || r.getStatus().name().equalsIgnoreCase(query.status()))
+                .filter(r -> query.status() == null
+                        ? r.getStatus() == DispatchStatus.SEARCHING
+                                || r.getStatus() == DispatchStatus.OFFERED
+                                || r.getStatus() == DispatchStatus.NO_MATCH
+                        : r.getStatus().name().equalsIgnoreCase(query.status()))
                 .filter(r -> query.urgent() == null || r.isUrgent() == query.urgent())
                 .sorted(java.util.Comparator.comparing(DispatchRequest::getStartAt))
                 .skip((long) page * size)
@@ -84,7 +88,9 @@ public class ManualDispatchServiceImpl implements ManualDispatchService {
     @Override
     @Transactional
     public List<CandidateScoreResponse> candidates(UUID shiftId) {
-        return matchingService.candidates(shiftId).stream().map(this::score).toList();
+        return matchingService.assessCandidates(shiftId).stream()
+                .map(assessment -> score(assessment.candidate(), assessment.exclusionReasons()))
+                .toList();
     }
 
     @Override
@@ -94,8 +100,10 @@ public class ManualDispatchServiceImpl implements ManualDispatchService {
                 dispatchRepository.findByShiftId(shiftId).orElseThrow(() -> notFound("DISPATCH_REQUEST_NOT_FOUND"));
         if (dispatch.getStatus() == DispatchStatus.ASSIGNED || dispatch.getStatus() == DispatchStatus.CANCELLED)
             throw new BusinessException(HttpStatus.CONFLICT, "SHIFT_ALREADY_ASSIGNED", "Ca đã được gán hoặc đã hủy.");
-        CandidateResponse candidate = matchingService.candidates(shiftId).stream()
-                .filter(c -> c.caregiverId().equals(assignmentRequest.caregiverId()))
+        CandidateResponse candidate = matchingService.assessCandidates(shiftId).stream()
+                .filter(assessment -> assessment.candidate().caregiverId().equals(assignmentRequest.caregiverId())
+                        && assessment.exclusionReasons().isEmpty())
+                .map(vn.homecare.dispatch.dto.response.CandidateAssessmentResponse::candidate)
                 .findFirst()
                 .orElseThrow(() -> new BusinessException(
                         HttpStatus.UNPROCESSABLE_CONTENT,
@@ -170,6 +178,10 @@ public class ManualDispatchServiceImpl implements ManualDispatchService {
     }
 
     private CandidateScoreResponse score(CandidateResponse c) {
+        return score(c, List.of());
+    }
+
+    private CandidateScoreResponse score(CandidateResponse c, List<String> exclusionReasons) {
         return new CandidateScoreResponse(
                 c.caregiverId(),
                 c.caregiverType(),
@@ -182,7 +194,9 @@ public class ManualDispatchServiceImpl implements ManualDispatchService {
                 c.probation(),
                 c.verified(),
                 c.licenseValid(),
-                List.of());
+                exclusionReasons,
+                exclusionReasons.isEmpty() ? c.latitude() : null,
+                exclusionReasons.isEmpty() ? c.longitude() : null);
     }
 
     private static BusinessException notFound(String code) {

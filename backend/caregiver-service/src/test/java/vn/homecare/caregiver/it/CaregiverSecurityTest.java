@@ -43,6 +43,16 @@ class CaregiverSecurityTest extends CaregiverIntegrationTest {
                 .andExpect(status().isForbidden());
     }
 
+    @Test
+    void candidateAssessmentRejectsOtherSystemClients() throws Exception {
+        mvc.perform(request(HttpMethod.POST, "/internal/v1/caregivers/candidates/assess")
+                        .with(jwt().jwt(j -> j.claim("azp", "booking-service"))
+                                .authorities(new SimpleGrantedAuthority("ROLE_SYSTEM")))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body("/internal/v1/caregivers/candidates/assess")))
+                .andExpect(status().isForbidden());
+    }
+
     @TestConfiguration
     static class SecurityOnlyMvcConfig {
         @Bean
@@ -101,6 +111,7 @@ class CaregiverSecurityTest extends CaregiverIntegrationTest {
                 arguments("GET", "/api/v1/caregivers/tests"),
                 arguments("POST", "/api/v1/caregivers/admin/tests"),
                 arguments("POST", "/internal/v1/caregivers/candidates/search"),
+                arguments("POST", "/internal/v1/caregivers/candidates/assess"),
                 arguments("GET", "/internal/v1/caregivers/accounts/{accountId}/id"),
                 arguments("GET", "/internal/v1/caregivers/{id}/affiliation"),
                 arguments("GET", "/api/v1/caregivers/me/interview-slots"),
@@ -165,7 +176,7 @@ class CaregiverSecurityTest extends CaregiverIntegrationTest {
         if (path.endsWith("/decision")) return "{\"approved\":false,\"note\":\"Test\",\"reason\":\"Test\"}";
         if (path.endsWith("/admin/tests"))
             return "{\"testCode\":\"TEST\",\"questions\":[{}],\"passingScore\":80,\"timeLimitMinutes\":30}";
-        if (path.endsWith("/candidates/search"))
+        if (path.endsWith("/candidates/search") || path.endsWith("/candidates/assess"))
             return "{\"shiftId\":\"00000000-0000-0000-0000-000000000001\",\"serviceId\":\"00000000-0000-0000-0000-000000000002\",\"startAt\":\"2026-12-23T10:00:00Z\",\"endAt\":\"2026-12-23T12:00:00Z\",\"latitude\":13.75,\"longitude\":109.21,\"radiusKm\":5,\"limit\":10,\"urgent\":false,\"requiresMedicalLicense\":false,\"probationAllowed\":true}";
         if (path.endsWith("/rubric"))
             return "{\"communicationScore\":3,\"ethicsScore\":3,\"scenarioScore\":3,\"professionalSkillScore\":3,\"outcome\":\"PASS\"}";
