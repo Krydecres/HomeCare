@@ -13,6 +13,7 @@ import static org.mockito.Mockito.when;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import vn.homecare.caregiver.client.IdentityRoleClient;
@@ -25,10 +26,14 @@ import vn.homecare.caregiver.entity.DocumentStatus;
 import vn.homecare.caregiver.entity.DocumentType;
 import vn.homecare.caregiver.entity.VerificationCheck;
 import vn.homecare.caregiver.entity.VerificationDocument;
+import vn.homecare.caregiver.entity.TrainingCourse;
+import vn.homecare.caregiver.entity.TrainingProgress;
 import vn.homecare.caregiver.mapper.CaregiverMapper;
 import vn.homecare.caregiver.repository.CaregiverRepository;
 import vn.homecare.caregiver.repository.CaregiverSkillRepository;
 import vn.homecare.caregiver.repository.CaregiverSuspensionRepository;
+import vn.homecare.caregiver.repository.TrainingCourseRepository;
+import vn.homecare.caregiver.repository.TrainingProgressRepository;
 import vn.homecare.caregiver.repository.VerificationCheckRepository;
 import vn.homecare.caregiver.repository.VerificationDocumentRepository;
 import vn.homecare.common.audit.AuditEventRecorder;
@@ -41,6 +46,8 @@ class VerificationServiceImplTest {
     private final VerificationCheckRepository checks = mock(VerificationCheckRepository.class);
     private final VerificationDocumentRepository documents = mock(VerificationDocumentRepository.class);
     private final AuditEventRecorder audit = mock(AuditEventRecorder.class);
+    private final TrainingCourseRepository courses = mock(TrainingCourseRepository.class);
+    private final TrainingProgressRepository progress = mock(TrainingProgressRepository.class);
     private final VerificationServiceImpl service = new VerificationServiceImpl(
             caregivers,
             documents,
@@ -54,7 +61,9 @@ class VerificationServiceImplTest {
             mock(FileStorageService.class),
             "private-bucket",
             mock(vn.homecare.caregiver.repository.WorkHistoryRepository.class),
-            mock(vn.homecare.caregiver.repository.StaffAffiliationRepository.class));
+            mock(vn.homecare.caregiver.repository.StaffAffiliationRepository.class),
+            courses,
+            progress);
 
     @Test
     void returnsNoVerificationQueueItemsWhenThereAreNoCaregivers() {
@@ -151,5 +160,32 @@ class VerificationServiceImplTest {
                         UUID.randomUUID(),
                         new RecordCheckRequest("CRIMINAL_RECORD", "UNKNOWN", null, "detail")));
         assertEquals("CHECK_RESULT_INVALID", error.getErrorCode());
+    }
+
+    @Test
+    void requiresCompletedCurrentCourseVersionBeforePartnerReview() {
+        UUID caregiverId = UUID.randomUUID();
+        TrainingCourse current = new TrainingCourse();
+        current.setCourseCode("SAFETY");
+        current.setCourseVersion(2);
+        when(courses.findByActiveTrueOrderByCourseCodeAscCourseVersionDesc()).thenReturn(List.of(current));
+        when(progress.findByCaregiverIdAndCourseCodeAndCourseVersion(caregiverId, "SAFETY", 2))
+                .thenReturn(Optional.empty());
+
+        assertFalse(service.hasCompletedActiveTraining(caregiverId));
+
+        TrainingProgress completed = new TrainingProgress();
+        completed.setCompletedAt(Instant.now());
+        when(progress.findByCaregiverIdAndCourseCodeAndCourseVersion(caregiverId, "SAFETY", 2))
+                .thenReturn(Optional.of(completed));
+
+        assertTrue(service.hasCompletedActiveTraining(caregiverId));
+    }
+
+    @Test
+    void refusesApprovalWhenNoTrainingCourseIsActive() {
+        when(courses.findByActiveTrueOrderByCourseCodeAscCourseVersionDesc()).thenReturn(List.of());
+
+        assertFalse(service.hasCompletedActiveTraining(UUID.randomUUID()));
     }
 }

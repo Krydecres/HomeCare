@@ -44,6 +44,18 @@ public class FileStorageService {
                 .toString();
     }
 
+    /** Upload link for the browser (HTTP PUT), valid for {@code validity} (presigned with the public endpoint). */
+    public String presignedPutUrl(String bucket, String key, Duration validity) {
+        return presigner
+                .presignPutObject(r -> r.signatureDuration(validity)
+                        .putObjectRequest(PutObjectRequest.builder()
+                                .bucket(bucket)
+                                .key(key)
+                                .build()))
+                .url()
+                .toString();
+    }
+
     public void delete(String bucket, String key) {
         s3.deleteObject(DeleteObjectRequest.builder().bucket(bucket).key(key).build());
     }

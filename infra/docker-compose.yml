@@ -255,7 +255,13 @@ services:
   care-record-service:
     <<: *service
     build: { context: ../backend, args: { MODULE: care-record-service } }
-    environment: { <<: *service-env, DB_USERNAME: care_record_svc, DB_PASSWORD: "${DB_PASSWORD_CARE_RECORD}" }
+    environment:
+      <<: *service-env
+      DB_USERNAME: care_record_svc
+      DB_PASSWORD: "${DB_PASSWORD_CARE_RECORD}"
+      STORAGE_ENDPOINT: http://garage:3900
+      GARAGE_ACCESS_KEY_ID: ${GARAGE_ACCESS_KEY_ID}
+      GARAGE_SECRET_ACCESS_KEY: ${GARAGE_SECRET_ACCESS_KEY}
   payment-service:
     <<: *service
     build: { context: ../backend, args: { MODULE: payment-service } }

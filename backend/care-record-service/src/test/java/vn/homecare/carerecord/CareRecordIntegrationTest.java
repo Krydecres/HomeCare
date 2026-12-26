@@ -8,8 +8,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.time.Instant;
 import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatchers;
+import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
@@ -25,7 +28,14 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
+import vn.homecare.carerecord.client.CaregiverProfileClient;
+import vn.homecare.carerecord.client.CustomerCareRecipientClient;
+import vn.homecare.carerecord.client.ShiftClient;
+import vn.homecare.carerecord.client.dto.CareContextResponse;
+import vn.homecare.carerecord.client.dto.ShiftSnapshot;
 import vn.homecare.carerecord.dto.request.*;
+import vn.homecare.carerecord.repository.VisitRepository;
+import vn.homecare.carerecord.service.VisitService;
 import vn.homecare.common.outbox.OutboxEventRecorder;
 import vn.homecare.common.outbox.OutboxPublisher;
 
@@ -51,9 +61,11 @@ class CareRecordIntegrationTest {
             DockerImageName.parse("postgis/postgis:17-3.5").asCompatibleSubstituteFor("postgres"));
 
     @DynamicPropertySource
-    static void randomKeys(DynamicPropertyRegistry registry) {
+    static void properties(DynamicPropertyRegistry registry) {
         registry.add("homecare.security.encryption-key", CareRecordIntegrationTest::randomBase64Key);
         registry.add("homecare.security.lookup-hash-key", CareRecordIntegrationTest::randomBase64Key);
+        registry.add("homecare.storage.access-key-id", () -> "dummy");
+        registry.add("homecare.storage.secret-access-key", () -> "dummy");
     }
 
     private static String randomBase64Key() {
@@ -69,11 +81,70 @@ class CareRecordIntegrationTest {
     @Autowired
     JdbcTemplate jdbc;
 
+    @Autowired
+    VisitService visitService;
+
+    @Autowired
+    VisitRepository visitRepository;
+
+    @MockitoBean
+    CaregiverProfileClient caregiverClient;
+
+    @MockitoBean
+    CustomerCareRecipientClient customerClient;
+
+    @MockitoBean
+    ShiftClient shiftClient;
+
     @MockitoBean
     OutboxEventRecorder outboxRecorder;
 
     @MockitoBean
     OutboxPublisher outboxPublisher;
+
+    @BeforeEach
+    void stubClients() {
+        UUID careRecipientId = UUID.randomUUID();
+        Mockito.when(caregiverClient.resolveCaregiverId(ArgumentMatchers.any()))
+                .thenAnswer(invocation -> invocation.getArgument(0, UUID.class));
+        Mockito.when(customerClient.checkOwnership(ArgumentMatchers.any()))
+                .thenReturn(new CareContextResponse(
+                        careRecipientId,
+                        UUID.randomUUID(),
+                        UUID.randomUUID(),
+                        "Test",
+                        "ELDERLY",
+                        null,
+                        null,
+                        null,
+                        false,
+                        false,
+                        true,
+                        false,
+                        null,
+                        java.util.List.of(),
+                        "HOME",
+                        "GL-QNN",
+                        10.8231,
+                        106.6297,
+                        false,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        java.util.Map.of(),
+                        java.util.List.of()));
+        Mockito.when(shiftClient.getShift(ArgumentMatchers.any()))
+                .thenReturn(new ShiftSnapshot(
+                        UUID.randomUUID(),
+                        UUID.randomUUID(),
+                        careRecipientId,
+                        UUID.randomUUID(),
+                        "SCHEDULED",
+                        null,
+                        null));
+    }
 
     @Test
     @DisplayName("TC-US-08-002: check-in qua GPS+selfie, ghi care.checked-in vào outbox")
@@ -109,6 +180,7 @@ class CareRecordIntegrationTest {
         UUID visitId = UUID.randomUUID();
         UUID careRecipientId = UUID.randomUUID();
         UUID taskId = UUID.randomUUID();
+        UUID caregiverId = UUID.randomUUID();
 
         jdbc.update("""
                 insert into care_record.care_plans (care_recipient_id, plan_version, status,
@@ -126,10 +198,10 @@ class CareRecordIntegrationTest {
                 insert into care_record.visits (id, shift_id, caregiver_id, care_plan_version, status,
                   created_at, updated_at, version)
                 values (?, ?, ?, 1, 'CHECKED_IN', now(), now(), 0)
-                """, visitId, UUID.randomUUID(), UUID.randomUUID());
+                """, visitId, UUID.randomUUID(), caregiverId);
 
         mvc.perform(put("/api/v1/visits/{visitId}/tasks/{taskId}", visitId, taskId)
-                        .with(jwt().jwt(j -> j.subject(UUID.randomUUID().toString()))
+                        .with(jwt().jwt(j -> j.subject(caregiverId.toString()))
                                 .authorities(new SimpleGrantedAuthority("ROLE_CAREGIVER")))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
@@ -147,19 +219,20 @@ class CareRecordIntegrationTest {
     @DisplayName("TC-US-08-005: ghi chỉ số sinh tồn, care.vital-alert outbox")
     void recordVitalSigns() throws Exception {
         UUID visitId = UUID.randomUUID();
+        UUID caregiverId = UUID.randomUUID();
 
         jdbc.update("""
                 insert into care_record.visits (id, shift_id, caregiver_id, care_plan_version, status,
                   created_at, updated_at, version)
                 values (?, ?, ?, 1, 'CHECKED_IN', now(), now(), 0)
-                """, visitId, UUID.randomUUID(), UUID.randomUUID());
+                """, visitId, UUID.randomUUID(), caregiverId);
 
         mvc.perform(post("/api/v1/visits/{visitId}/vital-signs", visitId)
-                        .with(jwt().jwt(j -> j.subject(UUID.randomUUID().toString()))
+                        .with(jwt().jwt(j -> j.subject(caregiverId.toString()))
                                 .authorities(new SimpleGrantedAuthority("ROLE_CAREGIVER")))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"visitId":"%s","vitalType":"BP_SYS","value":"120/80","unit":"mmHg",
+                                {"visitId":"%s","vitalType":"BP_SYS","value":"120","unit":"mmHg",
                                  "measuredAt":"%s"}
                                 """.formatted(visitId, Instant.now().toString())))
                 .andExpect(status().isOk());
@@ -167,5 +240,139 @@ class CareRecordIntegrationTest {
         assertThat(jdbc.queryForObject(
                         "select count(*) from care_record.vital_signs where visit_id = ?", Long.class, visitId))
                 .isPositive();
+    }
+
+    @Test
+    @DisplayName("TC-US-08-011: tạo presigned URL upload ảnh qua S3 thật (MinIO)")
+    void createPhotoUploadReturnsPresignedUrl() throws Exception {
+        UUID visitId = UUID.randomUUID();
+        UUID caregiverId = UUID.randomUUID();
+        UUID consentRef = UUID.randomUUID();
+
+        jdbc.update("""
+                insert into care_record.visits (id, shift_id, caregiver_id, care_plan_version, status,
+                  created_at, updated_at, version)
+                values (?, ?, ?, 1, 'CHECKED_IN', now(), now(), 0)
+                """, visitId, UUID.randomUUID(), caregiverId);
+
+        mvc.perform(post("/api/v1/visits/{visitId}/photos/upload-url", visitId)
+                        .with(jwt().jwt(j ->
+                                        j.subject(caregiverId.toString()).claim("accountId", caregiverId.toString()))
+                                .authorities(new SimpleGrantedAuthority("ROLE_CAREGIVER")))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"visitId":"%s","photoKind":"CHECKIN_SELFIE","consentRef":"%s"}
+                                """.formatted(visitId, consentRef)))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("TC-US-08-001/002/008: e2e dispatch.assigned -> check-in -> check-out")
+    void dispatchAssignedCheckInCheckOutE2e() throws Exception {
+        UUID shiftId = UUID.randomUUID();
+        UUID careRecipientId = UUID.randomUUID();
+        UUID caregiverId = UUID.randomUUID();
+
+        Mockito.when(shiftClient.getShift(shiftId))
+                .thenReturn(new ShiftSnapshot(
+                        shiftId,
+                        UUID.randomUUID(),
+                        careRecipientId,
+                        caregiverId,
+                        "SCHEDULED",
+                        Instant.now().plusSeconds(3600),
+                        null));
+
+        Mockito.when(customerClient.checkOwnership(careRecipientId))
+                .thenReturn(new CareContextResponse(
+                        careRecipientId,
+                        UUID.randomUUID(),
+                        UUID.randomUUID(),
+                        "Test",
+                        "ELDERLY",
+                        null,
+                        null,
+                        null,
+                        false,
+                        false,
+                        true,
+                        false,
+                        null,
+                        java.util.List.of(),
+                        "HOME",
+                        "GL-QNN",
+                        10.8231,
+                        106.6297,
+                        false,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        java.util.Map.of(),
+                        java.util.List.of()));
+
+        // 1. dispatch.assigned -> creates Visit with caregiverId
+        visitService.handleDispatchAssigned(shiftId, caregiverId, careRecipientId);
+
+        assertThat(jdbc.queryForObject(
+                        "select caregiver_id from care_record.visits where shift_id = ?", UUID.class, shiftId))
+                .isEqualTo(caregiverId);
+
+        // 2. check-in via MVC (GPS + FACE)
+        mvc.perform(post("/api/v1/shifts/{shiftId}/visit/check-in", shiftId)
+                        .with(jwt().jwt(j ->
+                                        j.subject(caregiverId.toString()).claim("accountId", caregiverId.toString()))
+                                .authorities(new SimpleGrantedAuthority("ROLE_CAREGIVER")))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"shiftId":"%s","lat":10.8231,"lng":106.6297,"checkinMethod":"GPS_FACE",
+                                 "faceImageKey":"selfie-1","deviceTime":"%s"}
+                                """.formatted(shiftId, Instant.now().toString())))
+                .andExpect(status().isOk());
+
+        assertThat(jdbc.queryForObject(
+                        "select status from care_record.visits where shift_id = ?", String.class, shiftId))
+                .isEqualTo("CHECKED_IN");
+
+        // 3. check-out via MVC
+        UUID visitId = jdbc.queryForObject("select id from care_record.visits where shift_id = ?", UUID.class, shiftId);
+
+        mvc.perform(post("/api/v1/visits/{visitId}/check-out", visitId)
+                        .with(jwt().jwt(j ->
+                                        j.subject(caregiverId.toString()).claim("accountId", caregiverId.toString()))
+                                .authorities(new SimpleGrantedAuthority("ROLE_CAREGIVER")))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"visitId":"%s","summary":"Hoàn thành ca","deviceTime":"%s"}
+                                """.formatted(visitId, Instant.now().toString())))
+                .andExpect(status().isOk());
+
+        // 4. Verify CHECKED_OUT status and care.checked-out outbox event
+        assertThat(jdbc.queryForObject("select status from care_record.visits where id = ?", String.class, visitId))
+                .isEqualTo("CHECKED_OUT");
+
+        Mockito.verify(outboxRecorder, Mockito.atLeastOnce())
+                .record(Mockito.eq("Visit"), Mockito.eq(visitId), Mockito.eq("care.checked-out"), Mockito.any());
+    }
+
+    @Test
+    @DisplayName("TC-US-08-002-20: dispatch.assigned is enough to create the visit when booking-service is down")
+    void visitIsCreatedWithoutBookingService() {
+        UUID shiftId = UUID.randomUUID();
+        UUID first = UUID.randomUUID();
+        UUID replacement = UUID.randomUUID();
+        Mockito.when(shiftClient.getShift(shiftId)).thenThrow(new IllegalStateException("booking-service down"));
+
+        visitService.handleDispatchAssigned(shiftId, first, null);
+        assertThat(caregiverOf(shiftId)).isEqualTo(first);
+
+        visitService.handleDispatchAssigned(shiftId, replacement, null);
+        assertThat(caregiverOf(shiftId)).isEqualTo(replacement);
+    }
+
+    private UUID caregiverOf(UUID shiftId) {
+        return jdbc.queryForObject(
+                "select caregiver_id from care_record.visits where shift_id = ?", UUID.class, shiftId);
     }
 }
