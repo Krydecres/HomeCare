@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.RestController;
 import vn.homecare.caregiver.dto.request.CandidateSearchRequest;
 import vn.homecare.caregiver.dto.response.AffiliationContractResponse;
 import vn.homecare.caregiver.dto.response.CandidateResponse;
+import vn.homecare.caregiver.dto.response.CandidateAssessmentResponse;
 import vn.homecare.caregiver.service.CandidateSearchService;
 import vn.homecare.caregiver.service.CaregiverProfileService;
 import vn.homecare.caregiver.service.PartnerOrganizationService;
@@ -34,6 +35,12 @@ public class InternalCaregiverController {
     @PreAuthorize("hasRole('SYSTEM') and authentication.token.getClaimAsString('azp') == 'dispatch-service'")
     public List<CandidateResponse> search(@RequestBody CandidateSearchRequest request) {
         return candidateSearchService.search(request);
+    }
+
+    @PostMapping("/internal/v1/caregivers/candidates/assess")
+    @PreAuthorize("hasRole('SYSTEM') and authentication.token.getClaimAsString('azp') == 'dispatch-service'")
+    public List<CandidateAssessmentResponse> assess(@RequestBody CandidateSearchRequest request) {
+        return candidateSearchService.assess(request);
     }
 
     @GetMapping("/internal/v1/caregivers/accounts/{accountId}/id")

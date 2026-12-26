@@ -77,3 +77,34 @@ it('shows the selected eligible caregiver on the dispatcher map', async () => {
   await user.click(await screen.findByRole('button', { name: /NURSE_MEDICAL/ }));
   expect(screen.getByTestId('candidate-map')).toHaveTextContent('10.8,106.6');
 });
+
+it('explains why an excluded caregiver cannot be selected', async () => {
+  server.use(
+    http.get('*/api/v1/dispatch-queue/:shiftId/candidates', () =>
+      HttpResponse.json([
+        {
+          caregiverId,
+          caregiverType: 'NURSE_MEDICAL',
+          level: 'C2',
+          ratingAverage: 4.8,
+          reputationScore: 80,
+          distanceKm: 2,
+          matchScore: 90,
+          matchedSkills: [],
+          probation: false,
+          verified: true,
+          licenseValid: false,
+          exclusionReasons: ['MEDICAL_LICENSE_REQUIRED'],
+          latitude: null,
+          longitude: null,
+        },
+      ]),
+    ),
+  );
+  const user = userEvent.setup();
+  renderRoute('/dispatch/match');
+  await user.click(await screen.findByRole('button', { name: /HOME_CARE/ }));
+  expect(await screen.findByText('Thiếu giấy phép hành nghề hợp lệ')).toBeVisible();
+  expect(screen.getByRole('button', { name: /NURSE_MEDICAL/ })).toBeDisabled();
+  expect(screen.queryByTestId('candidate-map')).not.toBeInTheDocument();
+});

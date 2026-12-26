@@ -1,6 +1,7 @@
 package vn.homecare.dispatch.service.impl;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -15,10 +16,12 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import vn.homecare.common.audit.AuditEventRecorder;
+import vn.homecare.common.exception.BusinessException;
 import vn.homecare.common.outbox.OutboxEventRecorder;
 import vn.homecare.dispatch.dto.request.DispatchQueueRequest;
 import vn.homecare.dispatch.dto.request.ManualAssignRequest;
 import vn.homecare.dispatch.dto.response.CandidateResponse;
+import vn.homecare.dispatch.dto.response.CandidateAssessmentResponse;
 import vn.homecare.dispatch.entity.DispatchRequest;
 import vn.homecare.dispatch.repository.CaregiverSnapshotRepository;
 import vn.homecare.dispatch.repository.DispatchRequestRepository;
@@ -76,8 +79,8 @@ class ManualDispatchServiceImplTest {
     @Test
     void dispatcherCandidateIncludesCoordinatesForMap() {
         UUID shiftId = UUID.randomUUID();
-        when(matching.candidates(shiftId))
-                .thenReturn(List.of(new CandidateResponse(
+        when(matching.assessCandidates(shiftId))
+                .thenReturn(List.of(new CandidateAssessmentResponse(new CandidateResponse(
                         UUID.randomUUID(),
                         UUID.randomUUID(),
                         "CAREGIVER",
@@ -92,7 +95,7 @@ class ManualDispatchServiceImplTest {
                         true,
                         true,
                         10.8,
-                        106.6)));
+                        106.6), List.of())));
 
         var candidate = service.candidates(shiftId).getFirst();
 
@@ -112,7 +115,7 @@ class ManualDispatchServiceImplTest {
         CandidateResponse candidate = new CandidateResponse(
                 caregiverId, accountId, "NURSE", "C1", null, 5, 100, 1, 90, List.of(), false, true, true, 10.8, 106.6);
         when(dispatchRepository.findByShiftId(shiftId)).thenReturn(Optional.of(request));
-        when(matching.candidates(shiftId)).thenReturn(List.of(candidate));
+        when(matching.assessCandidates(shiftId)).thenReturn(List.of(new CandidateAssessmentResponse(candidate, List.of())));
 
         service.assign(
                 shiftId, UUID.randomUUID(), new ManualAssignRequest(caregiverId, "Xác nhận qua điện thoại", true));
@@ -123,5 +126,26 @@ class ManualDispatchServiceImplTest {
                 caregiverId, payload.getValue().get("caregiverId"));
         org.junit.jupiter.api.Assertions.assertEquals(
                 accountId, payload.getValue().get("caregiverAccountId"));
+    }
+
+    @Test
+    void rejectedCandidateIsVisibleWithReasonButCannotBeAssigned() {
+        UUID shiftId = UUID.randomUUID(), caregiverId = UUID.randomUUID();
+        DispatchRequest request = new DispatchRequest();
+        request.setId(UUID.randomUUID());
+        request.setShiftId(shiftId);
+        CandidateResponse candidate = new CandidateResponse(
+                caregiverId, UUID.randomUUID(), "CAREGIVER", "C1", null, 4.0, 70, 2.0, 60.0,
+                List.of(), false, true, true, 10.8, 106.6);
+        when(dispatchRepository.findByShiftId(shiftId)).thenReturn(Optional.of(request));
+        when(matching.assessCandidates(shiftId)).thenReturn(List.of(
+                new CandidateAssessmentResponse(candidate, List.of("REQUIRED_SKILL_MISSING"))));
+
+        var shown = service.candidates(shiftId).getFirst();
+        org.junit.jupiter.api.Assertions.assertEquals(List.of("REQUIRED_SKILL_MISSING"), shown.exclusionReasons());
+        org.junit.jupiter.api.Assertions.assertNull(shown.latitude());
+        BusinessException error = assertThrows(BusinessException.class,
+                () -> service.assign(shiftId, UUID.randomUUID(), new ManualAssignRequest(caregiverId, "Test", true)));
+        org.junit.jupiter.api.Assertions.assertEquals("CAREGIVER_NOT_ELIGIBLE", error.getErrorCode());
     }
 }

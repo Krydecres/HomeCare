@@ -107,6 +107,7 @@ export function ManualMatchPage() {
                 <button
                   key={candidate.caregiverId}
                   type="button"
+                  disabled={candidate.exclusionReasons.length > 0}
                   onClick={() => setSelectedCaregiver(candidate.caregiverId)}
                   className={`flex flex-col gap-hc-sm rounded-hc-sm border p-hc-md text-left ${selectedCaregiver === candidate.caregiverId ? 'border-hc-primary bg-hc-primary-subtle' : 'border-hc-border bg-hc-surface'}`}
                 >
@@ -129,26 +130,33 @@ export function ManualMatchPage() {
                   <div className="flex flex-wrap gap-hc-xs">
                     {candidate.probation && <HcStatusBadge label={t('caregiver.probation')} tone="warning" />}
                     {!candidate.licenseValid && <HcStatusBadge label={t('caregiver.licenseInvalid')} tone="danger" />}
+                    {candidate.exclusionReasons.map((exclusionReason) => (
+                      <HcStatusBadge
+                        key={exclusionReason}
+                        label={t(`caregiver.exclusionReasons.${exclusionReason}`)}
+                        tone="danger"
+                      />
+                    ))}
                   </div>
                 </button>
               ))}
             </div>
           )}
-          {candidates.data
-            ?.filter(
-              (candidate) =>
-                candidate.caregiverId === selectedCaregiver &&
-                candidate.latitude != null &&
-                candidate.longitude != null,
-            )
-            .map((candidate) => (
-              <HcMapView
-                key={candidate.caregiverId}
-                latitude={candidate.latitude!}
-                longitude={candidate.longitude!}
-                label={`${candidate.caregiverType} · ${candidate.level}`}
-              />
-            ))}
+          <div className="grid gap-hc-sm md:grid-cols-2">
+            {candidates.data
+              ?.filter(
+                (candidate) =>
+                  candidate.exclusionReasons.length === 0 && candidate.latitude != null && candidate.longitude != null,
+              )
+              .map((candidate) => (
+                <HcMapView
+                  key={candidate.caregiverId}
+                  latitude={candidate.latitude!}
+                  longitude={candidate.longitude!}
+                  label={`${candidate.caregiverType} · ${candidate.level}`}
+                />
+              ))}
+          </div>
           <HcTextField
             label={t('caregiver.dispatchReason')}
             value={reason}

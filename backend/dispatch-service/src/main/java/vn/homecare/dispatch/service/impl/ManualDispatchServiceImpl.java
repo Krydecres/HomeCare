@@ -88,7 +88,9 @@ public class ManualDispatchServiceImpl implements ManualDispatchService {
     @Override
     @Transactional
     public List<CandidateScoreResponse> candidates(UUID shiftId) {
-        return matchingService.candidates(shiftId).stream().map(this::score).toList();
+        return matchingService.assessCandidates(shiftId).stream()
+                .map(assessment -> score(assessment.candidate(), assessment.exclusionReasons()))
+                .toList();
     }
 
     @Override
@@ -98,8 +100,10 @@ public class ManualDispatchServiceImpl implements ManualDispatchService {
                 dispatchRepository.findByShiftId(shiftId).orElseThrow(() -> notFound("DISPATCH_REQUEST_NOT_FOUND"));
         if (dispatch.getStatus() == DispatchStatus.ASSIGNED || dispatch.getStatus() == DispatchStatus.CANCELLED)
             throw new BusinessException(HttpStatus.CONFLICT, "SHIFT_ALREADY_ASSIGNED", "Ca đã được gán hoặc đã hủy.");
-        CandidateResponse candidate = matchingService.candidates(shiftId).stream()
-                .filter(c -> c.caregiverId().equals(assignmentRequest.caregiverId()))
+        CandidateResponse candidate = matchingService.assessCandidates(shiftId).stream()
+                .filter(assessment -> assessment.candidate().caregiverId().equals(assignmentRequest.caregiverId())
+                        && assessment.exclusionReasons().isEmpty())
+                .map(vn.homecare.dispatch.dto.response.CandidateAssessmentResponse::candidate)
                 .findFirst()
                 .orElseThrow(() -> new BusinessException(
                         HttpStatus.UNPROCESSABLE_CONTENT,
@@ -174,6 +178,10 @@ public class ManualDispatchServiceImpl implements ManualDispatchService {
     }
 
     private CandidateScoreResponse score(CandidateResponse c) {
+        return score(c, List.of());
+    }
+
+    private CandidateScoreResponse score(CandidateResponse c, List<String> exclusionReasons) {
         return new CandidateScoreResponse(
                 c.caregiverId(),
                 c.caregiverType(),
@@ -186,9 +194,9 @@ public class ManualDispatchServiceImpl implements ManualDispatchService {
                 c.probation(),
                 c.verified(),
                 c.licenseValid(),
-                List.of(),
-                c.latitude(),
-                c.longitude());
+                exclusionReasons,
+                exclusionReasons.isEmpty() ? c.latitude() : null,
+                exclusionReasons.isEmpty() ? c.longitude() : null);
     }
 
     private static BusinessException notFound(String code) {
