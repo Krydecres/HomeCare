@@ -121,7 +121,8 @@ export function CaregiverReviewPage() {
       caregiverApi.post(`/api/v1/admin/verifications/${selected!.caregiverId}/checks`, {
         checkType: type,
         result,
-        note: t('caregiver.adminCheckRecorded'),
+        note:
+          type === 'CRIMINAL_RECORD' || type === 'HEALTH_CERTIFICATE' ? undefined : t('caregiver.adminCheckRecorded'),
       }),
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: ['admin', 'caregiver-verification', selected?.caregiverId] });
@@ -294,7 +295,7 @@ export function CaregiverReviewPage() {
                   );
                   return type === 'PRACTICE_LICENSE'
                     ? new Set(passing.map((check) => check.checkedBy)).size < 2
-                    : passing.length === 0;
+                    : type === 'CRIMINAL_RECORD' || type === 'HEALTH_CERTIFICATE' || passing.length === 0;
                 }).map((type) => (
                   <div
                     key={type}

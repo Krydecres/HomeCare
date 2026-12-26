@@ -61,6 +61,9 @@ public class LicenseExpiryServiceImpl implements LicenseExpiryService {
             for (VerificationDocument document :
                     documentRepository.findByStatusAndExpiresAtLessThanEqualAndExpiresAtGreaterThanEqual(
                             DocumentStatus.VERIFIED, target, target)) {
+                var caregiver =
+                        caregiverRepository.findById(document.getCaregiverId()).orElse(null);
+                if (caregiver == null) continue;
                 outbox.record(
                         "VerificationDocument",
                         document.getId(),
@@ -68,6 +71,8 @@ public class LicenseExpiryServiceImpl implements LicenseExpiryService {
                         Map.of(
                                 "caregiverId",
                                 document.getCaregiverId(),
+                                "caregiverAccountId",
+                                caregiver.getAccountId(),
                                 "documentType",
                                 document.getDocumentType().name(),
                                 "expiresAt",
@@ -175,13 +180,15 @@ public class LicenseExpiryServiceImpl implements LicenseExpiryService {
                 vn.homecare.caregiver.entity.DocumentType.IDENTITY_FRONT,
                 vn.homecare.caregiver.entity.DocumentType.IDENTITY_BACK,
                 vn.homecare.caregiver.entity.DocumentType.SELFIE,
-                vn.homecare.caregiver.entity.DocumentType.CRIMINAL_RECORD);
+                vn.homecare.caregiver.entity.DocumentType.CRIMINAL_RECORD,
+                vn.homecare.caregiver.entity.DocumentType.HEALTH_CERTIFICATE);
         for (VerificationDocument document : documentRepository.findByDocumentTypeInAndStatusAndReviewedAtBefore(
                 types, DocumentStatus.VERIFIED, cutoff)) {
             String oldKey = document.getFileKey();
             fileStorage.delete(privateBucket, oldKey);
             document.setFileKey("deleted/" + document.getId());
-            if (document.getDocumentType() == vn.homecare.caregiver.entity.DocumentType.CRIMINAL_RECORD) {
+            if (document.getDocumentType() == vn.homecare.caregiver.entity.DocumentType.CRIMINAL_RECORD
+                    || document.getDocumentType() == vn.homecare.caregiver.entity.DocumentType.HEALTH_CERTIFICATE) {
                 document.setDocumentNumber(null);
             }
             documentRepository.save(document);

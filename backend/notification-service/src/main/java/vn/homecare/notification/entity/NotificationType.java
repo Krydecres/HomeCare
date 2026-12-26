@@ -21,6 +21,7 @@ public enum NotificationType {
     NO_SHOW(true, true),
     WELFARE_CHECK(true, true),
     PROFILE_APPROVED(false, false),
+    DOCUMENT_RENEWAL_DUE(false, false),
     NEW_MESSAGE(false, false),
     NEW_LOGIN(true, false),
     PASSWORD_CHANGED(true, false),

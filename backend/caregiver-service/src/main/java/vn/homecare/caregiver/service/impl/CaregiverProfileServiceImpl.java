@@ -230,7 +230,18 @@ public class CaregiverProfileServiceImpl implements vn.homecare.caregiver.servic
                     "DOCUMENT_FILE_TYPE_INVALID",
                     "Chỉ nhận tệp PDF, JPEG hoặc PNG.");
         }
-        if (expiresAt != null && expiresAt.isBefore(LocalDate.now())) {
+        LocalDate today = LocalDate.now();
+        if (type == DocumentType.CRIMINAL_RECORD || type == DocumentType.HEALTH_CERTIFICATE) {
+            if (issuedAt == null || issuedAt.isAfter(today) || issuedAt.isBefore(today.minusMonths(6))) {
+                throw new BusinessException(
+                        HttpStatus.BAD_REQUEST,
+                        "DOCUMENT_ISSUED_DATE_INVALID",
+                        "Lý lịch tư pháp và giấy khám sức khỏe phải được cấp trong 6 tháng gần đây.");
+            }
+            LocalDate renewalDue = issuedAt.plusMonths(12);
+            if (expiresAt == null || expiresAt.isAfter(renewalDue)) expiresAt = renewalDue;
+        }
+        if (expiresAt != null && expiresAt.isBefore(today)) {
             throw new BusinessException(HttpStatus.BAD_REQUEST, "DOCUMENT_EXPIRED", "Giấy tờ đã hết hạn.");
         }
         if (type == DocumentType.PRACTICE_LICENSE && caregiver.getCaregiverType() != CaregiverType.NURSE_MEDICAL) {

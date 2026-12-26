@@ -41,6 +41,7 @@ public class NotificationMessagingConfig {
             "payment.refunded",
             "incident.sos-raised",
             "caregiver.verified",
+            "caregiver.license-expiring",
             "caregiver.suspended");
 
     @Bean
