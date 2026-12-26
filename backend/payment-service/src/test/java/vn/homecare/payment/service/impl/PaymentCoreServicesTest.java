@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -543,17 +544,18 @@ class PaymentCoreServicesTest {
     @Test
     @DisplayName("US-10-005 / US-10-006: đổi ngân hàng kiểm tra OTP + tên không dấu, khóa rút 24h & chặn rút < 100k")
     void bankAccountStepUpNameMatchAndPayoutGuards() {
-        UUID cgId = UUID.randomUUID();
+        UUID cgAccountId = UUID.randomUUID();
+        UUID cgProfileId = UUID.randomUUID();
         Jwt noOtpJwt = Jwt.withTokenValue("t1")
                 .header("alg", "none")
                 .subject("sub")
-                .claim("accountId", cgId.toString())
+                .claim("accountId", cgAccountId.toString())
                 .claim("roles", List.of("CAREGIVER"))
                 .build();
         Jwt otpJwt = Jwt.withTokenValue("t2")
                 .header("alg", "none")
                 .subject("sub")
-                .claim("accountId", cgId.toString())
+                .claim("accountId", cgAccountId.toString())
                 .claim("roles", List.of("CAREGIVER"))
                 .claim("otpVerified", true)
                 .build();
@@ -564,21 +566,22 @@ class PaymentCoreServicesTest {
                 .extracting("errorCode")
                 .isEqualTo("STEP_UP_REQUIRED");
 
-        when(affiliationClient.getAffiliation(cgId))
+        when(affiliationClient.getCaregiverIdByAccountId(cgAccountId)).thenReturn(cgProfileId);
+        when(affiliationClient.getAffiliation(cgProfileId))
                 .thenReturn(new AffiliationContractResponse(
-                        cgId, cgId, "Nguyễn Văn Ân", "C3", null, null, null, true, false));
+                        cgProfileId, cgAccountId, "Nguyễn Văn Ân", "C3", null, null, null, true, false));
         assertThatThrownBy(() -> bankAccountService.updateMyBankAccount(
                         otpJwt, new UpdateBankAccountRequest("VCB", "0123456789", "Tran Thi B")))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
                 .isEqualTo("NAME_MISMATCH");
 
-        Wallet wallet = new Wallet(UUID.randomUUID(), WalletOwnerType.CAREGIVER, cgId);
+        Wallet wallet = new Wallet(UUID.randomUUID(), WalletOwnerType.CAREGIVER, cgAccountId);
         wallet.addAvailable(500_000L);
-        when(bankAccountRepository.findByOwnerTypeAndOwnerId(WalletOwnerType.CAREGIVER, cgId))
+        when(bankAccountRepository.findByOwnerTypeAndOwnerId(WalletOwnerType.CAREGIVER, cgAccountId))
                 .thenReturn(Optional.empty());
         when(bankAccountRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
-        when(walletRepository.findByOwnerTypeAndOwnerId(WalletOwnerType.CAREGIVER, cgId))
+        when(walletRepository.findByOwnerTypeAndOwnerId(WalletOwnerType.CAREGIVER, cgAccountId))
                 .thenReturn(Optional.of(wallet));
 
         BankAccountResponse saved = bankAccountService.updateMyBankAccount(
@@ -586,11 +589,11 @@ class PaymentCoreServicesTest {
         assertThat(saved.maskedAccountNumber()).isEqualTo("****6789");
         assertThat(wallet.isPayoutLocked(NOW)).isTrue();
 
-        when(bankAccountRepository.findByOwnerTypeAndOwnerId(WalletOwnerType.CAREGIVER, cgId))
+        when(bankAccountRepository.findByOwnerTypeAndOwnerId(WalletOwnerType.CAREGIVER, cgAccountId))
                 .thenReturn(Optional.of(new BankAccount(
                         UUID.randomUUID(),
                         WalletOwnerType.CAREGIVER,
-                        cgId,
+                        cgAccountId,
                         "VCB",
                         "0123456789",
                         "NGUYEN VAN AN",
@@ -606,6 +609,52 @@ class PaymentCoreServicesTest {
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
                 .isEqualTo("BELOW_MINIMUM");
+
+        verify(affiliationClient, never()).getAffiliation(cgAccountId);
+    }
+
+    @Test
+    @DisplayName(
+            "US-10-005 / US-10-006: tra mã hồ sơ theo accountId để khóa rút tiền khi fraudSuspended và kiểm tên eKYC")
+    void payoutAndBankAccountResolveProfileIdAndBlockFraudSuspendedPayout() {
+        UUID cgAccountId = UUID.fromString("11110000-0000-7000-8000-000000000004");
+        UUID cgProfileId = UUID.fromString("44440000-0000-7000-8000-000000000001");
+        Jwt otpJwt = Jwt.withTokenValue("t-fraud")
+                .header("alg", "none")
+                .subject("sub-fraud")
+                .claim("accountId", cgAccountId.toString())
+                .claim("roles", List.of("CAREGIVER"))
+                .claim("otpVerified", true)
+                .build();
+
+        when(affiliationClient.getCaregiverIdByAccountId(cgAccountId)).thenReturn(cgProfileId);
+        when(affiliationClient.getAffiliation(cgProfileId))
+                .thenReturn(new AffiliationContractResponse(
+                        cgProfileId,
+                        cgAccountId,
+                        "Phạm Thị Điều Dưỡng",
+                        "C3",
+                        UUID.fromString("0193f0a2-0000-7000-8000-00000000a001"),
+                        "BV Đa khoa Tỉnh Gia Lai",
+                        500,
+                        true,
+                        true));
+
+        assertThatThrownBy(() -> payoutService.requestPayout(otpJwt, new CreatePayoutRequest(200_000L)))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> {
+                    BusinessException be = (BusinessException) ex;
+                    assertThat(be.getStatus()).isEqualTo(HttpStatus.FORBIDDEN);
+                    assertThat(be.getErrorCode()).isEqualTo("PAYOUT_FROZEN");
+                });
+
+        assertThatThrownBy(() -> bankAccountService.updateMyBankAccount(
+                        otpJwt, new UpdateBankAccountRequest("VCB", "0123456789", "NGUYEN KHAC TEN")))
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode")
+                .isEqualTo("NAME_MISMATCH");
+
+        verify(affiliationClient, never()).getAffiliation(cgAccountId);
     }
 
     @Test

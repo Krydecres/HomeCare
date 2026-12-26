@@ -30,6 +30,9 @@ public class Visit {
     @Column(name = "caregiver_id", nullable = false)
     private UUID caregiverId;
 
+    @Column(name = "care_recipient_id")
+    private UUID careRecipientId;
+
     @Column(name = "care_plan_version", nullable = false)
     private int carePlanVersion;
 
@@ -39,6 +42,9 @@ public class Visit {
 
     @Column(name = "en_route_at")
     private Instant enRouteAt;
+
+    @Column(name = "scheduled_start")
+    private Instant scheduledStart;
 
     @Column(name = "checkin_at")
     private Instant checkinAt;
@@ -119,6 +125,14 @@ public class Visit {
         this.caregiverId = caregiverId;
     }
 
+    public UUID getCareRecipientId() {
+        return careRecipientId;
+    }
+
+    public void setCareRecipientId(UUID careRecipientId) {
+        this.careRecipientId = careRecipientId;
+    }
+
     public int getCarePlanVersion() {
         return carePlanVersion;
     }
@@ -141,6 +155,14 @@ public class Visit {
 
     public void setEnRouteAt(Instant enRouteAt) {
         this.enRouteAt = enRouteAt;
+    }
+
+    public Instant getScheduledStart() {
+        return scheduledStart;
+    }
+
+    public void setScheduledStart(Instant scheduledStart) {
+        this.scheduledStart = scheduledStart;
     }
 
     public Instant getCheckinAt() {

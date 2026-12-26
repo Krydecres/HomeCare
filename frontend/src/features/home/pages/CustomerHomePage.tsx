@@ -134,7 +134,7 @@ export function CustomerHomePage() {
                         <HcSecondaryButton
                           dense
                           icon="badge"
-                          onClick={() => void navigate(`/customer/caregivers/${b.caregiverId}`)}
+                          onClick={() => void navigate(`/customer/caregivers/${b.caregiverId}?bookingId=${b.id}`)}
                         >
                           {t('ui.viewDetails')}
                         </HcSecondaryButton>
