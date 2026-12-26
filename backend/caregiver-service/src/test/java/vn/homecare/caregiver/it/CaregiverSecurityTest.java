@@ -163,7 +163,7 @@ class CaregiverSecurityTest extends CaregiverIntegrationTest {
 
     private static String body(String path) {
         if (path.endsWith("/suspension"))
-            return "{\"reasonCode\":\"FRAUD\",\"reason\":\"Test\",\"revokePermanently\":false}";
+            return "{\"reasonCode\":\"FRAUD\",\"reason\":\"Test\",\"suspendedUntil\":\"2099-01-01T00:00:00Z\",\"revokePermanently\":false,\"paymentDispute\":false}";
         if (path.endsWith("/contracts")) return "{\"hospitalShareBps\":100,\"effectiveFrom\":\"2026-12-22\"}";
         if (path.endsWith("/leave-requests"))
             return "{\"fromAt\":\"2026-12-23T10:00:00Z\",\"toAt\":\"2026-12-23T12:00:00Z\",\"reason\":\"Test\",\"confirmShiftTransfer\":true}";
