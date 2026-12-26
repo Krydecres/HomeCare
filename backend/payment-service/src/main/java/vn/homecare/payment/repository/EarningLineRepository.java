@@ -19,6 +19,8 @@ public interface EarningLineRepository extends JpaRepository<EarningLine, UUID> 
 
     List<EarningLine> findByBookingId(UUID bookingId);
 
+    List<EarningLine> findByCaregiverIdAndStatus(UUID caregiverId, vn.homecare.payment.entity.EarningStatus status);
+
     @Query("""
             SELECT e FROM EarningLine e
             WHERE e.walletId = :walletId

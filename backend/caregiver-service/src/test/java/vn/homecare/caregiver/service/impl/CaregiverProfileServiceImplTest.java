@@ -19,6 +19,7 @@ import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.web.client.ResourceAccessException;
 import vn.homecare.caregiver.client.BookingProfileAccessClient;
 import vn.homecare.caregiver.client.EkycProvider;
+import vn.homecare.caregiver.dto.request.EkycRequest;
 import vn.homecare.caregiver.dto.request.UpdateCaregiverProfileRequest;
 import vn.homecare.caregiver.entity.Caregiver;
 import vn.homecare.caregiver.entity.CaregiverSkill;
@@ -64,6 +65,32 @@ class CaregiverProfileServiceImplTest {
             mock(LookupHasher.class),
             mock(FileStorageService.class),
             "test-bucket");
+
+    @Test
+    void revokedCaregiverCannotRestartEkycToClearPermanentBan() {
+        UUID accountId = UUID.randomUUID();
+        Caregiver caregiver = new Caregiver();
+        caregiver.setId(UUID.randomUUID());
+        caregiver.setAccountId(accountId);
+        caregiver.setStatus(CaregiverStatus.REVOKED);
+        when(caregiverRepository.findByAccountId(accountId)).thenReturn(Optional.of(caregiver));
+
+        BusinessException error = assertThrows(
+                BusinessException.class,
+                () -> service.runEkyc(
+                        accountId,
+                        new EkycRequest(
+                                UUID.randomUUID(),
+                                UUID.randomUUID(),
+                                UUID.randomUUID(),
+                                "012345678901",
+                                "Nhân viên",
+                                LocalDate.of(1990, 1, 1))));
+
+        assertEquals("CAREGIVER_REVOKED", error.getErrorCode());
+        assertEquals(CaregiverStatus.REVOKED, caregiver.getStatus());
+        verifyNoInteractions(documentRepository);
+    }
 
     @Test
     void editingSelfReportedSkillsKeepsTestedBadge() {

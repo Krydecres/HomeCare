@@ -7,6 +7,8 @@ import { CaregiverPageFrame, CaregiverPanel } from '@/features/caregiver-profile
 import { HcPrimaryButton } from '@/shared/ui/buttons/HcPrimaryButton';
 import { HcSecondaryButton } from '@/shared/ui/buttons/HcSecondaryButton';
 import { HcTextField } from '@/shared/ui/inputs/HcTextField';
+import { HcDropdown } from '@/shared/ui/inputs/HcDropdown';
+import { HcCheckbox } from '@/shared/ui/inputs/HcCheckbox';
 import { HcStatusBadge } from '@/shared/ui/display/HcStatusBadge';
 import { HcErrorState } from '@/shared/ui/states/HcErrorState';
 import { HcLoading } from '@/shared/ui/states/HcLoading';
@@ -57,6 +59,12 @@ export function CaregiverReviewPage() {
   const qc = useQueryClient();
   const [selected, setSelected] = useState<QueueItem | null>(null);
   const [reason, setReason] = useState('');
+  const [suspendedCaregiverId, setSuspendedCaregiverId] = useState('');
+  const [suspensionReasonCode, setSuspensionReasonCode] = useState('SERIOUS_INCIDENT');
+  const [suspensionReason, setSuspensionReason] = useState('');
+  const [suspendedUntil, setSuspendedUntil] = useState('');
+  const [revokePermanently, setRevokePermanently] = useState(false);
+  const [paymentDispute, setPaymentDispute] = useState(false);
   const [interviewStart, setInterviewStart] = useState('');
   const [interviewEnd, setInterviewEnd] = useState('');
   const [meetingUrl, setMeetingUrl] = useState('');
@@ -128,10 +136,94 @@ export function CaregiverReviewPage() {
       await qc.invalidateQueries({ queryKey: ['admin', 'caregiver-verification', selected?.caregiverId] });
     },
   });
+  const suspension = useMutation({
+    mutationFn: () =>
+      caregiverApi.post(`/api/v1/admin/caregivers/${suspendedCaregiverId}/suspension`, {
+        reasonCode: suspensionReasonCode,
+        reason: suspensionReason.trim(),
+        suspendedUntil: revokePermanently ? null : new Date(suspendedUntil).toISOString(),
+        revokePermanently,
+        paymentDispute,
+      }),
+    onSuccess: () => {
+      setSuspendedCaregiverId('');
+      setSuspensionReason('');
+      setSuspendedUntil('');
+      setRevokePermanently(false);
+      setPaymentDispute(false);
+    },
+  });
   if (queue.isPending) return <HcLoading lines={6} />;
   if (queue.isError) return <HcErrorState onRetry={() => void queue.refetch()} />;
   return (
     <CaregiverPageFrame title={t('caregiver.adminVerificationTitle')}>
+      <CaregiverPanel title={t('caregiver.suspensionTitle')}>
+        <div className="grid gap-hc-sm md:grid-cols-2">
+          <HcTextField
+            label={t('caregiver.suspensionCaregiverId')}
+            value={suspendedCaregiverId}
+            onChange={(event) => setSuspendedCaregiverId(event.target.value)}
+          />
+          <HcDropdown
+            label={t('caregiver.suspensionReasonCode')}
+            value={suspensionReasonCode}
+            onValueChange={setSuspensionReasonCode}
+            options={[
+              'SERIOUS_INCIDENT',
+              'FRAUD',
+              'OFF_PLATFORM_PAYMENT',
+              'REPEATED_COMPLAINTS',
+              'FORGED_DOCUMENT',
+            ].map((code) => ({ value: code, label: t(`caregiver.suspensionReasons.${code}`) }))}
+          />
+          <HcTextField
+            label={t('caregiver.suspensionReason')}
+            value={suspensionReason}
+            onChange={(event) => setSuspensionReason(event.target.value)}
+            multiline
+          />
+          {!revokePermanently && (
+            <HcTextField
+              type="datetime-local"
+              label={t('caregiver.suspendedUntil')}
+              value={suspendedUntil}
+              onChange={(event) => setSuspendedUntil(event.target.value)}
+            />
+          )}
+          <HcCheckbox
+            label={t('caregiver.revokePermanently')}
+            checked={revokePermanently}
+            onCheckedChange={setRevokePermanently}
+          />
+          <HcCheckbox
+            label={t('caregiver.paymentDispute')}
+            checked={paymentDispute}
+            onCheckedChange={setPaymentDispute}
+          />
+        </div>
+        <HcPrimaryButton
+          disabled={
+            !/^[0-9a-f]{8}-[0-9a-f-]{27,}$/.test(suspendedCaregiverId) ||
+            !suspensionReason.trim() ||
+            (!revokePermanently && !suspendedUntil) ||
+            suspension.isPending
+          }
+          loading={suspension.isPending}
+          onClick={() => suspension.mutate()}
+        >
+          {t('caregiver.suspendCaregiver')}
+        </HcPrimaryButton>
+        {suspension.isError && (
+          <p role="alert" className="text-hc-body text-hc-danger">
+            {t('caregiver.suspensionError')}
+          </p>
+        )}
+        {suspension.isSuccess && (
+          <p role="status" className="text-hc-body text-hc-success">
+            {t('caregiver.suspensionSaved')}
+          </p>
+        )}
+      </CaregiverPanel>
       <CaregiverPanel title={t('caregiver.adminInterviewTitle')}>
         <div className="grid gap-hc-sm md:grid-cols-3">
           <HcTextField

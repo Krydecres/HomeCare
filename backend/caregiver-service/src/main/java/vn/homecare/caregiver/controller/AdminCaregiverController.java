@@ -37,6 +37,7 @@ public class AdminCaregiverController {
                 UUID.fromString(id == null ? jwt.getSubject() : id),
                 request.reasonCode() + ":" + request.reason(),
                 request.revokePermanently(),
-                request.suspendedUntil());
+                request.suspendedUntil(),
+                request.paymentDispute());
     }
 }

@@ -121,6 +121,15 @@ public class EarningServiceImpl implements EarningService {
 
     @Override
     @Transactional
+    public void holdPendingEarningsForSuspendedCaregiver(UUID caregiverId) {
+        for (EarningLine line : earningLineRepository.findByCaregiverIdAndStatus(caregiverId, EarningStatus.PENDING)) {
+            line.markDisputed();
+            earningLineRepository.save(line);
+        }
+    }
+
+    @Override
+    @Transactional
     public void releaseDisputedEarnings(UUID bookingId, boolean favorCustomer) {
         if (favorCustomer) {
             return;

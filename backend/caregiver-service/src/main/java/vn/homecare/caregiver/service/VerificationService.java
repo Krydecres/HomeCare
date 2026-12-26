@@ -21,5 +21,15 @@ public interface VerificationService {
 
     VerificationStatusResponse reject(UUID caregiverId, UUID adminId, RejectVerificationRequest request);
 
-    void suspend(UUID caregiverId, UUID adminId, String reason, boolean permanent, java.time.Instant until);
+    void suspend(
+            UUID caregiverId,
+            UUID adminId,
+            String reason,
+            boolean permanent,
+            java.time.Instant until,
+            boolean paymentDispute);
+
+    void queuePartnerReapproval(UUID caregiverId);
+
+    void reviewExpiredSuspensions();
 }

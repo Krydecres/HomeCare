@@ -293,6 +293,12 @@ public class VerificationServiceImpl implements VerificationService {
     @Transactional
     public VerificationStatusResponse reject(UUID caregiverId, UUID adminId, RejectVerificationRequest request) {
         Caregiver caregiver = requireCaregiver(caregiverId);
+        if (caregiver.getStatus() == CaregiverStatus.SUSPENDED || caregiver.getStatus() == CaregiverStatus.REVOKED) {
+            throw new BusinessException(
+                    HttpStatus.CONFLICT,
+                    "CAREGIVER_SUSPENSION_ACTIVE",
+                    "Quyết định tạm ngưng hoặc thu hồi chỉ được thay đổi qua quy trình kháng nghị.");
+        }
         if (caregiver.getAccountId().equals(adminId))
             throw new BusinessException(
                     HttpStatus.FORBIDDEN, "SELF_REVIEW_FORBIDDEN", "Không được duyệt hồ sơ của chính mình.");
@@ -331,15 +337,47 @@ public class VerificationServiceImpl implements VerificationService {
 
     @Override
     @Transactional
-    public void suspend(UUID caregiverId, UUID adminId, String reason, boolean permanent, Instant until) {
+    public void suspend(
+            UUID caregiverId, UUID adminId, String reason, boolean permanent, Instant until, boolean paymentDispute) {
+        String reasonCode = reason.contains(":") ? reason.substring(0, reason.indexOf(':')) : reason;
+        if (!java.util.Set.of(
+                        "SERIOUS_INCIDENT", "FRAUD", "OFF_PLATFORM_PAYMENT", "REPEATED_COMPLAINTS", "FORGED_DOCUMENT")
+                .contains(reasonCode)) {
+            throw new BusinessException(
+                    HttpStatus.BAD_REQUEST, "SUSPENSION_REASON_INVALID", "Nhóm lý do không hợp lệ.");
+        }
+        if ((permanent && until != null) || (!permanent && (until == null || !until.isAfter(Instant.now())))) {
+            throw new BusinessException(
+                    HttpStatus.BAD_REQUEST,
+                    "SUSPENSION_DURATION_INVALID",
+                    "Tạm ngưng cần thời hạn trong tương lai; thu hồi vĩnh viễn không có thời hạn.");
+        }
         Caregiver caregiver = requireCaregiver(caregiverId);
+        if (caregiver.getStatus() == CaregiverStatus.REVOKED) {
+            throw new BusinessException(HttpStatus.CONFLICT, "CAREGIVER_REVOKED", "Hồ sơ đã bị thu hồi vĩnh viễn.");
+        }
         if (caregiver.getStatus() == CaregiverStatus.ACTIVE) {
             identityRoleClient.revokeRole(caregiver.getAccountId(), "CAREGIVER", "CAREGIVER_SUSPENDED:" + reason);
         }
+        affiliationRepository
+                .findFirstByCaregiverIdAndStatusOrderByCreatedAtDesc(caregiverId, "ACTIVE")
+                .ifPresent(affiliation -> {
+                    affiliation.setStatus("ENDED");
+                    affiliation.setEndedAt(Instant.now());
+                    affiliation.setEndReason("CAREGIVER_SUSPENDED");
+                    affiliationRepository.save(affiliation);
+                });
+        affiliationRepository
+                .findFirstByCaregiverIdAndStatusOrderByCreatedAtDesc(caregiverId, "PENDING")
+                .ifPresent(affiliation -> {
+                    affiliation.setStatus("ENDED");
+                    affiliation.setEndedAt(Instant.now());
+                    affiliation.setEndReason("CAREGIVER_SUSPENDED");
+                    affiliationRepository.save(affiliation);
+                });
         if (permanent) caregiver.setStatus(CaregiverStatus.REVOKED);
         else caregiver.setStatus(CaregiverStatus.SUSPENDED);
         caregiverRepository.save(caregiver);
-        String reasonCode = reason.contains(":") ? reason.substring(0, reason.indexOf(':')) : reason;
         String reasonText = reason.contains(":") ? reason.substring(reason.indexOf(':') + 1) : reason;
         var suspension = new vn.homecare.caregiver.entity.CaregiverSuspension();
         suspension.setCaregiverId(caregiverId);
@@ -364,8 +402,46 @@ public class VerificationServiceImpl implements VerificationService {
                         "suspendedUntil",
                         until == null ? "" : until.toString(),
                         "decidedBy",
-                        adminId));
+                        adminId,
+                        "paymentDispute",
+                        paymentDispute));
         audit.record("CAREGIVER_SUSPENDED", "Caregiver", caregiverId, reason);
+    }
+
+    @Override
+    @Transactional
+    public void queuePartnerReapproval(UUID caregiverId) {
+        Caregiver caregiver = requireCaregiver(caregiverId);
+        if (caregiver.getStatus() != CaregiverStatus.SUSPENDED && caregiver.getStatus() != CaregiverStatus.REVOKED) {
+            return;
+        }
+        if (caregiver.getPartnerOrgId() == null) {
+            caregiver.setStatus(CaregiverStatus.NEEDS_MORE_INFORMATION);
+        } else {
+            caregiver.setStatus(CaregiverStatus.AWAITING_PARTNER_APPROVAL);
+            var pending =
+                    affiliationRepository.findFirstByCaregiverIdAndStatusOrderByCreatedAtDesc(caregiverId, "PENDING");
+            if (pending.isEmpty()) {
+                StaffAffiliation application = new StaffAffiliation();
+                application.setCaregiverId(caregiverId);
+                application.setPartnerOrgId(caregiver.getPartnerOrgId());
+                affiliationRepository.save(application);
+            }
+        }
+        caregiverRepository.save(caregiver);
+        audit.record("CAREGIVER_REAPPROVAL_REQUESTED", "Caregiver", caregiverId, "Partner approval required");
+    }
+
+    @Override
+    @Transactional
+    public void reviewExpiredSuspensions() {
+        Instant now = Instant.now();
+        for (var suspension : suspensionRepository.findByPermanentFalseAndSuspendedUntilLessThanEqual(now)) {
+            var latest = suspensionRepository.findFirstByCaregiverIdOrderBySuspendedAtDesc(suspension.getCaregiverId());
+            if (latest.isPresent() && latest.get().getId().equals(suspension.getId())) {
+                queuePartnerReapproval(suspension.getCaregiverId());
+            }
+        }
     }
 
     private List<String> checklist(
