@@ -19,6 +19,35 @@ afterEach(() => server.resetHandlers());
 afterAll(() => server.close());
 
 describe('CaregiverReviewPage (WF-A-02)', () => {
+  it('sends a permanent revocation with a required reason and no expiry', async () => {
+    const caregiverId = '11110000-0000-7000-8000-000000000004';
+    let body: Record<string, unknown> | undefined;
+    server.use(
+      http.get('*/api/v1/admin/interviews', () => HttpResponse.json([])),
+      http.get('*/api/v1/admin/verifications', () => HttpResponse.json([])),
+      http.post(`*/api/v1/admin/caregivers/${caregiverId}/suspension`, async ({ request }) => {
+        body = (await request.json()) as Record<string, unknown>;
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const user = userEvent.setup();
+    renderRoute('/admin/caregiver-review');
+    await user.type(await screen.findByLabelText('Mã hồ sơ nhân viên'), caregiverId);
+    await user.type(screen.getByLabelText('Lý do chi tiết'), 'Sự cố nghiêm trọng đã được xác minh');
+    await user.click(screen.getByRole('checkbox', { name: 'Thu hồi vĩnh viễn' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Có tranh chấp, giữ thu nhập đang chờ' }));
+    await user.click(screen.getByRole('button', { name: 'Xác nhận quyết định' }));
+    await waitFor(() =>
+      expect(body).toMatchObject({
+        reasonCode: 'SERIOUS_INCIDENT',
+        reason: 'Sự cố nghiêm trọng đã được xác minh',
+        suspendedUntil: null,
+        revokePermanently: true,
+        paymentDispute: true,
+      }),
+    );
+  });
+
   it('allows rechecking a criminal record without sending sensitive free text', async () => {
     let checkBody: Record<string, unknown> | undefined;
     server.use(

@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.time.Instant;
@@ -21,9 +22,11 @@ import vn.homecare.caregiver.dto.request.RecordCheckRequest;
 import vn.homecare.caregiver.dto.request.RejectVerificationRequest;
 import vn.homecare.caregiver.entity.Caregiver;
 import vn.homecare.caregiver.entity.CaregiverStatus;
+import vn.homecare.caregiver.entity.CaregiverSuspension;
 import vn.homecare.caregiver.entity.CheckType;
 import vn.homecare.caregiver.entity.DocumentStatus;
 import vn.homecare.caregiver.entity.DocumentType;
+import vn.homecare.caregiver.entity.StaffAffiliation;
 import vn.homecare.caregiver.entity.TrainingCourse;
 import vn.homecare.caregiver.entity.TrainingProgress;
 import vn.homecare.caregiver.entity.VerificationCheck;
@@ -32,6 +35,7 @@ import vn.homecare.caregiver.mapper.CaregiverMapper;
 import vn.homecare.caregiver.repository.CaregiverRepository;
 import vn.homecare.caregiver.repository.CaregiverSkillRepository;
 import vn.homecare.caregiver.repository.CaregiverSuspensionRepository;
+import vn.homecare.caregiver.repository.StaffAffiliationRepository;
 import vn.homecare.caregiver.repository.TrainingCourseRepository;
 import vn.homecare.caregiver.repository.TrainingProgressRepository;
 import vn.homecare.caregiver.repository.VerificationCheckRepository;
@@ -48,6 +52,10 @@ class VerificationServiceImplTest {
     private final AuditEventRecorder audit = mock(AuditEventRecorder.class);
     private final TrainingCourseRepository courses = mock(TrainingCourseRepository.class);
     private final TrainingProgressRepository progress = mock(TrainingProgressRepository.class);
+    private final CaregiverSuspensionRepository suspensions = mock(CaregiverSuspensionRepository.class);
+    private final StaffAffiliationRepository affiliations = mock(StaffAffiliationRepository.class);
+    private final IdentityRoleClient identityRoles = mock(IdentityRoleClient.class);
+    private final OutboxEventRecorder outbox = mock(OutboxEventRecorder.class);
     private final VerificationServiceImpl service = new VerificationServiceImpl(
             caregivers,
             documents,
@@ -55,13 +63,13 @@ class VerificationServiceImplTest {
             mock(CaregiverSkillRepository.class),
             mock(CaregiverMapper.class),
             audit,
-            mock(OutboxEventRecorder.class),
-            mock(IdentityRoleClient.class),
-            mock(CaregiverSuspensionRepository.class),
+            outbox,
+            identityRoles,
+            suspensions,
             mock(FileStorageService.class),
             "private-bucket",
             mock(vn.homecare.caregiver.repository.WorkHistoryRepository.class),
-            mock(vn.homecare.caregiver.repository.StaffAffiliationRepository.class),
+            affiliations,
             courses,
             progress);
 
@@ -71,6 +79,136 @@ class VerificationServiceImplTest {
 
         assertTrue(service.queue(new vn.homecare.caregiver.dto.request.VerificationQueueRequest(null, null, 0, 20))
                 .isEmpty());
+    }
+
+    @Test
+    void verificationRejectionCannotClearPermanentRevocation() {
+        UUID caregiverId = UUID.randomUUID();
+        Caregiver caregiver = new Caregiver();
+        caregiver.setId(caregiverId);
+        caregiver.setAccountId(UUID.randomUUID());
+        caregiver.setStatus(CaregiverStatus.REVOKED);
+        when(caregivers.findById(caregiverId)).thenReturn(Optional.of(caregiver));
+
+        BusinessException error = assertThrows(
+                BusinessException.class,
+                () -> service.reject(
+                        caregiverId, UUID.randomUUID(), new RejectVerificationRequest("Bổ sung hồ sơ", Map.of())));
+
+        assertEquals("CAREGIVER_SUSPENSION_ACTIVE", error.getErrorCode());
+        assertEquals(CaregiverStatus.REVOKED, caregiver.getStatus());
+        verifyNoInteractions(audit);
+    }
+
+    @Test
+    void temporarySuspensionRequiresFutureEndAndPermanentRevocationHasNoEnd() {
+        UUID caregiverId = UUID.randomUUID();
+        UUID adminId = UUID.randomUUID();
+
+        BusinessException missingEnd = assertThrows(
+                BusinessException.class,
+                () -> service.suspend(caregiverId, adminId, "FRAUD:Giả mạo", false, null, false));
+        BusinessException pastEnd = assertThrows(
+                BusinessException.class,
+                () -> service.suspend(
+                        caregiverId,
+                        adminId,
+                        "FRAUD:Giả mạo",
+                        false,
+                        Instant.now().minusSeconds(1),
+                        false));
+        BusinessException permanentWithEnd = assertThrows(
+                BusinessException.class,
+                () -> service.suspend(
+                        caregiverId,
+                        adminId,
+                        "FRAUD:Giả mạo",
+                        true,
+                        Instant.now().plusSeconds(3600),
+                        false));
+
+        assertEquals("SUSPENSION_DURATION_INVALID", missingEnd.getErrorCode());
+        assertEquals("SUSPENSION_DURATION_INVALID", pastEnd.getErrorCode());
+        assertEquals("SUSPENSION_DURATION_INVALID", permanentWithEnd.getErrorCode());
+        verifyNoInteractions(caregivers);
+    }
+
+    @Test
+    void expiredSuspensionQueuesPartnerReviewWithoutRestoringRole() {
+        UUID caregiverId = UUID.randomUUID();
+        UUID partnerId = UUID.randomUUID();
+        Caregiver caregiver = new Caregiver();
+        caregiver.setId(caregiverId);
+        caregiver.setPartnerOrgId(partnerId);
+        caregiver.setStatus(CaregiverStatus.SUSPENDED);
+        CaregiverSuspension suspension = new CaregiverSuspension();
+        suspension.setId(UUID.randomUUID());
+        suspension.setCaregiverId(caregiverId);
+        suspension.setSuspendedUntil(Instant.now().minusSeconds(60));
+        when(suspensions.findByPermanentFalseAndSuspendedUntilLessThanEqual(any()))
+                .thenReturn(List.of(suspension));
+        when(suspensions.findFirstByCaregiverIdOrderBySuspendedAtDesc(caregiverId))
+                .thenReturn(Optional.of(suspension));
+        when(caregivers.findById(caregiverId)).thenReturn(Optional.of(caregiver));
+        when(affiliations.findFirstByCaregiverIdAndStatusOrderByCreatedAtDesc(caregiverId, "PENDING"))
+                .thenReturn(Optional.empty());
+
+        service.reviewExpiredSuspensions();
+
+        assertEquals(CaregiverStatus.AWAITING_PARTNER_APPROVAL, caregiver.getStatus());
+        verify(affiliations)
+                .save(org.mockito.ArgumentMatchers.argThat(
+                        application -> caregiverId.equals(application.getCaregiverId())
+                                && partnerId.equals(application.getPartnerOrgId())
+                                && "PENDING".equals(application.getStatus())));
+        verifyNoInteractions(identityRoles);
+    }
+
+    @Test
+    void repeatedPartnerReapprovalDoesNotCreateAnotherApplication() {
+        UUID caregiverId = UUID.randomUUID();
+        Caregiver caregiver = new Caregiver();
+        caregiver.setId(caregiverId);
+        caregiver.setPartnerOrgId(UUID.randomUUID());
+        caregiver.setStatus(CaregiverStatus.SUSPENDED);
+        when(caregivers.findById(caregiverId)).thenReturn(Optional.of(caregiver));
+        when(affiliations.findFirstByCaregiverIdAndStatusOrderByCreatedAtDesc(caregiverId, "PENDING"))
+                .thenReturn(Optional.of(new StaffAffiliation()));
+
+        service.queuePartnerReapproval(caregiverId);
+        service.queuePartnerReapproval(caregiverId);
+
+        assertEquals(CaregiverStatus.AWAITING_PARTNER_APPROVAL, caregiver.getStatus());
+        org.mockito.Mockito.verify(affiliations, org.mockito.Mockito.never()).save(any());
+        verifyNoInteractions(identityRoles);
+    }
+
+    @Test
+    void suspensionEndsCurrentAffiliationRevokesRoleAndPublishesReplacementEvent() {
+        UUID caregiverId = UUID.randomUUID();
+        UUID accountId = UUID.randomUUID();
+        Caregiver caregiver = new Caregiver();
+        caregiver.setId(caregiverId);
+        caregiver.setAccountId(accountId);
+        caregiver.setStatus(CaregiverStatus.ACTIVE);
+        StaffAffiliation active = new StaffAffiliation();
+        active.setStatus("ACTIVE");
+        when(caregivers.findById(caregiverId)).thenReturn(Optional.of(caregiver));
+        when(affiliations.findFirstByCaregiverIdAndStatusOrderByCreatedAtDesc(caregiverId, "ACTIVE"))
+                .thenReturn(Optional.of(active));
+
+        service.suspend(caregiverId, UUID.randomUUID(), "FRAUD:Đã xác minh gian lận", true, null, true);
+
+        assertEquals(CaregiverStatus.REVOKED, caregiver.getStatus());
+        assertEquals("ENDED", active.getStatus());
+        verify(identityRoles).revokeRole(accountId, "CAREGIVER", "CAREGIVER_SUSPENDED:FRAUD:Đã xác minh gian lận");
+        verify(outbox)
+                .record(
+                        org.mockito.ArgumentMatchers.eq("Caregiver"),
+                        org.mockito.ArgumentMatchers.eq(caregiverId),
+                        org.mockito.ArgumentMatchers.eq("caregiver.suspended"),
+                        org.mockito.ArgumentMatchers.argThat(payload -> payload instanceof Map<?, ?> values
+                                && Boolean.TRUE.equals(values.get("paymentDispute"))));
     }
 
     @Test

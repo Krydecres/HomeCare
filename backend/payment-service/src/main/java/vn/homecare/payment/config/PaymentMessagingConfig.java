@@ -23,6 +23,7 @@ public class PaymentMessagingConfig {
     public static final String QUEUE_DISPUTE_RAISED = "payment.dispute-raised";
     public static final String QUEUE_DISPUTE_RESOLVED = "payment.dispute-resolved";
     public static final String QUEUE_ACCOUNT_DELETION_REQUESTED = "payment.account-deletion-requested";
+    public static final String QUEUE_CAREGIVER_SUSPENDED = "payment.caregiver-suspended";
 
     @Bean
     Queue paymentBookingCreatedQueue() {
@@ -62,6 +63,11 @@ public class PaymentMessagingConfig {
     @Bean
     Queue paymentAccountDeletionQueue() {
         return durableWithDlq(QUEUE_ACCOUNT_DELETION_REQUESTED);
+    }
+
+    @Bean
+    Queue paymentCaregiverSuspendedQueue() {
+        return durableWithDlq(QUEUE_CAREGIVER_SUSPENDED);
     }
 
     @Bean
@@ -118,6 +124,13 @@ public class PaymentMessagingConfig {
         return BindingBuilder.bind(paymentAccountDeletionQueue())
                 .to(homecareEventsExchange)
                 .with("account.deletion-requested");
+    }
+
+    @Bean
+    Binding bindCaregiverSuspended(TopicExchange homecareEventsExchange) {
+        return BindingBuilder.bind(paymentCaregiverSuspendedQueue())
+                .to(homecareEventsExchange)
+                .with("caregiver.suspended");
     }
 
     private static Queue durableWithDlq(String queueName) {

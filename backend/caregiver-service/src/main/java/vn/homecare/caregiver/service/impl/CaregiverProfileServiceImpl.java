@@ -279,6 +279,12 @@ public class CaregiverProfileServiceImpl implements vn.homecare.caregiver.servic
     @Transactional
     public EkycResultResponse runEkyc(UUID accountId, EkycRequest request) {
         Caregiver caregiver = requireByAccount(accountId);
+        if (caregiver.getStatus() == CaregiverStatus.REVOKED) {
+            throw new BusinessException(
+                    HttpStatus.CONFLICT,
+                    "CAREGIVER_REVOKED",
+                    "Hồ sơ đã bị thu hồi; chỉ quyết định kháng nghị mới có thể mở lại hồ sơ.");
+        }
         String identityHash = lookupHasher.hash(request.identityNumber());
         if (caregiverRepository.existsByIdentityNumberHash(identityHash)
                 && !identityHash.equals(caregiver.getIdentityNumberHash())) {
