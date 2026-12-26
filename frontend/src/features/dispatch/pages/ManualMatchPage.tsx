@@ -9,6 +9,7 @@ import { HcPrimaryButton } from '@/shared/ui/buttons/HcPrimaryButton';
 import { HcSecondaryButton } from '@/shared/ui/buttons/HcSecondaryButton';
 import { HcStatusBadge } from '@/shared/ui/display/HcStatusBadge';
 import { HcTextField } from '@/shared/ui/inputs/HcTextField';
+import { HcCheckbox } from '@/shared/ui/inputs/HcCheckbox';
 import { HcErrorState } from '@/shared/ui/states/HcErrorState';
 import { HcLoading } from '@/shared/ui/states/HcLoading';
 import { HcMapView } from '@/shared/ui/domain/HcMapView';
@@ -48,6 +49,7 @@ export function ManualMatchPage() {
   const [selectedShift, setSelectedShift] = useState<QueueItem | null>(null);
   const [selectedCaregiver, setSelectedCaregiver] = useState('');
   const [reason, setReason] = useState('');
+  const [acceptedByPhone, setAcceptedByPhone] = useState(false);
   const queue = useQuery({
     queryKey: ['dispatch', 'queue'],
     queryFn: () => caregiverApi.get<QueuePage>('/api/v1/dispatch-queue?page=0&size=50'),
@@ -62,12 +64,13 @@ export function ManualMatchPage() {
       caregiverApi.post(`/api/v1/dispatch-queue/${selectedShift?.shiftId}/assignment`, {
         caregiverId: selectedCaregiver,
         reason,
-        caregiverAcceptedByPhone: false,
+        caregiverAcceptedByPhone: acceptedByPhone,
       }),
     onSuccess: async () => {
       setSelectedShift(null);
       setSelectedCaregiver('');
       setReason('');
+      setAcceptedByPhone(false);
       await qc.invalidateQueries({ queryKey: ['dispatch', 'queue'] });
     },
   });
@@ -164,6 +167,11 @@ export function ManualMatchPage() {
             multiline
             required
           />
+          <HcCheckbox
+            label={t('caregiver.phoneAccepted')}
+            checked={acceptedByPhone}
+            onCheckedChange={setAcceptedByPhone}
+          />
           <div className="flex justify-end gap-hc-sm">
             <HcSecondaryButton onClick={() => setSelectedShift(null)}>{t('ui.cancel')}</HcSecondaryButton>
             <HcPrimaryButton
@@ -171,7 +179,7 @@ export function ManualMatchPage() {
               loading={assign.isPending}
               onClick={() => assign.mutate()}
             >
-              {t('caregiver.sendOffer')}
+              {acceptedByPhone ? t('caregiver.assignByPhone') : t('caregiver.sendOffer')}
             </HcPrimaryButton>
           </div>
         </CaregiverPanel>

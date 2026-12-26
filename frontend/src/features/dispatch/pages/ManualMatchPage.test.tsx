@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
@@ -107,4 +107,28 @@ it('explains why an excluded caregiver cannot be selected', async () => {
   expect(await screen.findByText('Thiếu giấy phép hành nghề hợp lệ')).toBeVisible();
   expect(screen.getByRole('button', { name: /NURSE_MEDICAL/ })).toBeDisabled();
   expect(screen.queryByTestId('candidate-map')).not.toBeInTheDocument();
+});
+
+it('sends a direct assignment only after phone confirmation and a reason', async () => {
+  let submitted: { caregiverId: string; reason: string; caregiverAcceptedByPhone: boolean } | undefined;
+  server.use(
+    http.post('*/api/v1/dispatch-queue/:shiftId/assignment', async ({ request }) => {
+      submitted = (await request.json()) as typeof submitted;
+      return HttpResponse.json({ status: 'ASSIGNED' });
+    }),
+  );
+  const user = userEvent.setup();
+  renderRoute('/dispatch/match');
+  await user.click(await screen.findByRole('button', { name: /HOME_CARE/ }));
+  await user.click(await screen.findByRole('button', { name: /NURSE_MEDICAL/ }));
+  await user.type(screen.getByRole('textbox', { name: 'Lý do điều phối' }), 'Đã gọi và xác nhận');
+  await user.click(screen.getByRole('checkbox', { name: 'Nhân viên đã xác nhận qua điện thoại' }));
+  await user.click(screen.getByRole('button', { name: 'Gán ca đã xác nhận qua điện thoại' }));
+  await waitFor(() =>
+    expect(submitted).toEqual({
+      caregiverId,
+      reason: 'Đã gọi và xác nhận',
+      caregiverAcceptedByPhone: true,
+    }),
+  );
 });

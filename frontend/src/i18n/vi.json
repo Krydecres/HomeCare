@@ -392,6 +392,7 @@
     "shifts": "Ca",
     "loadError": "Không tải được danh sách",
     "sendOffer": "Gửi lời mời",
+    "assignByPhone": "Gán ca đã xác nhận qua điện thoại",
     "exclusionReasons": {
       "CAREGIVER_NOT_ACTIVE": "Hồ sơ chưa hoạt động",
       "OUTSIDE_SERVICE_AREA": "Ngoài khu vực hoặc dịch vụ đăng ký",
