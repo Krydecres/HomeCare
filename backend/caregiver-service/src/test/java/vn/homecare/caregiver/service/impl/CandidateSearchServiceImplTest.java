@@ -109,8 +109,22 @@ class CandidateSearchServiceImplTest {
         UUID caregiverId = UUID.randomUUID(), serviceId = UUID.randomUUID();
         Instant start = Instant.parse("2027-01-03T10:00:00Z");
         var request = new CandidateSearchRequest(
-                UUID.randomUUID(), serviceId, "CARE", start, start.plusSeconds(3600),
-                10.0, 106.0, 5, false, List.of("BASIC_ADL"), false, true, "C1", null, 20, List.of());
+                UUID.randomUUID(),
+                serviceId,
+                "CARE",
+                start,
+                start.plusSeconds(3600),
+                10.0,
+                106.0,
+                5,
+                false,
+                List.of("BASIC_ADL"),
+                false,
+                true,
+                "C1",
+                null,
+                20,
+                List.of());
         Caregiver caregiver = new Caregiver();
         caregiver.setId(caregiverId);
         WorkArea area = new WorkArea();

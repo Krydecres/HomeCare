@@ -4,8 +4,8 @@ import java.util.List;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 import vn.homecare.dispatch.dto.request.CandidateSearchRequest;
-import vn.homecare.dispatch.dto.response.CandidateResponse;
 import vn.homecare.dispatch.dto.response.CandidateAssessmentResponse;
+import vn.homecare.dispatch.dto.response.CandidateResponse;
 
 @Component
 @Profile("stub")

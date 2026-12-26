@@ -26,8 +26,9 @@ public interface WorkAreaRepository extends JpaRepository<WorkArea, UUID> {
             @Param("serviceId") UUID serviceId);
 
     @Query(
-            value = "SELECT wa.caregiver_id FROM caregiver.work_areas wa "
-                    + "WHERE extensions.ST_DWithin(wa.home_location, extensions.ST_SetSRID(extensions.ST_MakePoint(:longitude,:latitude),4326)::extensions.geography, 20000)",
+            value =
+                    "SELECT wa.caregiver_id FROM caregiver.work_areas wa "
+                            + "WHERE extensions.ST_DWithin(wa.home_location, extensions.ST_SetSRID(extensions.ST_MakePoint(:longitude,:latitude),4326)::extensions.geography, 20000)",
             nativeQuery = true)
     List<UUID> findNearbyCaregiverIds(@Param("latitude") double latitude, @Param("longitude") double longitude);
 }

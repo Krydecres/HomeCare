@@ -3,8 +3,8 @@ package vn.homecare.dispatch.service;
 import java.util.List;
 import java.util.UUID;
 import vn.homecare.dispatch.dto.request.CreateDispatchRequest;
-import vn.homecare.dispatch.dto.response.CandidateResponse;
 import vn.homecare.dispatch.dto.response.CandidateAssessmentResponse;
+import vn.homecare.dispatch.dto.response.CandidateResponse;
 import vn.homecare.dispatch.dto.response.DispatchRequestResponse;
 
 public interface MatchingService {

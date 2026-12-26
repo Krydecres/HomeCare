@@ -9,8 +9,8 @@ import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import vn.homecare.caregiver.dto.request.CandidateSearchRequest;
-import vn.homecare.caregiver.dto.response.CandidateResponse;
 import vn.homecare.caregiver.dto.response.CandidateAssessmentResponse;
+import vn.homecare.caregiver.dto.response.CandidateResponse;
 import vn.homecare.caregiver.entity.Caregiver;
 import vn.homecare.caregiver.entity.CaregiverLevel;
 import vn.homecare.caregiver.entity.CaregiverType;
@@ -124,11 +124,9 @@ public class CandidateSearchServiceImpl implements vn.homecare.caregiver.service
         if (request.startAt() == null
                 || request.endAt() == null
                 || !request.startAt().isBefore(request.endAt())
-                || Duration.between(request.startAt(), request.endAt()).getSeconds() > 12 * 60L * 60L)
-            return List.of();
-        List<UUID> eligibleIds = search(request).stream()
-                .map(CandidateResponse::caregiverId)
-                .toList();
+                || Duration.between(request.startAt(), request.endAt()).getSeconds() > 12 * 60L * 60L) return List.of();
+        List<UUID> eligibleIds =
+                search(request).stream().map(CandidateResponse::caregiverId).toList();
         var assessedIds = new java.util.LinkedHashSet<>(eligibleIds);
         assessedIds.addAll(workAreaRepository.findNearbyCaregiverIds(request.latitude(), request.longitude()));
         Set<String> requiredSkills = request.requiredSkills() == null
@@ -137,15 +135,15 @@ public class CandidateSearchServiceImpl implements vn.homecare.caregiver.service
                         .map(skill -> skill.toLowerCase(java.util.Locale.ROOT))
                         .collect(java.util.stream.Collectors.toSet());
         LocalDate localEndDate = request.endAt().atZone(HOMECARE_ZONE).toLocalDate();
-        return caregiverRepository
-                .findAllById(assessedIds.stream().limit(100).toList())
-                .stream()
+        return caregiverRepository.findAllById(assessedIds.stream().limit(100).toList()).stream()
                 .limit(100)
                 .map(caregiver -> {
                     CandidateResponse candidate = candidate(caregiver, request, requiredSkills);
                     if (eligibleIds.contains(caregiver.getId()))
                         return new CandidateAssessmentResponse(candidate, List.of());
-                    var area = workAreaRepository.findByCaregiverId(caregiver.getId()).orElseThrow();
+                    var area = workAreaRepository
+                            .findByCaregiverId(caregiver.getId())
+                            .orElseThrow();
                     List<String> reasons = new java.util.ArrayList<>();
                     if (caregiver.getStatus() != vn.homecare.caregiver.entity.CaregiverStatus.ACTIVE)
                         reasons.add("CAREGIVER_NOT_ACTIVE");
@@ -170,7 +168,8 @@ public class CandidateSearchServiceImpl implements vn.homecare.caregiver.service
                                             .stream()
                                             .noneMatch(document -> document.getStatus() == DocumentStatus.VERIFIED
                                                     && (document.getExpiresAt() == null
-                                                            || !document.getExpiresAt().isBefore(localEndDate)))))
+                                                            || !document.getExpiresAt()
+                                                                    .isBefore(localEndDate)))))
                         reasons.add("MEDICAL_LICENSE_REQUIRED");
                     if (candidate.matchedSkills().size() < requiredSkills.size()) reasons.add("REQUIRED_SKILL_MISSING");
                     if (!isAvailableFor(caregiver.getId(), request.startAt(), request.endAt()))
@@ -186,7 +185,8 @@ public class CandidateSearchServiceImpl implements vn.homecare.caregiver.service
                                             && urgent.getEnabledUntil().isAfter(java.time.Instant.now())
                                             && urgent.getLastSeenAt() != null
                                             && urgent.getLastSeenAt()
-                                                    .isAfter(java.time.Instant.now().minus(Duration.ofMinutes(10))))
+                                                    .isAfter(java.time.Instant.now()
+                                                            .minus(Duration.ofMinutes(10))))
                                     .isEmpty()) reasons.add("NOT_URGENT_AVAILABLE");
                     if (reasons.isEmpty()) reasons.add("OTHER_HARD_FILTER");
                     return new CandidateAssessmentResponse(candidate, List.copyOf(reasons));

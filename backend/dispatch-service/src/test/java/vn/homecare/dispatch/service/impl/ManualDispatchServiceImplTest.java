@@ -1,7 +1,7 @@
 package vn.homecare.dispatch.service.impl;
 
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -20,8 +20,8 @@ import vn.homecare.common.exception.BusinessException;
 import vn.homecare.common.outbox.OutboxEventRecorder;
 import vn.homecare.dispatch.dto.request.DispatchQueueRequest;
 import vn.homecare.dispatch.dto.request.ManualAssignRequest;
-import vn.homecare.dispatch.dto.response.CandidateResponse;
 import vn.homecare.dispatch.dto.response.CandidateAssessmentResponse;
+import vn.homecare.dispatch.dto.response.CandidateResponse;
 import vn.homecare.dispatch.entity.DispatchRequest;
 import vn.homecare.dispatch.repository.CaregiverSnapshotRepository;
 import vn.homecare.dispatch.repository.DispatchRequestRepository;
@@ -80,22 +80,24 @@ class ManualDispatchServiceImplTest {
     void dispatcherCandidateIncludesCoordinatesForMap() {
         UUID shiftId = UUID.randomUUID();
         when(matching.assessCandidates(shiftId))
-                .thenReturn(List.of(new CandidateAssessmentResponse(new CandidateResponse(
-                        UUID.randomUUID(),
-                        UUID.randomUUID(),
-                        "CAREGIVER",
-                        "C2",
-                        null,
-                        4.8,
-                        80,
-                        2.0,
-                        90.0,
-                        List.of(),
-                        false,
-                        true,
-                        true,
-                        10.8,
-                        106.6), List.of())));
+                .thenReturn(List.of(new CandidateAssessmentResponse(
+                        new CandidateResponse(
+                                UUID.randomUUID(),
+                                UUID.randomUUID(),
+                                "CAREGIVER",
+                                "C2",
+                                null,
+                                4.8,
+                                80,
+                                2.0,
+                                90.0,
+                                List.of(),
+                                false,
+                                true,
+                                true,
+                                10.8,
+                                106.6),
+                        List.of())));
 
         var candidate = service.candidates(shiftId).getFirst();
 
@@ -115,7 +117,8 @@ class ManualDispatchServiceImplTest {
         CandidateResponse candidate = new CandidateResponse(
                 caregiverId, accountId, "NURSE", "C1", null, 5, 100, 1, 90, List.of(), false, true, true, 10.8, 106.6);
         when(dispatchRepository.findByShiftId(shiftId)).thenReturn(Optional.of(request));
-        when(matching.assessCandidates(shiftId)).thenReturn(List.of(new CandidateAssessmentResponse(candidate, List.of())));
+        when(matching.assessCandidates(shiftId))
+                .thenReturn(List.of(new CandidateAssessmentResponse(candidate, List.of())));
 
         service.assign(
                 shiftId, UUID.randomUUID(), new ManualAssignRequest(caregiverId, "Xác nhận qua điện thoại", true));
@@ -135,16 +138,30 @@ class ManualDispatchServiceImplTest {
         request.setId(UUID.randomUUID());
         request.setShiftId(shiftId);
         CandidateResponse candidate = new CandidateResponse(
-                caregiverId, UUID.randomUUID(), "CAREGIVER", "C1", null, 4.0, 70, 2.0, 60.0,
-                List.of(), false, true, true, 10.8, 106.6);
+                caregiverId,
+                UUID.randomUUID(),
+                "CAREGIVER",
+                "C1",
+                null,
+                4.0,
+                70,
+                2.0,
+                60.0,
+                List.of(),
+                false,
+                true,
+                true,
+                10.8,
+                106.6);
         when(dispatchRepository.findByShiftId(shiftId)).thenReturn(Optional.of(request));
-        when(matching.assessCandidates(shiftId)).thenReturn(List.of(
-                new CandidateAssessmentResponse(candidate, List.of("REQUIRED_SKILL_MISSING"))));
+        when(matching.assessCandidates(shiftId))
+                .thenReturn(List.of(new CandidateAssessmentResponse(candidate, List.of("REQUIRED_SKILL_MISSING"))));
 
         var shown = service.candidates(shiftId).getFirst();
         org.junit.jupiter.api.Assertions.assertEquals(List.of("REQUIRED_SKILL_MISSING"), shown.exclusionReasons());
         org.junit.jupiter.api.Assertions.assertNull(shown.latitude());
-        BusinessException error = assertThrows(BusinessException.class,
+        BusinessException error = assertThrows(
+                BusinessException.class,
                 () -> service.assign(shiftId, UUID.randomUUID(), new ManualAssignRequest(caregiverId, "Test", true)));
         org.junit.jupiter.api.Assertions.assertEquals("CAREGIVER_NOT_ELIGIBLE", error.getErrorCode());
     }

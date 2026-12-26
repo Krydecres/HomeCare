@@ -88,13 +88,27 @@ class MatchingServiceImplTest {
         request.setEndAt(Instant.parse("2027-01-03T12:00:00Z"));
         request.setRequiredSkills(new String[] {"BASIC_ADL"});
         when(dispatchRepository.findByShiftId(shiftId)).thenReturn(Optional.of(request));
-        when(catalogClient.getRequirements(serviceId)).thenReturn(new ServiceRequirementResponse(
-                serviceId, "CARE", true, "C2", List.of("MEDICAL"), 12, false));
+        when(catalogClient.getRequirements(serviceId))
+                .thenReturn(
+                        new ServiceRequirementResponse(serviceId, "CARE", true, "C2", List.of("MEDICAL"), 12, false));
         CandidateResponse candidate = new CandidateResponse(
-                caregiverId, UUID.randomUUID(), "NURSE_MEDICAL", "C2", null, 4.8, 80, 2, 90,
-                List.of("MEDICAL", "BASIC_ADL"), false, true, true, 10.8, 106.6);
-        when(caregiverClient.assess(org.mockito.ArgumentMatchers.any())).thenReturn(List.of(
-                new CandidateAssessmentResponse(candidate, List.of())));
+                caregiverId,
+                UUID.randomUUID(),
+                "NURSE_MEDICAL",
+                "C2",
+                null,
+                4.8,
+                80,
+                2,
+                90,
+                List.of("MEDICAL", "BASIC_ADL"),
+                false,
+                true,
+                true,
+                10.8,
+                106.6);
+        when(caregiverClient.assess(org.mockito.ArgumentMatchers.any()))
+                .thenReturn(List.of(new CandidateAssessmentResponse(candidate, List.of())));
 
         var result = service.assessCandidates(shiftId);
 
