@@ -46,6 +46,8 @@ describe('CaregiverDocumentsPage (WF-N-02)', () => {
     await user.click(screen.getByRole('button', { name: 'Tải giấy tờ lên' }));
     await waitFor(() => expect(upload).toHaveBeenCalledOnce());
     const body = upload.mock.calls[0]?.[1];
+    expect(body).toBeDefined();
+    if (!body) throw new Error('Missing upload body');
     expect(body.get('scopeServiceCodes')).toBe('MED_001');
     expect((body.get('backFile') as File).name).toBe('back.png');
   });
