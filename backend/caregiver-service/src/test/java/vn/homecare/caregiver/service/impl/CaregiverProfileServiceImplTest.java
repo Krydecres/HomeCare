@@ -20,13 +20,16 @@ import org.springframework.web.client.ResourceAccessException;
 import vn.homecare.caregiver.client.BookingProfileAccessClient;
 import vn.homecare.caregiver.client.EkycProvider;
 import vn.homecare.caregiver.dto.request.EkycRequest;
+import vn.homecare.caregiver.dto.request.ProfessionalDocumentDetails;
 import vn.homecare.caregiver.dto.request.UpdateCaregiverProfileRequest;
 import vn.homecare.caregiver.entity.Caregiver;
 import vn.homecare.caregiver.entity.CaregiverSkill;
 import vn.homecare.caregiver.entity.CaregiverStatus;
+import vn.homecare.caregiver.entity.CaregiverType;
 import vn.homecare.caregiver.entity.CheckType;
 import vn.homecare.caregiver.entity.SkillSource;
 import vn.homecare.caregiver.entity.VerificationCheck;
+import vn.homecare.caregiver.entity.VerificationDocument;
 import vn.homecare.caregiver.entity.WorkHistory;
 import vn.homecare.caregiver.mapper.CaregiverMapper;
 import vn.homecare.caregiver.repository.CaregiverRepository;
@@ -68,6 +71,54 @@ class CaregiverProfileServiceImplTest {
             mock(LookupHasher.class),
             storage,
             "test-bucket");
+
+    @Test
+    void medicalLicenseRequiresBothImagesAndSavesApprovedScopeMetadata() throws Exception {
+        UUID accountId = UUID.randomUUID();
+        Caregiver caregiver = new Caregiver();
+        caregiver.setId(UUID.randomUUID());
+        caregiver.setAccountId(accountId);
+        caregiver.setCaregiverType(CaregiverType.NURSE_MEDICAL);
+        when(caregiverRepository.findByAccountId(accountId)).thenReturn(Optional.of(caregiver));
+        when(documentRepository.save(any())).thenAnswer(call -> call.getArgument(0));
+        var front = new MockMultipartFile("file", "front.png", "image/png", new byte[] {1, 2});
+        var back = new MockMultipartFile("backFile", "back.png", "image/png", new byte[] {3, 4});
+        var incomplete = new ProfessionalDocumentDetails("Sở Y tế", List.of("MED_001"), null, null, null, null);
+
+        BusinessException error = assertThrows(
+                BusinessException.class,
+                () -> service.uploadDocument(
+                        accountId,
+                        "PRACTICE_LICENSE",
+                        "GPHN-123",
+                        LocalDate.of(2025, 1, 1),
+                        LocalDate.of(2028, 1, 1),
+                        front,
+                        incomplete));
+        assertEquals("PRACTICE_LICENSE_INCOMPLETE", error.getErrorCode());
+        verifyNoInteractions(storage);
+
+        service.uploadDocument(
+                accountId,
+                "PRACTICE_LICENSE",
+                "GPHN-123",
+                LocalDate.of(2025, 1, 1),
+                LocalDate.of(2028, 1, 1),
+                front,
+                new ProfessionalDocumentDetails("Sở Y tế", List.of("med_001", "MED_001"), null, null, null, back));
+        org.mockito.ArgumentCaptor<VerificationDocument> saved =
+                org.mockito.ArgumentCaptor.forClass(VerificationDocument.class);
+        verify(documentRepository).save(saved.capture());
+        assertEquals("MED_001", saved.getValue().getScopeServiceCodes());
+        assertEquals("Sở Y tế", saved.getValue().getIssuingAuthority());
+        assertTrue(saved.getValue().getBackFileKey().endsWith("-back.png"));
+        verify(storage, org.mockito.Mockito.times(2))
+                .put(
+                        org.mockito.Mockito.eq("test-bucket"),
+                        org.mockito.Mockito.anyString(),
+                        org.mockito.Mockito.any(byte[].class),
+                        org.mockito.Mockito.eq("image/png"));
+    }
 
     @Test
     void verificationStatusShowsOutstandingChecksAsWellAsDocuments() {

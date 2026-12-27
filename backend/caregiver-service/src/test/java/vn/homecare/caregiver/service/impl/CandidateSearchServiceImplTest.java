@@ -13,7 +13,12 @@ import org.junit.jupiter.api.Test;
 import vn.homecare.caregiver.dto.request.CandidateSearchRequest;
 import vn.homecare.caregiver.entity.AvailabilityException;
 import vn.homecare.caregiver.entity.Caregiver;
+import vn.homecare.caregiver.entity.CaregiverStatus;
+import vn.homecare.caregiver.entity.CaregiverType;
+import vn.homecare.caregiver.entity.DocumentStatus;
+import vn.homecare.caregiver.entity.DocumentType;
 import vn.homecare.caregiver.entity.ExceptionType;
+import vn.homecare.caregiver.entity.VerificationDocument;
 import vn.homecare.caregiver.entity.WorkArea;
 import vn.homecare.caregiver.repository.AvailabilityExceptionRepository;
 import vn.homecare.caregiver.repository.CaregiverRepository;
@@ -35,6 +40,52 @@ class CandidateSearchServiceImplTest {
     private final AvailabilityExceptionRepository exceptions = mock(AvailabilityExceptionRepository.class);
     private final CandidateSearchServiceImpl service = new CandidateSearchServiceImpl(
             caregivers, workAreas, skills, documents, weekly, leaves, urgent, exceptions);
+
+    @Test
+    void medicalShiftRequiresItsCodeInsideVerifiedLicenseScope() {
+        UUID caregiverId = UUID.randomUUID(), serviceId = UUID.randomUUID();
+        Instant start = Instant.parse("2027-01-03T10:00:00Z");
+        var request = new CandidateSearchRequest(
+                UUID.randomUUID(),
+                serviceId,
+                "MED_002",
+                start,
+                start.plusSeconds(3600),
+                10.0,
+                106.0,
+                5,
+                false,
+                List.of(),
+                true,
+                true,
+                null,
+                null,
+                20,
+                List.of());
+        Caregiver caregiver = new Caregiver();
+        caregiver.setId(caregiverId);
+        caregiver.setStatus(CaregiverStatus.ACTIVE);
+        caregiver.setCaregiverType(CaregiverType.NURSE_MEDICAL);
+        WorkArea area = new WorkArea();
+        area.setCaregiverId(caregiverId);
+        area.setLatitude(10.0);
+        area.setLongitude(106.0);
+        area.setServiceIds(new UUID[] {serviceId});
+        VerificationDocument license = new VerificationDocument();
+        license.setDocumentType(DocumentType.PRACTICE_LICENSE);
+        license.setStatus(DocumentStatus.VERIFIED);
+        license.setExpiresAt(LocalDate.of(2028, 1, 1));
+        license.setScopeServiceCodes("MED_001");
+        when(workAreas.findNearbyCaregiverIds(10.0, 106.0)).thenReturn(List.of(caregiverId));
+        when(caregivers.findAllById(List.of(caregiverId))).thenReturn(List.of(caregiver));
+        when(workAreas.findByCaregiverId(caregiverId)).thenReturn(java.util.Optional.of(area));
+        when(documents.findByCaregiverIdAndDocumentType(caregiverId, DocumentType.PRACTICE_LICENSE))
+                .thenReturn(List.of(license));
+
+        assertTrue(service.assess(request).getFirst().exclusionReasons().contains("MEDICAL_LICENSE_REQUIRED"));
+        license.setScopeServiceCodes("MED_001,MED_002");
+        assertTrue(!service.assess(request).getFirst().exclusionReasons().contains("MEDICAL_LICENSE_REQUIRED"));
+    }
 
     @Test
     void rejectsShiftLongerThanTwelveHoursWithoutQueryingCandidateRepositories() {

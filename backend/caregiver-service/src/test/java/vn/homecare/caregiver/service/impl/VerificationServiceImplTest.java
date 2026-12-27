@@ -78,6 +78,34 @@ class VerificationServiceImplTest {
             progress);
 
     @Test
+    void adminCannotApproveLicenseWithoutBothSidesAndMedicalScope() {
+        UUID caregiverId = UUID.randomUUID();
+        Caregiver caregiver = new Caregiver();
+        caregiver.setId(caregiverId);
+        caregiver.setAccountId(UUID.randomUUID());
+        when(caregivers.findById(caregiverId)).thenReturn(Optional.of(caregiver));
+        VerificationDocument license = new VerificationDocument();
+        license.setDocumentType(DocumentType.PRACTICE_LICENSE);
+        license.setFileKey("private/front.png");
+        license.setDocumentNumber("GPHN-123");
+        license.setIssuingAuthority("Sở Y tế");
+        license.setIssuedAt(java.time.LocalDate.of(2025, 1, 1));
+        license.setExpiresAt(java.time.LocalDate.of(2028, 1, 1));
+        license.setScopeServiceCodes("MED_001");
+        when(documents.findByCaregiverIdAndDocumentType(caregiverId, DocumentType.PRACTICE_LICENSE))
+                .thenReturn(List.of(license));
+
+        BusinessException error = assertThrows(
+                BusinessException.class,
+                () -> service.recordCheck(
+                        caregiverId,
+                        UUID.randomUUID(),
+                        new RecordCheckRequest("PRACTICE_LICENSE", "PASS", null, null)));
+        assertEquals("PRACTICE_LICENSE_INCOMPLETE", error.getErrorCode());
+        verifyNoInteractions(checks);
+    }
+
+    @Test
     void verificationQueueSlaCountsWorkingDaysRatherThanCalendarDays() {
         assertEquals(
                 1,

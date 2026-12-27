@@ -30,6 +30,9 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 import tools.jackson.databind.json.JsonMapper;
+import vn.homecare.caregiver.entity.DocumentType;
+import vn.homecare.caregiver.entity.VerificationDocument;
+import vn.homecare.caregiver.repository.VerificationDocumentRepository;
 import vn.homecare.caregiver.repository.WorkHistoryRepository;
 
 @Testcontainers
@@ -73,6 +76,46 @@ class CaregiverIntegrationTest {
 
     @Autowired
     WorkHistoryRepository workHistories;
+
+    @Autowired
+    VerificationDocumentRepository verificationDocuments;
+
+    @Test
+    void adminCanReviewBothSidesAndScopeOfMedicalLicense() throws Exception {
+        UUID accountId = UUID.randomUUID();
+        String profile = mvc.perform(put("/api/v1/caregivers/me/profile")
+                        .with(jwt().jwt(j -> j.subject(accountId.toString()))
+                                .authorities(new SimpleGrantedAuthority("ROLE_CAREGIVER_PENDING")))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"fullName":"Medical Caregiver","dateOfBirth":"1990-01-01",
+                                 "caregiverType":"NURSE_MEDICAL","skills":[],"languages":[]}
+                                """))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        UUID caregiverId = UUID.fromString(json.readTree(profile).path("id").asText());
+        VerificationDocument license = new VerificationDocument();
+        license.setCaregiverId(caregiverId);
+        license.setDocumentType(DocumentType.PRACTICE_LICENSE);
+        license.setFileKey("caregivers/" + caregiverId + "/license-front.png");
+        license.setBackFileKey("caregivers/" + caregiverId + "/license-back.png");
+        license.setDocumentNumber("GPHN-12345");
+        license.setIssuingAuthority("Sở Y tế");
+        license.setScopeServiceCodes("MED_001,MED_002");
+        license.setIssuedAt(java.time.LocalDate.of(2025, 1, 1));
+        license.setExpiresAt(java.time.LocalDate.of(2028, 1, 1));
+        verificationDocuments.saveAndFlush(license);
+
+        mvc.perform(get("/api/v1/admin/verifications/{caregiverId}", caregiverId)
+                        .with(jwt().jwt(j -> j.subject(UUID.randomUUID().toString()))
+                                .authorities(new SimpleGrantedAuthority("ROLE_ADMIN"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.documents[0].backFileUrl").isNotEmpty())
+                .andExpect(jsonPath("$.documents[0].scopeServiceCodes[1]").value("MED_002"))
+                .andExpect(jsonPath("$.documents[0].issuingAuthority").value("Sở Y tế"));
+    }
 
     @Test
     void adminReviewOfAWorkplacePersistsVerifiedStatusWithoutExposingReferencesPublicly() throws Exception {
