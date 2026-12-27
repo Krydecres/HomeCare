@@ -287,6 +287,19 @@ public class CaregiverProfileServiceImpl implements vn.homecare.caregiver.servic
             LocalDate issuedAt,
             LocalDate expiresAt,
             MultipartFile file) {
+        return uploadDocument(accountId, docType, documentNumber, issuedAt, expiresAt, file, null);
+    }
+
+    @Override
+    @Transactional
+    public VerificationDocumentResponse uploadDocument(
+            UUID accountId,
+            String docType,
+            String documentNumber,
+            LocalDate issuedAt,
+            LocalDate expiresAt,
+            MultipartFile file,
+            vn.homecare.caregiver.dto.request.ProfessionalDocumentDetails details) {
         Caregiver caregiver = requireByAccount(accountId);
         DocumentType type = parseDocumentType(docType);
         if (file == null || file.isEmpty() || file.getSize() > 10L * 1024 * 1024) {
@@ -340,6 +353,43 @@ public class CaregiverProfileServiceImpl implements vn.homecare.caregiver.servic
                     "PRACTICE_LICENSE_NOT_APPLICABLE",
                     "Chỉ hồ sơ nhân viên y tế nộp giấy phép hành nghề.");
         }
+        if (type == DocumentType.PRACTICE_LICENSE) {
+            if (details == null
+                    || documentNumber == null
+                    || documentNumber.isBlank()
+                    || details.issuingAuthority() == null
+                    || details.issuingAuthority().isBlank()
+                    || issuedAt == null
+                    || issuedAt.isAfter(today)
+                    || expiresAt == null
+                    || details.scopeServiceCodes() == null
+                    || details.scopeServiceCodes().isEmpty()
+                    || details.scopeServiceCodes().stream()
+                            .anyMatch(code -> code == null || !code.matches("[A-Za-z0-9_-]{2,60}"))
+                    || details.backFile() == null
+                    || details.backFile().isEmpty()
+                    || details.backFile().getSize() > 10L * 1024 * 1024
+                    || !List.of("image/jpeg", "image/png")
+                            .contains(details.backFile().getContentType())
+                    || !List.of("image/jpeg", "image/png").contains(contentType)) {
+                throw new BusinessException(
+                        HttpStatus.BAD_REQUEST,
+                        "PRACTICE_LICENSE_INCOMPLETE",
+                        "Cần đủ số, cơ quan cấp, ngày cấp, hạn, phạm vi dịch vụ và ảnh hai mặt GPHN.");
+            }
+        }
+        if (type == DocumentType.DIPLOMA
+                && (details == null
+                        || details.degreeSchool() == null
+                        || details.degreeSchool().isBlank()
+                        || details.degreeMajor() == null
+                        || details.degreeMajor().isBlank()
+                        || details.graduationYear() == null
+                        || details.graduationYear() < 1950
+                        || details.graduationYear() > today.getYear())) {
+            throw new BusinessException(
+                    HttpStatus.BAD_REQUEST, "DIPLOMA_INCOMPLETE", "Cần trường, ngành, năm tốt nghiệp và ảnh văn bằng.");
+        }
         String extension = switch (contentType) {
             case "application/pdf" -> ".pdf";
             case "image/png" -> ".png";
@@ -349,6 +399,12 @@ public class CaregiverProfileServiceImpl implements vn.homecare.caregiver.servic
                 "caregivers/" + caregiver.getId() + "/verification/" + UuidV7.next(java.time.Instant.now()) + extension;
         try {
             fileStorage.put(privateBucket, fileKey, file.getBytes(), contentType);
+            if (type == DocumentType.PRACTICE_LICENSE) {
+                MultipartFile back = details.backFile();
+                String backExtension = "image/png".equals(back.getContentType()) ? ".png" : ".jpg";
+                fileStorage.put(
+                        privateBucket, fileKey + "-back" + backExtension, back.getBytes(), back.getContentType());
+            }
         } catch (IOException ex) {
             throw new BusinessException(
                     HttpStatus.BAD_GATEWAY, "DOCUMENT_STORAGE_FAILED", "Chưa lưu được giấy tờ. Vui lòng thử lại.");
@@ -357,6 +413,20 @@ public class CaregiverProfileServiceImpl implements vn.homecare.caregiver.servic
         document.setCaregiverId(caregiver.getId());
         document.setDocumentType(type);
         document.setFileKey(fileKey);
+        if (type == DocumentType.PRACTICE_LICENSE) {
+            MultipartFile back = details.backFile();
+            document.setBackFileKey(fileKey + "-back" + ("image/png".equals(back.getContentType()) ? ".png" : ".jpg"));
+            document.setIssuingAuthority(details.issuingAuthority().strip());
+            document.setScopeServiceCodes(details.scopeServiceCodes().stream()
+                    .map(code -> code.toUpperCase(Locale.ROOT))
+                    .distinct()
+                    .collect(java.util.stream.Collectors.joining(",")));
+        }
+        if (type == DocumentType.DIPLOMA) {
+            document.setDegreeSchool(details.degreeSchool().strip());
+            document.setDegreeMajor(details.degreeMajor().strip());
+            document.setGraduationYear(details.graduationYear());
+        }
         document.setDocumentNumber(documentNumber);
         document.setIssuedAt(issuedAt);
         document.setExpiresAt(expiresAt);

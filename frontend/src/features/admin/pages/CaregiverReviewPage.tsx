@@ -30,6 +30,12 @@ type VerificationDetail = {
     maskedDocumentNumber?: string;
     expiresAt?: string;
     rejectReason?: string;
+    backFileUrl?: string;
+    issuingAuthority?: string;
+    scopeServiceCodes?: string[];
+    degreeSchool?: string;
+    degreeMajor?: string;
+    graduationYear?: number;
   }>;
   checks: Array<{ checkType: string; result: string; checkedBy: string }>;
   checklist: string[];
@@ -377,6 +383,32 @@ export function CaregiverReviewPage() {
                       >
                         {t('caregiver.openSecureDocument')}
                       </a>
+                    )}
+                    {document.backFileUrl && (
+                      <a
+                        href={document.backFileUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-hc-body text-hc-primary"
+                      >
+                        {t('caregiver.licenseBackFile')}
+                      </a>
+                    )}
+                    {document.issuingAuthority && (
+                      <p className="text-hc-body">
+                        {t('caregiver.licenseIssuingAuthority')}: {document.issuingAuthority}
+                      </p>
+                    )}
+                    {document.scopeServiceCodes?.length ? (
+                      <p className="text-hc-body">
+                        {t('caregiver.licenseScopeServices')}: {document.scopeServiceCodes.join(', ')}
+                      </p>
+                    ) : null}
+                    {document.degreeSchool && (
+                      <p className="text-hc-body">
+                        {t('caregiver.degreeSchool')}: {document.degreeSchool}; {t('caregiver.degreeMajor')}:{' '}
+                        {document.degreeMajor}; {t('caregiver.graduationYear')}: {document.graduationYear}
+                      </p>
                     )}
                     {document.rejectReason && (
                       <p className="mb-0 text-hc-caption text-hc-danger">{document.rejectReason}</p>

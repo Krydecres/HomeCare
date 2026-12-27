@@ -87,12 +87,7 @@ public class CandidateSearchServiceImpl implements vn.homecare.caregiver.service
                 .filter(c -> request.minimumLevel() == null
                         || levelValue(c.getLevel()) >= levelValue(parseLevel(request.minimumLevel())))
                 .filter(c -> !request.requiresMedicalLicense()
-                        || documentRepository
-                                .findByCaregiverIdAndDocumentType(c.getId(), DocumentType.PRACTICE_LICENSE)
-                                .stream()
-                                .anyMatch(d -> d.getStatus() == DocumentStatus.VERIFIED
-                                        && (d.getExpiresAt() == null
-                                                || !d.getExpiresAt().isBefore(localEndDate))))
+                        || validMedicalLicense(c.getId(), request.serviceCode(), localEndDate))
                 .filter(c -> isAvailableFor(c.getId(), request.startAt(), request.endAt()))
                 .filter(c -> !leaveRepository.findByCaregiverIdOrderByFromAtDesc(c.getId()).stream()
                         .anyMatch(l -> l.getStatus() == vn.homecare.caregiver.entity.LeaveStatus.APPROVED
@@ -162,14 +157,7 @@ public class CandidateSearchServiceImpl implements vn.homecare.caregiver.service
                         reasons.add("LEVEL_TOO_LOW");
                     if (request.requiresMedicalLicense()
                             && (caregiver.getCaregiverType() != CaregiverType.NURSE_MEDICAL
-                                    || documentRepository
-                                            .findByCaregiverIdAndDocumentType(
-                                                    caregiver.getId(), DocumentType.PRACTICE_LICENSE)
-                                            .stream()
-                                            .noneMatch(document -> document.getStatus() == DocumentStatus.VERIFIED
-                                                    && (document.getExpiresAt() == null
-                                                            || !document.getExpiresAt()
-                                                                    .isBefore(localEndDate)))))
+                                    || !validMedicalLicense(caregiver.getId(), request.serviceCode(), localEndDate)))
                         reasons.add("MEDICAL_LICENSE_REQUIRED");
                     if (candidate.matchedSkills().size() < requiredSkills.size()) reasons.add("REQUIRED_SKILL_MISSING");
                     if (!isAvailableFor(caregiver.getId(), request.startAt(), request.endAt()))
@@ -252,15 +240,10 @@ public class CandidateSearchServiceImpl implements vn.homecare.caregiver.service
         double score =
                 caregiver.getRatingAverage() * 12 + caregiver.getReputationScore() * 0.2 + skillScore * 20 - distance;
         boolean licenseValid = !request.requiresMedicalLicense()
-                || documentRepository
-                        .findByCaregiverIdAndDocumentType(caregiver.getId(), DocumentType.PRACTICE_LICENSE)
-                        .stream()
-                        .anyMatch(d -> d.getStatus() == DocumentStatus.VERIFIED
-                                && (d.getExpiresAt() == null
-                                        || !d.getExpiresAt()
-                                                .isBefore(request.endAt()
-                                                        .atZone(HOMECARE_ZONE)
-                                                        .toLocalDate())));
+                || validMedicalLicense(
+                        caregiver.getId(),
+                        request.serviceCode(),
+                        request.endAt().atZone(HOMECARE_ZONE).toLocalDate());
         return new CandidateResponse(
                 caregiver.getId(),
                 caregiver.getAccountId(),
@@ -277,6 +260,17 @@ public class CandidateSearchServiceImpl implements vn.homecare.caregiver.service
                 licenseValid,
                 area.getLatitude(),
                 area.getLongitude());
+    }
+
+    private boolean validMedicalLicense(UUID caregiverId, String serviceCode, LocalDate endDate) {
+        if (serviceCode == null || serviceCode.isBlank()) return false;
+        return documentRepository.findByCaregiverIdAndDocumentType(caregiverId, DocumentType.PRACTICE_LICENSE).stream()
+                .anyMatch(document -> document.getStatus() == DocumentStatus.VERIFIED
+                        && document.getExpiresAt() != null
+                        && !document.getExpiresAt().isBefore(endDate)
+                        && document.getScopeServiceCodes() != null
+                        && List.of(document.getScopeServiceCodes().split(","))
+                                .contains(serviceCode.toUpperCase(java.util.Locale.ROOT)));
     }
 
     private static double haversine(double lat1, double lon1, double lat2, double lon2) {

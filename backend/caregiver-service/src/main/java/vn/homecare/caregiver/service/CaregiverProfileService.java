@@ -32,6 +32,15 @@ public interface CaregiverProfileService {
             java.time.LocalDate expiresAt,
             org.springframework.web.multipart.MultipartFile file);
 
+    VerificationDocumentResponse uploadDocument(
+            UUID accountId,
+            String docType,
+            String documentNumber,
+            java.time.LocalDate issuedAt,
+            java.time.LocalDate expiresAt,
+            org.springframework.web.multipart.MultipartFile file,
+            vn.homecare.caregiver.dto.request.ProfessionalDocumentDetails details);
+
     EkycResultResponse runEkyc(UUID accountId, EkycRequest request);
 
     VerificationStatusResponse getVerificationStatus(UUID accountId);

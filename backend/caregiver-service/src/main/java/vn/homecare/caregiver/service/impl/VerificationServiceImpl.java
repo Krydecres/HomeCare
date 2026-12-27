@@ -138,7 +138,18 @@ public class VerificationServiceImpl implements VerificationService {
                         maskDocumentNumber(d.getDocumentNumber()),
                         d.getIssuedAt(),
                         d.getExpiresAt(),
-                        d.getRejectReason()))
+                        d.getRejectReason(),
+                        d.getBackFileKey() == null
+                                ? null
+                                : fileStorage.presignedGetUrl(
+                                        privateBucket, d.getBackFileKey(), Duration.ofMinutes(10)),
+                        d.getIssuingAuthority(),
+                        d.getScopeServiceCodes() == null
+                                ? List.of()
+                                : List.of(d.getScopeServiceCodes().split(",")),
+                        d.getDegreeSchool(),
+                        d.getDegreeMajor(),
+                        d.getGraduationYear()))
                 .toList();
         List<VerificationCheckResponse> checks = checkRepository.findByCaregiverId(caregiverId).stream()
                 .map(c -> new VerificationCheckResponse(
@@ -308,6 +319,37 @@ public class VerificationServiceImpl implements VerificationService {
                     HttpStatus.UNPROCESSABLE_CONTENT,
                     "WORK_HISTORY_NOT_VERIFIED",
                     "Cần xác minh ít nhất một nơi công tác trước khi đánh dấu kinh nghiệm đạt.");
+        }
+        if (type == CheckType.PRACTICE_LICENSE
+                && isPositive(result)
+                && documentRepository
+                        .findByCaregiverIdAndDocumentType(caregiverId, DocumentType.PRACTICE_LICENSE)
+                        .stream()
+                        .noneMatch(document -> document.getFileKey() != null
+                                && document.getBackFileKey() != null
+                                && document.getDocumentNumber() != null
+                                && document.getIssuingAuthority() != null
+                                && document.getIssuedAt() != null
+                                && document.getExpiresAt() != null
+                                && !document.getExpiresAt().isBefore(java.time.LocalDate.now())
+                                && document.getScopeServiceCodes() != null
+                                && !document.getScopeServiceCodes().isBlank())) {
+            throw new BusinessException(
+                    HttpStatus.UNPROCESSABLE_CONTENT,
+                    "PRACTICE_LICENSE_INCOMPLETE",
+                    "Cần đủ ảnh hai mặt và thông tin phạm vi trên GPHN trước khi duyệt.");
+        }
+        if (type == CheckType.DIPLOMA
+                && isPositive(result)
+                && documentRepository.findByCaregiverIdAndDocumentType(caregiverId, DocumentType.DIPLOMA).stream()
+                        .noneMatch(document -> document.getFileKey() != null
+                                && document.getDegreeSchool() != null
+                                && document.getDegreeMajor() != null
+                                && document.getGraduationYear() != null)) {
+            throw new BusinessException(
+                    HttpStatus.UNPROCESSABLE_CONTENT,
+                    "DIPLOMA_INCOMPLETE",
+                    "Cần trường, ngành, năm tốt nghiệp và ảnh văn bằng trước khi duyệt.");
         }
         VerificationCheck check = new VerificationCheck();
         check.setCaregiverId(caregiverId);
