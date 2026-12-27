@@ -145,8 +145,7 @@ class CaregiverSecurityTest extends CaregiverIntegrationTest {
             mvc.perform(multipart(uri)
                             .file(new MockMultipartFile("file", "test.pdf", "application/pdf", new byte[] {1}))
                             .file(new MockMultipartFile("docType", "", "text/plain", "PRACTICE_LICENSE".getBytes()))
-                            .file(new MockMultipartFile(
-                                    "evidenceType", "", "text/plain", "LABOR_CONTRACT".getBytes()))
+                            .file(new MockMultipartFile("evidenceType", "", "text/plain", "LABOR_CONTRACT".getBytes()))
                             .with(jwt().authorities(new SimpleGrantedAuthority("ROLE_ELDER"))))
                     .andExpect(status().isForbidden());
             return;
