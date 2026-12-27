@@ -26,9 +26,12 @@ export type CaregiverProfile = {
   id: string;
   fullName: string;
   dateOfBirth: string;
+  gender?: string;
   caregiverType: string;
   title?: string;
+  portraitKey?: string;
   skills: string[];
+  skillSources?: Record<string, string>;
   languages?: string[];
   workHistory?: Array<{
     organization: string;
@@ -42,6 +45,7 @@ export type CaregiverProfile = {
     referenceTwoName?: string;
     referenceTwoPhone?: string;
     referenceTwoTitle?: string;
+    status?: string;
   }>;
 };
 

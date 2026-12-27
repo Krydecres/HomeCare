@@ -41,7 +41,8 @@ import vn.homecare.common.config.CommonWebAutoConfiguration;
     HospitalController.class,
     AdminPolicyController.class,
     PromotionController.class,
-    InternalPricingController.class
+    InternalPricingController.class,
+    SkillCatalogController.class
 })
 @ImportAutoConfiguration({CommonSecurityAutoConfiguration.class, CommonWebAutoConfiguration.class})
 @TestPropertySource(
@@ -78,6 +79,17 @@ class CatalogSecurityTest {
 
     @MockitoBean
     PromotionService promotionService;
+
+    @MockitoBean
+    vn.homecare.catalog.service.SkillCatalogService skillCatalogService;
+
+    @Test
+    void skillCatalogIsOnlyAvailableToCaregivers() throws Exception {
+        when(skillCatalogService.listSkills()).thenReturn(List.of());
+        mvc.perform(get("/api/v1/services/skills").with(as("CAREGIVER_PENDING")))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/v1/services/skills").with(as("CUSTOMER"))).andExpect(status().isForbidden());
+    }
 
     private static RequestPostProcessor as(String... roles) {
         return jwt().authorities(java.util.Arrays.stream(roles)

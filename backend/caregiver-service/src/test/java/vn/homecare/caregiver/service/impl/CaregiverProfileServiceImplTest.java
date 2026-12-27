@@ -131,6 +131,54 @@ class CaregiverProfileServiceImplTest {
     }
 
     @Test
+    void savingDraftKeepsVerifiedWorkHistory() {
+        UUID accountId = UUID.randomUUID();
+        Caregiver caregiver = new Caregiver();
+        caregiver.setId(UUID.randomUUID());
+        caregiver.setAccountId(accountId);
+        WorkHistory verified = new WorkHistory();
+        verified.setOrganization("Bệnh viện A");
+        verified.setFromDate(LocalDate.of(2020, 1, 1));
+        verified.setVerified("VERIFIED");
+        WorkHistory draft = new WorkHistory();
+        draft.setOrganization("Cơ sở B");
+        draft.setFromDate(LocalDate.of(2024, 1, 1));
+        draft.setVerified("SELF_REPORTED");
+        when(caregiverRepository.findByAccountId(accountId)).thenReturn(Optional.of(caregiver));
+        when(caregiverRepository.save(caregiver)).thenReturn(caregiver);
+        when(workHistoryRepository.findByCaregiverId(caregiver.getId())).thenReturn(List.of(verified, draft));
+
+        service.updateMine(
+                accountId,
+                null,
+                new UpdateCaregiverProfileRequest(
+                        "Nhân viên",
+                        LocalDate.of(1990, 1, 1),
+                        null,
+                        null,
+                        null,
+                        "CAREGIVER",
+                        List.of(),
+                        List.of(),
+                        List.of(new UpdateCaregiverProfileRequest.WorkHistoryItem(
+                                "Bệnh viện A",
+                                null,
+                                null,
+                                LocalDate.of(2020, 1, 1),
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                null))));
+
+        verify(workHistoryRepository).deleteAll(List.of(draft));
+        org.mockito.Mockito.verify(workHistoryRepository, org.mockito.Mockito.never())
+                .save(any(WorkHistory.class));
+    }
+
+    @Test
     void hidesPublicProfileWhenBookingServiceDeniesAccess() {
         UUID accountId = UUID.randomUUID();
         UUID bookingId = UUID.randomUUID();
@@ -214,6 +262,25 @@ class CaregiverProfileServiceImplTest {
                 service.uploadDocument(accountId, "HEALTH_CERTIFICATE", null, issuedAt, issuedAt.plusYears(3), file);
 
         assertEquals(issuedAt.plusMonths(12), response.expiresAt());
+    }
+
+    @Test
+    void selfieUploadSetsPrivatePortrait() throws Exception {
+        UUID accountId = UUID.randomUUID();
+        Caregiver caregiver = new Caregiver();
+        caregiver.setId(UUID.randomUUID());
+        when(caregiverRepository.findByAccountId(accountId)).thenReturn(Optional.of(caregiver));
+        when(documentRepository.save(any())).thenAnswer(call -> call.getArgument(0));
+        when(caregiverRepository.save(any())).thenAnswer(call -> call.getArgument(0));
+        var image = new java.awt.image.BufferedImage(320, 320, java.awt.image.BufferedImage.TYPE_INT_RGB);
+        var bytes = new java.io.ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(image, "png", bytes);
+        var file = new MockMultipartFile("file", "portrait.png", "image/png", bytes.toByteArray());
+
+        service.uploadDocument(accountId, "SELFIE", null, null, null, file);
+
+        assertTrue(caregiver.getPortraitKey().startsWith("caregivers/" + caregiver.getId() + "/verification/"));
+        verify(caregiverRepository).save(caregiver);
     }
 
     @Test

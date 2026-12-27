@@ -128,7 +128,7 @@ public class CaregiverProfileServiceImpl implements vn.homecare.caregiver.servic
                 request.dateOfBirth(),
                 request.gender(),
                 request.title(),
-                request.portraitKey());
+                caregiver.getPortraitKey());
         if (request.languages() != null)
             caregiver.setLanguages(request.languages().stream()
                     .filter(v -> v != null && !v.isBlank())
@@ -178,8 +178,16 @@ public class CaregiverProfileServiceImpl implements vn.homecare.caregiver.servic
             }
         }
         if (request.workHistory() != null) {
-            workHistoryRepository.deleteAll(workHistoryRepository.findByCaregiverId(saved.getId()));
+            List<WorkHistory> existingHistory = workHistoryRepository.findByCaregiverId(saved.getId());
+            workHistoryRepository.deleteAll(existingHistory.stream()
+                    .filter(history -> "SELF_REPORTED".equals(history.getVerified()))
+                    .toList());
             for (var item : request.workHistory()) {
+                if (existingHistory.stream()
+                        .anyMatch(history -> !"SELF_REPORTED".equals(history.getVerified())
+                                && history.getOrganization()
+                                        .equals(item.organization().strip())
+                                && history.getFromDate().equals(item.fromDate()))) continue;
                 if (item.toDate() != null && item.toDate().isBefore(item.fromDate()))
                     throw new BusinessException(
                             HttpStatus.BAD_REQUEST,
@@ -230,6 +238,26 @@ public class CaregiverProfileServiceImpl implements vn.homecare.caregiver.servic
                     "DOCUMENT_FILE_TYPE_INVALID",
                     "Chỉ nhận tệp PDF, JPEG hoặc PNG.");
         }
+        if (type == DocumentType.SELFIE) {
+            if (!List.of("image/jpeg", "image/png").contains(contentType)) {
+                throw new BusinessException(
+                        HttpStatus.UNSUPPORTED_MEDIA_TYPE,
+                        "PORTRAIT_IMAGE_REQUIRED",
+                        "Ảnh chân dung phải là JPEG hoặc PNG.");
+            }
+            try {
+                var image = javax.imageio.ImageIO.read(file.getInputStream());
+                if (image == null || image.getWidth() < 320 || image.getHeight() < 320) {
+                    throw new BusinessException(
+                            HttpStatus.BAD_REQUEST,
+                            "PORTRAIT_IMAGE_TOO_SMALL",
+                            "Ảnh chân dung cần rõ mặt và kích thước tối thiểu 320 × 320 px.");
+                }
+            } catch (IOException ex) {
+                throw new BusinessException(
+                        HttpStatus.BAD_REQUEST, "PORTRAIT_IMAGE_INVALID", "Không đọc được ảnh chân dung.");
+            }
+        }
         LocalDate today = LocalDate.now();
         if (type == DocumentType.CRIMINAL_RECORD || type == DocumentType.HEALTH_CERTIFICATE) {
             if (issuedAt == null || issuedAt.isAfter(today) || issuedAt.isBefore(today.minusMonths(6))) {
@@ -272,6 +300,10 @@ public class CaregiverProfileServiceImpl implements vn.homecare.caregiver.servic
         document.setExpiresAt(expiresAt);
         document.setStatus(DocumentStatus.PENDING);
         VerificationDocument saved = documentRepository.save(document);
+        if (type == DocumentType.SELFIE) {
+            caregiver.setPortraitKey(fileKey);
+            caregiverRepository.save(caregiver);
+        }
         return toDocumentResponse(saved);
     }
 
