@@ -81,7 +81,18 @@ class CaregiverSuggestionServiceImplTest {
         dispatch.setStartAt(java.time.Instant.now());
         dispatch.setStatus(DispatchStatus.SEARCHING);
         ShiftOfferResponse declined = new ShiftOfferResponse(
-                UUID.randomUUID(), UUID.randomUUID(), bookingId, "CARE", null, null, "DECLINED", null, null, null);
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                bookingId,
+                "CARE",
+                null,
+                null,
+                "DECLINED",
+                null,
+                null,
+                null,
+                null,
+                null);
         when(bookingClient.canSelectCaregiver(bookingId, accountId)).thenReturn(true);
         when(dispatchRepository.findByBookingId(bookingId)).thenReturn(List.of(dispatch));
         when(offerService.selectedFor(dispatch)).thenReturn(declined);

@@ -21,6 +21,7 @@ import vn.homecare.payment.client.CatalogPolicyClient;
 import vn.homecare.payment.client.PaymentClientExecutor;
 import vn.homecare.payment.client.PolicyVersionView;
 import vn.homecare.payment.config.PaymentProperties;
+import vn.homecare.payment.dto.response.EarningEstimateResponse;
 import vn.homecare.payment.dto.response.LedgerPosting;
 import vn.homecare.payment.entity.EarningLine;
 import vn.homecare.payment.entity.EarningStatus;
@@ -57,6 +58,36 @@ public class RevenueSplitServiceImpl implements RevenueSplitService {
     private final LedgerService ledgerService;
     private final PaymentProperties properties;
     private final Clock clock;
+
+    @Override
+    @Transactional(readOnly = true)
+    public EarningEstimateResponse estimate(long grossVnd, UUID caregiverId) {
+        if (grossVnd <= 0 || caregiverId == null) {
+            throw new BusinessException(
+                    HttpStatus.BAD_REQUEST, "INVALID_EARNING_ESTIMATE", "Giá ca và mã nhân viên không hợp lệ.");
+        }
+        PolicyVersionView policy = clientExecutor.execute(
+                "catalog-service",
+                catalogPolicyClient::getActivePolicy,
+                "POLICY_NOT_FOUND",
+                "Không tìm thấy chính sách hoa hồng đang áp dụng.",
+                "CATALOG_SERVICE_UNAVAILABLE",
+                "Không thể kết nối dịch vụ danh mục.");
+        AffiliationContractResponse affiliation = clientExecutor.executeOptional(
+                "caregiver-service",
+                () -> affiliationClient.getAffiliation(caregiverId),
+                "CAREGIVER_SERVICE_UNAVAILABLE",
+                "Không thể kết nối dịch vụ hồ sơ nhân viên.");
+        String level =
+                affiliation != null && affiliation.caregiverLevel() != null ? affiliation.caregiverLevel() : "C3";
+        int commissionBps = resolveCommissionBps(policy, level);
+        long commissionVnd = Math.round(grossVnd * (commissionBps / 10_000.0));
+        long preTaxVnd = grossVnd - commissionVnd;
+        long taxVnd = properties.taxWithholdingEnabled()
+                ? Math.round(preTaxVnd * (properties.taxWithholdingBps() / 10_000.0))
+                : 0L;
+        return new EarningEstimateResponse(grossVnd, commissionVnd, taxVnd, preTaxVnd - taxVnd);
+    }
 
     public RevenueSplitServiceImpl(
             BookingAmountClient bookingAmountClient,

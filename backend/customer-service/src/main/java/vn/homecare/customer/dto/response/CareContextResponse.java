@@ -1,5 +1,6 @@
 package vn.homecare.customer.dto.response;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -35,7 +36,10 @@ public record CareContextResponse(
         String room,
         String bed,
         Map<String, Object> matchingPreferences,
-        List<CareContextEmergencyContact> emergencyContacts) {
+        List<CareContextEmergencyContact> emergencyContacts,
+        LocalDate dateOfBirth,
+        String gender,
+        boolean hasPets) {
 
     public record CareContextEmergencyContact(
             String fullName, String phone, String relationship, short priority, boolean hasHouseKey) {}
