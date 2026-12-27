@@ -38,6 +38,12 @@ class NotificationUnitTest {
         assertThat(NotificationMessagingConfig.EVENTS).contains("caregiver.license-expiring");
     }
 
+    @Test
+    void preliminaryReviewUpdatesAreSubscribed() {
+        assertThat(NotificationMessagingConfig.EVENTS).contains("caregiver.verification-updated");
+        assertThat(NotificationType.valueOf("PROFILE_REVIEW_UPDATE")).isNotNull();
+    }
+
     private final MessageMaskingServiceImpl masking = new MessageMaskingServiceImpl();
 
     @Test

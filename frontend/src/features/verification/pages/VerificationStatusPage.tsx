@@ -22,8 +22,17 @@ export function VerificationStatusPage() {
         <div className="flex flex-wrap gap-hc-xs">
           {status.missingItems.length ? (
             status.missingItems.map((item) => <HcStatusBadge key={item} label={item} tone="warning" />)
-          ) : (
+          ) : status.status === 'ACTIVE' ? (
             <HcStatusBadge label={t('caregiver.approved')} tone="success" />
+          ) : (
+            <HcStatusBadge
+              label={
+                status.status === 'AWAITING_PARTNER_APPROVAL'
+                  ? t('caregiver.awaitingPartnerApproval')
+                  : t('caregiver.verificationInProgress')
+              }
+              tone="warning"
+            />
           )}
         </div>
         <h3 className="m-0 text-hc-subtitle">{t('caregiver.missingItems')}</h3>

@@ -336,11 +336,31 @@ public class CaregiverProfileServiceImpl implements vn.homecare.caregiver.servic
             required.add("PRACTICE_LICENSE");
             required.add("DIPLOMA");
         }
-        List<String> missing = required.stream()
+        List<String> missing = new ArrayList<>(required.stream()
                 .filter(type -> docs.stream()
                         .noneMatch(d ->
                                 d.getDocumentType().name().equals(type) && d.getStatus() == DocumentStatus.VERIFIED))
-                .toList();
+                .toList());
+        List<VerificationCheck> checks = checkRepository.findByCaregiverId(caregiver.getId());
+        for (CheckType type : List.of(
+                CheckType.EKYC,
+                CheckType.EXPERIENCE,
+                CheckType.CRIMINAL_RECORD,
+                CheckType.HEALTH_CERTIFICATE,
+                CheckType.SKILL_TEST,
+                CheckType.TRAINING,
+                CheckType.INTERVIEW,
+                CheckType.BANK_ACCOUNT)) {
+            boolean passed = checks.stream()
+                    .filter(check -> check.getCheckType() == type)
+                    .max(java.util.Comparator.comparing(
+                            VerificationCheck::getCheckedAt,
+                            java.util.Comparator.nullsFirst(java.util.Comparator.naturalOrder())))
+                    .map(check -> List.of("PASS", "MATCHED", "CLEAR", "VERIFIED", "APPROVED")
+                            .contains(check.getResult()))
+                    .orElse(false);
+            if (!passed && !missing.contains(type.name())) missing.add(type.name());
+        }
         return new VerificationStatusResponse(
                 caregiver.getId(),
                 caregiver.getStatus().name(),

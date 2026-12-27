@@ -288,6 +288,15 @@ public class NotificationServiceImpl implements NotificationService {
             }
             case "caregiver.verified" ->
                 send(EventFields.caregiverAccount(p), NotificationType.PROFILE_APPROVED, vars, "/caregiver", eventId);
+            case "caregiver.verification-updated" -> {
+                vars.put("reviewStatus", text(p, "status", ""));
+                send(
+                        EventFields.caregiverAccount(p),
+                        NotificationType.PROFILE_REVIEW_UPDATE,
+                        vars,
+                        "/caregiver-setup/status",
+                        eventId);
+            }
             case "caregiver.license-expiring" -> {
                 vars.put("daysRemaining", text(p, "daysRemaining", ""));
                 send(caregiver, NotificationType.DOCUMENT_RENEWAL_DUE, vars, "/caregiver-setup/documents", eventId);

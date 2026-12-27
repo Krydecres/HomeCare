@@ -74,6 +74,52 @@ class VerificationServiceImplTest {
             progress);
 
     @Test
+    void verificationQueueSlaCountsWorkingDaysRatherThanCalendarDays() {
+        assertEquals(
+                1,
+                VerificationServiceImpl.waitingBusinessDays(
+                        Instant.parse("2026-12-25T03:00:00Z"), Instant.parse("2026-12-28T03:00:00Z")));
+        assertEquals(
+                3,
+                VerificationServiceImpl.waitingBusinessDays(
+                        Instant.parse("2026-12-23T03:00:00Z"), Instant.parse("2026-12-28T03:00:00Z")));
+    }
+
+    @Test
+    void returningProfileRequiresAnItemReasonAndNotifiesApplicant() {
+        UUID caregiverId = UUID.randomUUID();
+        UUID accountId = UUID.randomUUID();
+        Caregiver caregiver = new Caregiver();
+        caregiver.setId(caregiverId);
+        caregiver.setAccountId(accountId);
+        when(caregivers.findById(caregiverId)).thenReturn(Optional.of(caregiver));
+        VerificationDocument document = new VerificationDocument();
+        document.setDocumentType(DocumentType.IDENTITY_FRONT);
+        when(documents.findByCaregiverId(caregiverId)).thenReturn(List.of(document));
+
+        BusinessException missing = assertThrows(
+                BusinessException.class,
+                () -> service.reject(
+                        caregiverId, UUID.randomUUID(), new RejectVerificationRequest("Bổ sung", Map.of())));
+        assertEquals("VERIFICATION_ITEM_REASON_REQUIRED", missing.getErrorCode());
+
+        service.reject(
+                caregiverId,
+                UUID.randomUUID(),
+                new RejectVerificationRequest("Bổ sung", Map.of("IDENTITY_FRONT", "Ảnh chưa rõ nét")));
+        assertEquals(DocumentStatus.REJECTED, document.getStatus());
+        assertEquals("Ảnh chưa rõ nét", document.getRejectReason());
+        verify(outbox)
+                .record(
+                        org.mockito.ArgumentMatchers.eq("Caregiver"),
+                        org.mockito.ArgumentMatchers.eq(caregiverId),
+                        org.mockito.ArgumentMatchers.eq("caregiver.verification-updated"),
+                        org.mockito.ArgumentMatchers.argThat(payload -> payload instanceof Map<?, ?> values
+                                && accountId.equals(values.get("caregiverAccountId"))
+                                && "NEEDS_MORE_INFORMATION".equals(values.get("status"))));
+    }
+
+    @Test
     void returnsNoVerificationQueueItemsWhenThereAreNoCaregivers() {
         when(caregivers.findAll()).thenReturn(List.of());
 
