@@ -175,6 +175,7 @@
     "languages": "Ngôn ngữ",
     "languagesHint": "Nhập mã hoặc tên ngôn ngữ, cách nhau bằng dấu phẩy",
     "workHistory": "Lịch sử công tác và người tham chiếu",
+    "reportedExperienceYears": "Kinh nghiệm tự khai: {{years}} năm",
     "organization": "Nơi từng làm",
     "department": "Khoa/phòng",
     "position": "Vị trí công tác",

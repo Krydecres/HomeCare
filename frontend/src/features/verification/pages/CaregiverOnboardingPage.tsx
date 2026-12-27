@@ -45,6 +45,29 @@ const schema = z.object({
 type FormData = z.infer<typeof schema>;
 type SkillOption = { skillCode: string; name: string; requiresMedical: boolean };
 
+function reportedExperienceYears(items: FormData['workHistory']): string {
+  const currentMonth = new Date().getFullYear() * 12 + new Date().getMonth();
+  const ranges = items
+    .filter((item) => item.organization.trim() && /^\d{4}-\d{2}-\d{2}$/.test(item.fromDate))
+    .map((item) => {
+      const [fromYear, fromMonth] = item.fromDate.split('-').map(Number);
+      const [toYear, toMonth] = item.toDate ? item.toDate.split('-').map(Number) : [0, 0];
+      return {
+        start: fromYear * 12 + fromMonth - 1,
+        end: item.toDate ? Math.min(toYear * 12 + toMonth - 1, currentMonth) : currentMonth,
+      };
+    })
+    .filter((range) => range.start <= range.end)
+    .sort((left, right) => left.start - right.start);
+  let months = 0;
+  let coveredThrough = -1;
+  for (const range of ranges) {
+    months += Math.max(0, range.end - Math.max(range.start, coveredThrough + 1) + 1);
+    coveredThrough = Math.max(coveredThrough, range.end);
+  }
+  return new Intl.NumberFormat('vi-VN', { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(months / 12);
+}
+
 export function CaregiverOnboardingPage() {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
@@ -131,6 +154,7 @@ export function CaregiverOnboardingPage() {
   const caregiverType = useWatch({ control: form.control, name: 'caregiverType' });
   const gender = useWatch({ control: form.control, name: 'gender' });
   const selectedSkills = useWatch({ control: form.control, name: 'skills' });
+  const workHistory = useWatch({ control: form.control, name: 'workHistory' });
   const history = useFieldArray({ control: form.control, name: 'workHistory' });
   useEffect(() => {
     if (profile.data) {
@@ -302,6 +326,9 @@ export function CaregiverOnboardingPage() {
           {step === 1 && (
             <div className="flex flex-col gap-hc-md md:col-span-2">
               <h3 className="m-0 text-hc-subtitle text-hc-text-primary">{t('caregiver.workHistory')}</h3>
+              <p className="m-0 text-hc-body text-hc-text-secondary">
+                {t('caregiver.reportedExperienceYears', { years: reportedExperienceYears(workHistory) })}
+              </p>
               {profile.data?.workHistory
                 ?.filter((item) => item.status === 'VERIFIED')
                 .map((item) => (
