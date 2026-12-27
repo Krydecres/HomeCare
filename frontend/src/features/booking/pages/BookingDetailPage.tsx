@@ -15,6 +15,7 @@ import { HcPageHeader } from '@/shared/ui/navigation/HcPageHeader';
 import { HcErrorState } from '@/shared/ui/states/HcErrorState';
 import { HcLoading } from '@/shared/ui/states/HcLoading';
 import { useCreateTip } from '@/features/payment/api/usePaymentApi';
+import { CustomerCaregiverSelection } from '@/features/dispatch/components/CustomerCaregiverSelection';
 import {
   useAttachPrescription,
   useBookingDetail,
@@ -161,6 +162,10 @@ export function BookingDetailPage() {
           ))}
         </div>
       </section>
+
+      {booking.status === 'CONFIRMED' && booking.shifts.some((shift) => !shift.caregiverId) && (
+        <CustomerCaregiverSelection bookingId={booking.id} />
+      )}
 
       <div className="grid grid-cols-1 gap-hc-lg lg:grid-cols-2">
         <section className="flex flex-col gap-hc-md rounded-hc-sm border border-hc-border bg-hc-surface p-hc-md shadow-hc-card">

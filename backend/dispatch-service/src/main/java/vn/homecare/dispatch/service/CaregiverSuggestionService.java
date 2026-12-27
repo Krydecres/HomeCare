@@ -9,4 +9,6 @@ public interface CaregiverSuggestionService {
     List<CandidateScoreResponse> list(UUID bookingId, UUID customerAccountId);
 
     ShiftOfferResponse select(UUID bookingId, UUID customerAccountId, UUID caregiverId);
+
+    ShiftOfferResponse selectedOffer(UUID bookingId, UUID customerAccountId);
 }

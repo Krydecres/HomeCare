@@ -47,6 +47,7 @@ class DispatchSecurityTest extends DispatchIntegrationTest {
         return Stream.of(
                 arguments("GET", "/api/v1/bookings/{bookingId}/suggested-caregivers"),
                 arguments("POST", "/api/v1/bookings/{bookingId}/selected-caregiver"),
+                arguments("GET", "/api/v1/bookings/{bookingId}/selected-caregiver/offer"),
                 arguments("GET", "/api/v1/dispatch/dashboard"),
                 arguments("GET", "/api/v1/dispatch-queue"),
                 arguments("GET", "/api/v1/dispatch-queue/{shiftId}/candidates"),

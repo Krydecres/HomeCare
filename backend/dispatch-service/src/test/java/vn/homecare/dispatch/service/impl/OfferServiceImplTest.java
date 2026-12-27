@@ -41,6 +41,23 @@ class OfferServiceImplTest {
     }
 
     @Test
+    void returnsLatestSelectedOfferStatusForCustomer() {
+        UUID caregiverId = UUID.randomUUID();
+        DispatchRequest request = new DispatchRequest();
+        request.setId(UUID.randomUUID());
+        request.setSelectedCaregiverId(caregiverId);
+        request.setBookingId(UUID.randomUUID());
+        ShiftOffer offer = new ShiftOffer();
+        offer.setId(UUID.randomUUID());
+        offer.setStatus(vn.homecare.dispatch.entity.OfferStatus.DECLINED);
+        when(offers.findByDispatchRequestIdAndCaregiverId(request.getId(), caregiverId))
+                .thenReturn(Optional.of(offer));
+
+        org.junit.jupiter.api.Assertions.assertEquals(
+                "DECLINED", service.selectedFor(request).status());
+    }
+
+    @Test
     void acceptedOfferPublishesProfileAndAccountIds() {
         UUID caregiverId = UUID.randomUUID(), accountId = UUID.randomUUID();
         UUID offerId = UUID.randomUUID(), requestId = UUID.randomUUID();

@@ -54,6 +54,15 @@ public class CaregiverSuggestionServiceImpl implements CaregiverSuggestionServic
                         && r.getStatus() != DispatchStatus.REPLACED)
                 .min(java.util.Comparator.comparing(DispatchRequest::getStartAt))
                 .orElseThrow(() -> notFound("DISPATCH_REQUEST_NOT_FOUND"));
+        boolean suggested = matchingService.candidatesForBooking(bookingId).stream()
+                .limit(5)
+                .anyMatch(item -> item.caregiverId().equals(caregiverId));
+        if (!suggested) {
+            throw new BusinessException(
+                    HttpStatus.UNPROCESSABLE_CONTENT,
+                    "CAREGIVER_NOT_SUGGESTED",
+                    "Nhân viên không còn trong danh sách gợi ý của ca này.");
+        }
         CandidateResponse candidate = matchingService.candidates(dispatch.getShiftId()).stream()
                 .filter(item -> item.caregiverId().equals(caregiverId))
                 .findFirst()
@@ -62,6 +71,17 @@ public class CaregiverSuggestionServiceImpl implements CaregiverSuggestionServic
                         "CAREGIVER_NOT_ELIGIBLE",
                         "Nhân viên không còn phù hợp với ca này."));
         return offerService.sendSelected(dispatch, candidate);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public ShiftOfferResponse selectedOffer(UUID bookingId, UUID customerAccountId) {
+        requireBookingAccess(bookingId, customerAccountId);
+        DispatchRequest dispatch = dispatchRepository.findByBookingId(bookingId).stream()
+                .filter(r -> r.getSelectedCaregiverId() != null && r.getStatus() != DispatchStatus.CANCELLED)
+                .min(java.util.Comparator.comparing(DispatchRequest::getStartAt))
+                .orElseThrow(() -> notFound("SELECTED_OFFER_NOT_FOUND"));
+        return offerService.selectedFor(dispatch);
     }
 
     private void requireBookingAccess(UUID bookingId, UUID customerAccountId) {
