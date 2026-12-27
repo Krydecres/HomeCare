@@ -483,11 +483,17 @@ export function CaregiverOnboardingPage() {
                       accept=".pdf,.jpg,.jpeg,.png"
                       files={
                         workEvidenceFiles[item.id]
-                          ? [{ name: workEvidenceFiles[item.id].name, sizeBytes: workEvidenceFiles[item.id].size }]
+                          ? [
+                              {
+                                name: workEvidenceFiles[item.id]?.name ?? '',
+                                sizeBytes: workEvidenceFiles[item.id]?.size ?? 0,
+                              },
+                            ]
                           : []
                       }
                       onFilesAdd={(files) => {
-                        if (files[0]) setWorkEvidenceFiles((current) => ({ ...current, [item.id]: files[0] }));
+                        const file = files[0];
+                        if (file) setWorkEvidenceFiles((current) => ({ ...current, [item.id]: file }));
                       }}
                       onFileRemove={() =>
                         setWorkEvidenceFiles((current) => {
@@ -503,13 +509,15 @@ export function CaregiverOnboardingPage() {
                     <HcPrimaryButton
                       disabled={!workEvidenceFiles[item.id] || workEvidenceMutation.isPending}
                       loading={workEvidenceMutation.isPending}
-                      onClick={() =>
-                        workEvidenceMutation.mutate({
-                          historyId: item.id,
-                          file: workEvidenceFiles[item.id],
-                          evidenceType: workEvidenceTypes[item.id] ?? 'EMPLOYMENT_CERTIFICATE',
-                        })
-                      }
+                      onClick={() => {
+                        const file = workEvidenceFiles[item.id];
+                        if (file)
+                          workEvidenceMutation.mutate({
+                            historyId: item.id,
+                            file,
+                            evidenceType: workEvidenceTypes[item.id] ?? 'EMPLOYMENT_CERTIFICATE',
+                          });
+                      }}
                     >
                       {t('caregiver.workEvidenceSave')}
                     </HcPrimaryButton>
