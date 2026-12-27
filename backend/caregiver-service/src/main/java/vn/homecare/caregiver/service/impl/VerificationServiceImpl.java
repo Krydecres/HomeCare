@@ -2,6 +2,8 @@ package vn.homecare.caregiver.service.impl;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -114,8 +116,7 @@ public class VerificationServiceImpl implements VerificationService {
                         c.getCaregiverType().name(),
                         c.getStatus().name(),
                         c.getCreatedAt(),
-                        java.time.Duration.between(c.getCreatedAt(), Instant.now())
-                                .toDays()))
+                        waitingBusinessDays(c.getCreatedAt(), Instant.now())))
                 .toList();
     }
 
@@ -271,6 +272,7 @@ public class VerificationServiceImpl implements VerificationService {
         application.setStatus("PENDING");
         affiliationRepository.save(application);
         audit.record("CAREGIVER_FORWARDED_TO_PARTNER", "Caregiver", caregiverId, "Preliminary checklist passed");
+        publishReviewUpdate(caregiver, "AWAITING_PARTNER_APPROVAL");
         return new VerificationStatusResponse(
                 caregiverId,
                 caregiver.getStatus().name(),
@@ -316,6 +318,17 @@ public class VerificationServiceImpl implements VerificationService {
                         .orElse(false));
         String safeReason = sensitiveDocumentFailed ? "VERIFICATION_DOCUMENT_NOT_CLEAR" : request.reason();
         Map<String, String> reasons = request.itemReasons() == null ? Map.of() : request.itemReasons();
+        if (reasons.isEmpty()
+                || reasons.entrySet().stream()
+                        .anyMatch(entry -> entry.getValue() == null
+                                || entry.getValue().isBlank()
+                                || java.util.Arrays.stream(DocumentType.values())
+                                        .noneMatch(type -> type.name().equals(entry.getKey())))) {
+            throw new BusinessException(
+                    HttpStatus.BAD_REQUEST,
+                    "VERIFICATION_ITEM_REASON_REQUIRED",
+                    "Cần ghi lý do cho từng giấy tờ cần bổ sung.");
+        }
         for (VerificationDocument document : documentRepository.findByCaregiverId(caregiverId)) {
             String reason = reasons.get(document.getDocumentType().name());
             if (reason != null && !reason.isBlank()) {
@@ -331,6 +344,7 @@ public class VerificationServiceImpl implements VerificationService {
             }
         }
         audit.record("CAREGIVER_VERIFICATION_RETURNED", "Caregiver", caregiverId, safeReason);
+        publishReviewUpdate(caregiver, "NEEDS_MORE_INFORMATION");
         return new VerificationStatusResponse(
                 caregiverId, caregiver.getStatus().name(), List.of(safeReason), List.of(), true);
     }
@@ -517,6 +531,17 @@ public class VerificationServiceImpl implements VerificationService {
                         HttpStatus.NOT_FOUND, "CAREGIVER_NOT_FOUND", "Không tìm thấy hồ sơ nhân viên."));
     }
 
+    private void publishReviewUpdate(Caregiver caregiver, String status) {
+        outbox.record(
+                "Caregiver",
+                caregiver.getId(),
+                "caregiver.verification-updated",
+                Map.of(
+                        "caregiverId", caregiver.getId(),
+                        "caregiverAccountId", caregiver.getAccountId(),
+                        "status", status));
+    }
+
     private static CheckType parseCheckType(String value) {
         try {
             return CheckType.valueOf(value.toUpperCase(java.util.Locale.ROOT));
@@ -531,6 +556,18 @@ public class VerificationServiceImpl implements VerificationService {
 
     private static String maskName(String value) {
         return value == null ? "" : value.replaceAll("(\\s+\\S)$", " $1.");
+    }
+
+    static long waitingBusinessDays(Instant submittedAt, Instant now) {
+        ZoneId zone = ZoneId.of("Asia/Ho_Chi_Minh");
+        LocalDate submitted = submittedAt.atZone(zone).toLocalDate();
+        LocalDate today = now.atZone(zone).toLocalDate();
+        if (!today.isAfter(submitted)) return 0;
+        return submitted
+                .plusDays(1)
+                .datesUntil(today.plusDays(1))
+                .filter(day -> day.getDayOfWeek().getValue() <= 5)
+                .count();
     }
 
     private static String maskDocumentNumber(String value) {

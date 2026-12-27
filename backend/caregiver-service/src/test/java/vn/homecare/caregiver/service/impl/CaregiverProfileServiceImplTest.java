@@ -24,7 +24,9 @@ import vn.homecare.caregiver.dto.request.UpdateCaregiverProfileRequest;
 import vn.homecare.caregiver.entity.Caregiver;
 import vn.homecare.caregiver.entity.CaregiverSkill;
 import vn.homecare.caregiver.entity.CaregiverStatus;
+import vn.homecare.caregiver.entity.CheckType;
 import vn.homecare.caregiver.entity.SkillSource;
+import vn.homecare.caregiver.entity.VerificationCheck;
 import vn.homecare.caregiver.entity.WorkHistory;
 import vn.homecare.caregiver.mapper.CaregiverMapper;
 import vn.homecare.caregiver.repository.CaregiverRepository;
@@ -65,6 +67,27 @@ class CaregiverProfileServiceImplTest {
             mock(LookupHasher.class),
             mock(FileStorageService.class),
             "test-bucket");
+
+    @Test
+    void verificationStatusShowsOutstandingChecksAsWellAsDocuments() {
+        UUID accountId = UUID.randomUUID();
+        Caregiver caregiver = new Caregiver();
+        caregiver.setId(UUID.randomUUID());
+        caregiver.setAccountId(accountId);
+        caregiver.setStatus(CaregiverStatus.PENDING_VERIFICATION);
+        when(caregiverRepository.findByAccountId(accountId)).thenReturn(Optional.of(caregiver));
+        when(documentRepository.findByCaregiverId(caregiver.getId())).thenReturn(List.of());
+        VerificationCheck ekyc = new VerificationCheck();
+        ekyc.setCheckType(CheckType.EKYC);
+        ekyc.setResult("PASS");
+        when(checkRepository.findByCaregiverId(caregiver.getId())).thenReturn(List.of(ekyc));
+
+        var status = service.getVerificationStatus(accountId);
+
+        assertTrue(status.missingItems().contains("IDENTITY_FRONT"));
+        assertTrue(status.missingItems().contains("BANK_ACCOUNT"));
+        assertTrue(!status.missingItems().contains("EKYC"));
+    }
 
     @Test
     void revokedCaregiverCannotRestartEkycToClearPermanentBan() {

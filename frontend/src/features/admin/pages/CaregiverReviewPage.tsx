@@ -59,6 +59,7 @@ export function CaregiverReviewPage() {
   const qc = useQueryClient();
   const [selected, setSelected] = useState<QueueItem | null>(null);
   const [reason, setReason] = useState('');
+  const [itemReasons, setItemReasons] = useState<Record<string, string>>({});
   const [suspendedCaregiverId, setSuspendedCaregiverId] = useState('');
   const [suspensionReasonCode, setSuspensionReasonCode] = useState('SERIOUS_INCIDENT');
   const [suspensionReason, setSuspensionReason] = useState('');
@@ -117,10 +118,12 @@ export function CaregiverReviewPage() {
     mutationFn: ({ id, approve }: { id: string; approve: boolean }) =>
       caregiverApi.post(
         approve ? `/api/v1/admin/verifications/${id}/forward` : `/api/v1/admin/verifications/${id}/reject`,
-        approve ? undefined : { reason, itemReasons: {} },
+        approve ? undefined : { reason, itemReasons },
       ),
     onSuccess: async () => {
       setSelected(null);
+      setReason('');
+      setItemReasons({});
       await qc.invalidateQueries({ queryKey: ['admin', 'caregiver-verification'] });
     },
   });
@@ -323,14 +326,21 @@ export function CaregiverReviewPage() {
             <button
               key={item.caregiverId}
               type="button"
-              onClick={() => setSelected(item)}
+              onClick={() => {
+                setSelected(item);
+                setItemReasons({});
+                setReason('');
+              }}
               className="flex min-h-hc-touch flex-wrap items-center justify-between gap-hc-sm rounded-hc-sm border border-hc-border bg-hc-surface p-hc-md text-left hover:border-hc-primary"
             >
               <span className="text-hc-subtitle">{item.displayName}</span>
               <span className="text-hc-caption text-hc-text-secondary">
-                {item.caregiverType} · {item.waitingBusinessDays}
+                {item.caregiverType} · {t('caregiver.waitingBusinessDays', { count: item.waitingBusinessDays })}
               </span>
-              <HcStatusBadge label={item.status} tone="warning" />
+              <HcStatusBadge
+                label={item.waitingBusinessDays > 3 ? t('caregiver.reviewOverdue') : item.status}
+                tone={item.waitingBusinessDays > 3 ? 'danger' : 'warning'}
+              />
             </button>
           ))}
         </div>
@@ -422,15 +432,29 @@ export function CaregiverReviewPage() {
                 onChange={(event) => setReason(event.target.value)}
                 multiline
               />
+              {detail.data.documents.map((document) => (
+                <HcTextField
+                  key={document.docType}
+                  label={t('caregiver.itemRejectReason', { item: document.docType })}
+                  value={itemReasons[document.docType] ?? ''}
+                  onChange={(event) =>
+                    setItemReasons((current) => ({ ...current, [document.docType]: event.target.value }))
+                  }
+                  multiline
+                />
+              ))}
               <div className="flex flex-wrap justify-end gap-hc-sm">
                 <HcSecondaryButton
-                  disabled={!reason.trim() || decision.isPending}
+                  disabled={
+                    !reason.trim() || !Object.values(itemReasons).some((value) => value.trim()) || decision.isPending
+                  }
                   onClick={() => decision.mutate({ id: selected.caregiverId, approve: false })}
                 >
                   {t('caregiver.reject')}
                 </HcSecondaryButton>
                 <HcPrimaryButton
                   loading={decision.isPending}
+                  disabled={detail.data.checklist.length > 0 || decision.isPending}
                   onClick={() => decision.mutate({ id: selected.caregiverId, approve: true })}
                 >
                   {t('caregiver.approve')}

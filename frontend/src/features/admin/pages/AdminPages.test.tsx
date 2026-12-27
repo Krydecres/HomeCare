@@ -19,6 +19,52 @@ afterEach(() => server.resetHandlers());
 afterAll(() => server.close());
 
 describe('CaregiverReviewPage (WF-A-02)', () => {
+  it('shows business-day wait and requires an item reason before returning a profile', async () => {
+    let rejection: Record<string, unknown> | undefined;
+    server.use(
+      http.get('*/api/v1/admin/interviews', () => HttpResponse.json([])),
+      http.get('*/api/v1/admin/verifications', () =>
+        HttpResponse.json([
+          {
+            caregiverId: 'cg-2',
+            displayName: 'Nguyễn Thị B',
+            caregiverType: 'HOME_CARE',
+            status: 'PENDING_VERIFICATION',
+            waitingBusinessDays: 4,
+          },
+        ]),
+      ),
+      http.get('*/api/v1/admin/verifications/cg-2', () =>
+        HttpResponse.json({
+          profile: {},
+          documents: [{ docType: 'IDENTITY_FRONT', status: 'PENDING' }],
+          checks: [],
+          checklist: ['IDENTITY_FRONT'],
+        }),
+      ),
+      http.post('*/api/v1/admin/verifications/cg-2/reject', async ({ request }) => {
+        rejection = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json({});
+      }),
+    );
+    const user = userEvent.setup();
+    renderRoute('/admin/caregiver-review');
+    await user.click(await screen.findByRole('button', { name: /Nguyễn Thị B/ }));
+    expect(screen.getByText('Quá hạn kiểm tra')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Chuyển duyệt' })).toBeDisabled();
+    await user.type(screen.getByLabelText('Lý do từ chối'), 'Cần bổ sung');
+    const reject = screen.getByRole('button', { name: 'Từ chối' });
+    expect(reject).toBeDisabled();
+    await user.type(screen.getByLabelText('Lý do cần bổ sung: IDENTITY_FRONT'), 'Ảnh chưa rõ');
+    await user.click(reject);
+    await waitFor(() =>
+      expect(rejection).toMatchObject({
+        reason: 'Cần bổ sung',
+        itemReasons: { IDENTITY_FRONT: 'Ảnh chưa rõ' },
+      }),
+    );
+  });
+
   it('sends a permanent revocation with a required reason and no expiry', async () => {
     const caregiverId = '11110000-0000-7000-8000-000000000004';
     let body: Record<string, unknown> | undefined;
