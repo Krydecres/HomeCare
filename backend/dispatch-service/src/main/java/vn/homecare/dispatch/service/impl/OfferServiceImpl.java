@@ -103,7 +103,9 @@ public class OfferServiceImpl implements OfferService {
         BookingShiftView shift = bookingShiftClient.getShift(request.getShiftId());
         if (shift.careRecipientId() == null) {
             throw new BusinessException(
-                    HttpStatus.SERVICE_UNAVAILABLE, "CARE_RECIPIENT_MISSING", "Thiếu hồ sơ người được chăm sóc của ca.");
+                    HttpStatus.SERVICE_UNAVAILABLE,
+                    "CARE_RECIPIENT_MISSING",
+                    "Thiếu hồ sơ người được chăm sóc của ca.");
         }
         workLimitService.reserve(caregiverId, request.getShiftId(), request.getStartAt(), request.getEndAt());
         offer.setStatus(OfferStatus.ACCEPTED);
