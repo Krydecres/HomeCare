@@ -204,6 +204,17 @@ public class OfferServiceImpl implements OfferService {
         return send(request, candidate, Instant.now().plus(java.time.Duration.ofMinutes(10)));
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public ShiftOfferResponse selectedFor(DispatchRequest request) {
+        UUID caregiverId = request.getSelectedCaregiverId();
+        if (caregiverId == null) throw notFound("SELECTED_OFFER_NOT_FOUND");
+        ShiftOffer offer = offerRepository
+                .findByDispatchRequestIdAndCaregiverId(request.getId(), caregiverId)
+                .orElseThrow(() -> notFound("SELECTED_OFFER_NOT_FOUND"));
+        return response(offer, request);
+    }
+
     private static ShiftOfferResponse response(ShiftOffer offer, DispatchRequest request) {
         return new ShiftOfferResponse(
                 offer.getId(),

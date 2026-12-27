@@ -7,6 +7,18 @@
     "closeMenu": "Đóng menu",
     "mainNavigation": "Điều hướng chính"
   },
+  "customerSelection": {
+    "title": "Chọn nhân viên phù hợp",
+    "waiting": "Đang chờ nhân viên phản hồi lời mời đến {{time}}.",
+    "accepted": "Nhân viên đã nhận ca.",
+    "retry": "Nhân viên đã từ chối hoặc lời mời hết hạn. Bạn có thể chọn người khác hoặc để hệ thống tự ghép.",
+    "autoMatch": "Để hệ thống tự ghép",
+    "automaticMatching": "Hệ thống đang tiếp tục tìm nhân viên cho ca của bạn.",
+    "failed": "Không thể gửi lời mời. Vui lòng thử lại.",
+    "empty": "Chưa có nhân viên phù hợp. Hệ thống đang tiếp tục tìm.",
+    "rating": "Đánh giá {{rating}} · Cách khoảng {{distance}} km",
+    "choose": "Chọn nhân viên này"
+  },
   "splash": {
     "title": "Chăm sóc người thân tại nhà, an tâm mỗi ngày",
     "subtitle": "Người cao tuổi, người bệnh, mẹ và bé – nhân viên thuộc bệnh viện đối tác, đã được xác minh.",

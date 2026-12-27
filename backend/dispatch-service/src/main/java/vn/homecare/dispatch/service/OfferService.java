@@ -20,4 +20,6 @@ public interface OfferService {
     boolean hasActiveOffer(UUID dispatchRequestId, UUID caregiverId);
 
     ShiftOfferResponse sendSelected(DispatchRequest request, CandidateResponse candidate);
+
+    ShiftOfferResponse selectedFor(DispatchRequest request);
 }
