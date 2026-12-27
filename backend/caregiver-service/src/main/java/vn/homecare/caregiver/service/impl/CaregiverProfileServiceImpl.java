@@ -24,6 +24,7 @@ import vn.homecare.caregiver.dto.response.EkycResultResponse;
 import vn.homecare.caregiver.dto.response.ReputationResponse;
 import vn.homecare.caregiver.dto.response.VerificationDocumentResponse;
 import vn.homecare.caregiver.dto.response.VerificationStatusResponse;
+import vn.homecare.caregiver.dto.response.WorkHistoryResponse;
 import vn.homecare.caregiver.entity.Caregiver;
 import vn.homecare.caregiver.entity.CaregiverSkill;
 import vn.homecare.caregiver.entity.CaregiverStatus;
@@ -179,21 +180,24 @@ public class CaregiverProfileServiceImpl implements vn.homecare.caregiver.servic
         }
         if (request.workHistory() != null) {
             List<WorkHistory> existingHistory = workHistoryRepository.findByCaregiverId(saved.getId());
-            workHistoryRepository.deleteAll(existingHistory.stream()
-                    .filter(history -> "SELF_REPORTED".equals(history.getVerified()))
-                    .toList());
+            java.util.Set<UUID> retained = new java.util.HashSet<>();
             for (var item : request.workHistory()) {
-                if (existingHistory.stream()
-                        .anyMatch(history -> !"SELF_REPORTED".equals(history.getVerified())
-                                && history.getOrganization()
-                                        .equals(item.organization().strip())
-                                && history.getFromDate().equals(item.fromDate()))) continue;
                 if (item.toDate() != null && item.toDate().isBefore(item.fromDate()))
                     throw new BusinessException(
                             HttpStatus.BAD_REQUEST,
                             "WORK_HISTORY_DATE_INVALID",
                             "Ngày kết thúc phải sau ngày bắt đầu.");
-                WorkHistory history = new WorkHistory();
+                WorkHistory history = existingHistory.stream()
+                        .filter(previous -> item.id() != null
+                                ? previous.getId().equals(item.id())
+                                : previous.getOrganization()
+                                                .equals(item.organization().strip())
+                                        && previous.getFromDate().equals(item.fromDate()))
+                        .findFirst()
+                        .orElseGet(WorkHistory::new);
+                if (!"SELF_REPORTED".equals(history.getVerified())) {
+                    continue;
+                }
                 history.setCaregiverId(saved.getId());
                 history.setOrganization(item.organization().strip());
                 history.setDepartment(item.department());
@@ -204,16 +208,74 @@ public class CaregiverProfileServiceImpl implements vn.homecare.caregiver.servic
                 history.setReferenceOneName(blankToNull(item.referenceOneName()));
                 history.setReferenceOnePhone(blankToNull(item.referenceOnePhone()));
                 history.setReferenceOneTitle(blankToNull(item.referenceOneTitle()));
+                history.setReferenceOneRelation(blankToNull(item.referenceOneRelation()));
                 history.setReferenceTwoName(blankToNull(item.referenceTwoName()));
                 history.setReferenceTwoPhone(blankToNull(item.referenceTwoPhone()));
                 history.setReferenceTwoTitle(blankToNull(item.referenceTwoTitle()));
+                history.setReferenceTwoRelation(blankToNull(item.referenceTwoRelation()));
+                if (history.getId() != null) retained.add(history.getId());
                 workHistoryRepository.save(history);
             }
+            workHistoryRepository.deleteAll(existingHistory.stream()
+                    .filter(history -> "SELF_REPORTED".equals(history.getVerified()))
+                    .filter(history -> !retained.contains(history.getId()))
+                    .toList());
         }
         return caregiverMapper.toProfile(
                 saved,
                 skillRepository.findByCaregiverId(saved.getId()),
                 workHistoryRepository.findByCaregiverId(saved.getId()));
+    }
+
+    @Override
+    @Transactional
+    public WorkHistoryResponse uploadWorkHistoryEvidence(
+            UUID accountId, UUID workHistoryId, String evidenceType, MultipartFile file) {
+        Caregiver caregiver = requireByAccount(accountId);
+        WorkHistory history = workHistoryRepository
+                .findById(workHistoryId)
+                .filter(item -> item.getCaregiverId().equals(caregiver.getId()))
+                .orElseThrow(() -> notFound("WORK_HISTORY_NOT_FOUND"));
+        if ("VERIFIED".equals(history.getVerified())) {
+            throw new BusinessException(
+                    HttpStatus.CONFLICT, "VERIFIED_HISTORY_LOCKED", "Kinh nghiệm đã xác minh không thể tự sửa.");
+        }
+        if (!List.of("EMPLOYMENT_CERTIFICATE", "LABOR_CONTRACT", "SOCIAL_INSURANCE_BOOK")
+                .contains(evidenceType)) {
+            throw new BusinessException(
+                    HttpStatus.BAD_REQUEST, "WORK_EVIDENCE_TYPE_INVALID", "Loại giấy tờ công tác không hợp lệ.");
+        }
+        if (file == null || file.isEmpty() || file.getSize() > 10L * 1024 * 1024) {
+            throw new BusinessException(
+                    HttpStatus.BAD_REQUEST, "DOCUMENT_FILE_INVALID", "Tệp phải có nội dung và không quá 10 MB.");
+        }
+        String contentType = file.getContentType();
+        if (!List.of("application/pdf", "image/jpeg", "image/png").contains(contentType)) {
+            throw new BusinessException(
+                    HttpStatus.UNSUPPORTED_MEDIA_TYPE,
+                    "DOCUMENT_FILE_TYPE_INVALID",
+                    "Chỉ nhận tệp PDF, JPEG hoặc PNG.");
+        }
+        String extension = switch (contentType) {
+            case "application/pdf" -> ".pdf";
+            case "image/png" -> ".png";
+            default -> ".jpg";
+        };
+        String fileKey = "caregivers/" + caregiver.getId() + "/work-histories/" + workHistoryId + "/"
+                + UuidV7.next(java.time.Instant.now()) + extension;
+        try {
+            fileStorage.put(privateBucket, fileKey, file.getBytes(), contentType);
+        } catch (IOException ex) {
+            throw new BusinessException(
+                    HttpStatus.BAD_GATEWAY, "DOCUMENT_STORAGE_FAILED", "Chưa lưu được giấy tờ. Vui lòng thử lại.");
+        }
+        history.setDocumentKey(fileKey);
+        history.setEvidenceType(evidenceType);
+        history.setVerified("SELF_REPORTED");
+        history.setReferenceReview(null);
+        history.setReviewedBy(null);
+        history.setReviewedAt(null);
+        return caregiverMapper.toWorkHistoryResponse(workHistoryRepository.save(history));
     }
 
     @Override
@@ -429,15 +491,7 @@ public class CaregiverProfileServiceImpl implements vn.homecare.caregiver.servic
         if (documentRepository.existsByCaregiverIdAndDocumentTypeAndStatus(
                 caregiverId, DocumentType.CRIMINAL_RECORD, DocumentStatus.VERIFIED))
             badges.add("CRIMINAL_RECORD_CLEAR");
-        long verifiedMonths = workHistoryRepository.findByCaregiverId(caregiverId).stream()
-                .filter(history -> "VERIFIED".equals(history.getVerified()))
-                .filter(history -> history.getFromDate() != null)
-                .mapToLong(history -> Math.max(
-                        0,
-                        ChronoUnit.MONTHS.between(
-                                history.getFromDate(),
-                                history.getToDate() == null ? LocalDate.now() : history.getToDate())))
-                .sum();
+        long verifiedMonths = verifiedMonths(workHistoryRepository.findByCaregiverId(caregiverId));
         long verifiedYears = verifiedMonths / 12;
         if (verifiedMonths > 0) badges.add("EXPERIENCE_VERIFIED:" + verifiedYears);
         String fullName = caregiver.getFullName();
@@ -486,11 +540,7 @@ public class CaregiverProfileServiceImpl implements vn.homecare.caregiver.servic
     @Transactional(readOnly = true)
     public ReputationResponse getReputation(UUID accountId) {
         Caregiver caregiver = requireByAccount(accountId);
-        long verifiedMonths = workHistoryRepository.findByCaregiverId(caregiver.getId()).stream()
-                .filter(h -> "VERIFIED".equals(h.getVerified()))
-                .mapToLong(h -> ChronoUnit.MONTHS.between(
-                        h.getFromDate(), h.getToDate() == null ? LocalDate.now() : h.getToDate()))
-                .sum();
+        long verifiedMonths = verifiedMonths(workHistoryRepository.findByCaregiverId(caregiver.getId()));
         return new ReputationResponse(
                 caregiver.getId(),
                 caregiver.getReputationScore(),
@@ -499,6 +549,35 @@ public class CaregiverProfileServiceImpl implements vn.homecare.caregiver.servic
                 caregiver.getCompletedShiftCount(),
                 verifiedMonths,
                 caregiver.isProbation());
+    }
+
+    private static long verifiedMonths(List<WorkHistory> histories) {
+        LocalDate today = LocalDate.now();
+        var periods = histories.stream()
+                .filter(history -> "VERIFIED".equals(history.getVerified()) && history.getFromDate() != null)
+                .map(history -> new LocalDate[] {
+                    history.getFromDate(), history.getToDate() == null ? today : history.getToDate()
+                })
+                .filter(period -> period[1].isAfter(period[0]))
+                .sorted(java.util.Comparator.comparing(period -> period[0]))
+                .toList();
+        long months = 0;
+        LocalDate start = null;
+        LocalDate end = null;
+        for (LocalDate[] period : periods) {
+            if (start == null) {
+                start = period[0];
+                end = period[1];
+            } else if (period[0].isAfter(end)) {
+                months += ChronoUnit.MONTHS.between(start, end);
+                start = period[0];
+                end = period[1];
+            } else if (period[1].isAfter(end)) {
+                end = period[1];
+            }
+        }
+        if (start != null) months += ChronoUnit.MONTHS.between(start, end);
+        return months;
     }
 
     private Caregiver requireByAccount(UUID accountId) {

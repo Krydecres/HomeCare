@@ -86,6 +86,7 @@ class CaregiverSecurityTest extends CaregiverIntegrationTest {
                 arguments("GET", "/api/v1/admin/verifications"),
                 arguments("GET", "/api/v1/admin/verifications/{caregiverId}"),
                 arguments("POST", "/api/v1/admin/verifications/{caregiverId}/checks"),
+                arguments("POST", "/api/v1/admin/verifications/{caregiverId}/work-histories/{workHistoryId}/review"),
                 arguments("POST", "/api/v1/admin/verifications/{caregiverId}/forward"),
                 arguments("POST", "/api/v1/admin/verifications/{caregiverId}/reject"),
                 arguments("PUT", "/api/v1/caregivers/me/availability"),
@@ -102,6 +103,7 @@ class CaregiverSecurityTest extends CaregiverIntegrationTest {
                 arguments("GET", "/api/v1/caregivers/me/profile"),
                 arguments("PUT", "/api/v1/caregivers/me/profile"),
                 arguments("POST", "/api/v1/caregivers/me/documents"),
+                arguments("POST", "/api/v1/caregivers/me/work-histories/{workHistoryId}/evidence"),
                 arguments("POST", "/api/v1/caregivers/me/ekyc"),
                 arguments("GET", "/api/v1/caregivers/me/verification"),
                 arguments("GET", "/api/v1/caregivers/{caregiverId}/public-profile"),
@@ -139,10 +141,11 @@ class CaregiverSecurityTest extends CaregiverIntegrationTest {
     @MethodSource("restrictedEndpoints")
     void wrongRoleGets403(String method, String path) throws Exception {
         String uri = path.replaceAll("\\{[^/]+\\}", UUID.randomUUID().toString());
-        if (path.endsWith("/me/documents")) {
+        if (path.endsWith("/me/documents") || path.endsWith("/evidence")) {
             mvc.perform(multipart(uri)
                             .file(new MockMultipartFile("file", "test.pdf", "application/pdf", new byte[] {1}))
                             .file(new MockMultipartFile("docType", "", "text/plain", "PRACTICE_LICENSE".getBytes()))
+                            .file(new MockMultipartFile("evidenceType", "", "text/plain", "LABOR_CONTRACT".getBytes()))
                             .with(jwt().authorities(new SimpleGrantedAuthority("ROLE_ELDER"))))
                     .andExpect(status().isForbidden());
             return;

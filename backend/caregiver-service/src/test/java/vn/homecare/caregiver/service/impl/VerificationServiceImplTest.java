@@ -20,6 +20,7 @@ import org.junit.jupiter.api.Test;
 import vn.homecare.caregiver.client.IdentityRoleClient;
 import vn.homecare.caregiver.dto.request.RecordCheckRequest;
 import vn.homecare.caregiver.dto.request.RejectVerificationRequest;
+import vn.homecare.caregiver.dto.request.ReviewWorkHistoryRequest;
 import vn.homecare.caregiver.entity.Caregiver;
 import vn.homecare.caregiver.entity.CaregiverStatus;
 import vn.homecare.caregiver.entity.CaregiverSuspension;
@@ -31,6 +32,7 @@ import vn.homecare.caregiver.entity.TrainingCourse;
 import vn.homecare.caregiver.entity.TrainingProgress;
 import vn.homecare.caregiver.entity.VerificationCheck;
 import vn.homecare.caregiver.entity.VerificationDocument;
+import vn.homecare.caregiver.entity.WorkHistory;
 import vn.homecare.caregiver.mapper.CaregiverMapper;
 import vn.homecare.caregiver.repository.CaregiverRepository;
 import vn.homecare.caregiver.repository.CaregiverSkillRepository;
@@ -54,6 +56,8 @@ class VerificationServiceImplTest {
     private final TrainingProgressRepository progress = mock(TrainingProgressRepository.class);
     private final CaregiverSuspensionRepository suspensions = mock(CaregiverSuspensionRepository.class);
     private final StaffAffiliationRepository affiliations = mock(StaffAffiliationRepository.class);
+    private final vn.homecare.caregiver.repository.WorkHistoryRepository workHistories =
+            mock(vn.homecare.caregiver.repository.WorkHistoryRepository.class);
     private final IdentityRoleClient identityRoles = mock(IdentityRoleClient.class);
     private final OutboxEventRecorder outbox = mock(OutboxEventRecorder.class);
     private final VerificationServiceImpl service = new VerificationServiceImpl(
@@ -68,7 +72,7 @@ class VerificationServiceImplTest {
             suspensions,
             mock(FileStorageService.class),
             "private-bucket",
-            mock(vn.homecare.caregiver.repository.WorkHistoryRepository.class),
+            workHistories,
             affiliations,
             courses,
             progress);
@@ -371,5 +375,62 @@ class VerificationServiceImplTest {
         when(courses.findByActiveTrueOrderByCourseCodeAscCourseVersionDesc()).thenReturn(List.of());
 
         assertFalse(service.hasCompletedActiveTraining(UUID.randomUUID()));
+    }
+
+    @Test
+    void verifiesOneWorkplaceOnlyWithEvidenceAndConfirmedReference() {
+        UUID caregiverId = UUID.randomUUID();
+        UUID historyId = UUID.randomUUID();
+        UUID adminId = UUID.randomUUID();
+        Caregiver caregiver = new Caregiver();
+        caregiver.setId(caregiverId);
+        caregiver.setAccountId(UUID.randomUUID());
+        when(caregivers.findById(caregiverId)).thenReturn(Optional.of(caregiver));
+        WorkHistory history = new WorkHistory();
+        history.setId(historyId);
+        history.setCaregiverId(caregiverId);
+        history.setDocumentKey("private/evidence.pdf");
+        history.setReferenceOneName("Ref One");
+        history.setReferenceOnePhone("0900000001");
+        when(workHistories.findById(historyId)).thenReturn(Optional.of(history));
+        when(workHistories.save(history)).thenReturn(history);
+        var confirmed = new ReviewWorkHistoryRequest.ReferenceCall("CONFIRMED", true, true, false, false);
+        var unreachable = new ReviewWorkHistoryRequest.ReferenceCall("UNREACHABLE", null, null, null, null);
+
+        var response = service.reviewWorkHistory(
+                caregiverId,
+                historyId,
+                adminId,
+                new ReviewWorkHistoryRequest("VERIFIED", true, confirmed, unreachable));
+
+        assertEquals("VERIFIED", response.status());
+        assertEquals(adminId, history.getReviewedBy());
+        assertTrue(history.getReferenceReview().contains("employmentDatesConfirmed"));
+        verify(audit).record("CAREGIVER_WORK_HISTORY_REVIEWED", "WorkHistory", historyId, "VERIFIED");
+    }
+
+    @Test
+    void rejectsVerificationWithoutEvidenceOrConfirmedReference() {
+        UUID caregiverId = UUID.randomUUID();
+        UUID historyId = UUID.randomUUID();
+        Caregiver caregiver = new Caregiver();
+        caregiver.setId(caregiverId);
+        caregiver.setAccountId(UUID.randomUUID());
+        when(caregivers.findById(caregiverId)).thenReturn(Optional.of(caregiver));
+        WorkHistory history = new WorkHistory();
+        history.setId(historyId);
+        history.setCaregiverId(caregiverId);
+        when(workHistories.findById(historyId)).thenReturn(Optional.of(history));
+        var confirmed = new ReviewWorkHistoryRequest.ReferenceCall("CONFIRMED", true, true, true, true);
+        var unreachable = new ReviewWorkHistoryRequest.ReferenceCall("UNREACHABLE", null, null, null, null);
+
+        BusinessException error = assertThrows(
+                BusinessException.class,
+                () -> service.reviewWorkHistory(
+                        caregiverId,
+                        historyId,
+                        UUID.randomUUID(),
+                        new ReviewWorkHistoryRequest("VERIFIED", true, confirmed, unreachable)));
+        assertEquals("WORK_HISTORY_EVIDENCE_INCOMPLETE", error.getErrorCode());
     }
 }

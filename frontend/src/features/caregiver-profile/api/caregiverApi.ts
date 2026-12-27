@@ -34,6 +34,7 @@ export type CaregiverProfile = {
   skillSources?: Record<string, string>;
   languages?: string[];
   workHistory?: Array<{
+    id: string;
     organization: string;
     department?: string;
     position?: string;
@@ -42,10 +43,13 @@ export type CaregiverProfile = {
     referenceOneName?: string;
     referenceOnePhone?: string;
     referenceOneTitle?: string;
+    referenceOneRelation?: string;
     referenceTwoName?: string;
     referenceTwoPhone?: string;
     referenceTwoTitle?: string;
+    referenceTwoRelation?: string;
     status?: string;
+    hasEvidence?: boolean;
   }>;
 };
 

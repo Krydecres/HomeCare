@@ -14,12 +14,14 @@ import org.springframework.transaction.annotation.Transactional;
 import vn.homecare.caregiver.client.IdentityRoleClient;
 import vn.homecare.caregiver.dto.request.RecordCheckRequest;
 import vn.homecare.caregiver.dto.request.RejectVerificationRequest;
+import vn.homecare.caregiver.dto.request.ReviewWorkHistoryRequest;
 import vn.homecare.caregiver.dto.request.VerificationQueueRequest;
 import vn.homecare.caregiver.dto.response.VerificationCheckResponse;
 import vn.homecare.caregiver.dto.response.VerificationDetailResponse;
 import vn.homecare.caregiver.dto.response.VerificationDocumentResponse;
 import vn.homecare.caregiver.dto.response.VerificationQueueItemResponse;
 import vn.homecare.caregiver.dto.response.VerificationStatusResponse;
+import vn.homecare.caregiver.dto.response.WorkHistoryReviewResponse;
 import vn.homecare.caregiver.entity.Caregiver;
 import vn.homecare.caregiver.entity.CaregiverStatus;
 import vn.homecare.caregiver.entity.CaregiverType;
@@ -29,6 +31,7 @@ import vn.homecare.caregiver.entity.DocumentType;
 import vn.homecare.caregiver.entity.StaffAffiliation;
 import vn.homecare.caregiver.entity.VerificationCheck;
 import vn.homecare.caregiver.entity.VerificationDocument;
+import vn.homecare.caregiver.entity.WorkHistory;
 import vn.homecare.caregiver.mapper.CaregiverMapper;
 import vn.homecare.caregiver.repository.CaregiverRepository;
 import vn.homecare.caregiver.repository.CaregiverSkillRepository;
@@ -160,7 +163,126 @@ public class VerificationServiceImpl implements VerificationService {
                         workHistoryRepository.findByCaregiverId(caregiverId)),
                 docs,
                 checks,
-                checklist(caregiver, docs, checks));
+                checklist(caregiver, docs, checks),
+                workHistoryRepository.findByCaregiverId(caregiverId).stream()
+                        .map(this::workHistoryReviewResponse)
+                        .toList());
+    }
+
+    @Override
+    @Transactional
+    public WorkHistoryReviewResponse reviewWorkHistory(
+            UUID caregiverId, UUID workHistoryId, UUID adminId, ReviewWorkHistoryRequest request) {
+        Caregiver caregiver = requireCaregiver(caregiverId);
+        if (caregiver.getAccountId().equals(adminId)) {
+            throw new BusinessException(
+                    HttpStatus.FORBIDDEN, "SELF_REVIEW_FORBIDDEN", "Không được tự kiểm tra hồ sơ của chính mình.");
+        }
+        WorkHistory history = workHistoryRepository
+                .findById(workHistoryId)
+                .filter(item -> item.getCaregiverId().equals(caregiverId))
+                .orElseThrow(() -> new BusinessException(
+                        HttpStatus.NOT_FOUND, "WORK_HISTORY_NOT_FOUND", "Không tìm thấy kinh nghiệm công tác."));
+        if (request == null
+                || request.result() == null
+                || !List.of("VERIFIED", "UNVERIFIABLE").contains(request.result())
+                || request.evidenceValid() == null
+                || !validReferenceCall(request.firstReference())
+                || !validReferenceCall(request.secondReference())) {
+            throw new BusinessException(
+                    HttpStatus.BAD_REQUEST, "REFERENCE_REVIEW_INVALID", "Cần ghi đủ kết quả theo mẫu bốn câu.");
+        }
+        boolean confirmed = (hasReferenceContact(history.getReferenceOneName(), history.getReferenceOnePhone())
+                        && confirmsWork(request.firstReference()))
+                || (hasReferenceContact(history.getReferenceTwoName(), history.getReferenceTwoPhone())
+                        && confirmsWork(request.secondReference()));
+        if ("VERIFIED".equals(request.result())
+                && (history.getDocumentKey() == null || !request.evidenceValid() || !confirmed)) {
+            throw new BusinessException(
+                    HttpStatus.UNPROCESSABLE_CONTENT,
+                    "WORK_HISTORY_EVIDENCE_INCOMPLETE",
+                    "Cần giấy tờ hợp lệ và ít nhất một người xác nhận thời gian, vị trí.");
+        }
+        if ("UNVERIFIABLE".equals(request.result())
+                && history.getDocumentKey() != null
+                && request.evidenceValid()
+                && confirmed) {
+            throw new BusinessException(
+                    HttpStatus.BAD_REQUEST,
+                    "WORK_HISTORY_RESULT_MISMATCH",
+                    "Kết quả không khớp với giấy tờ và cuộc gọi tham chiếu.");
+        }
+        try {
+            history.setReferenceReview(new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(request));
+        } catch (com.fasterxml.jackson.core.JsonProcessingException ex) {
+            throw new BusinessException(
+                    HttpStatus.BAD_REQUEST, "REFERENCE_REVIEW_INVALID", "Không đọc được kết quả tham chiếu.");
+        }
+        history.setVerified(request.result());
+        history.setReviewedBy(adminId);
+        history.setReviewedAt(Instant.now());
+        WorkHistory saved = workHistoryRepository.save(history);
+        audit.record("CAREGIVER_WORK_HISTORY_REVIEWED", "WorkHistory", saved.getId(), request.result());
+        return workHistoryReviewResponse(saved);
+    }
+
+    private static boolean validReferenceCall(ReviewWorkHistoryRequest.ReferenceCall call) {
+        if (call == null
+                || call.outcome() == null
+                || !List.of("CONFIRMED", "NOT_CONFIRMED", "UNREACHABLE").contains(call.outcome())) return false;
+        if ("UNREACHABLE".equals(call.outcome())) return true;
+        return call.employmentDatesConfirmed() != null
+                && call.positionConfirmed() != null
+                && call.dutiesConfirmed() != null
+                && call.wouldRehire() != null;
+    }
+
+    private static boolean confirmsWork(ReviewWorkHistoryRequest.ReferenceCall call) {
+        return "CONFIRMED".equals(call.outcome())
+                && Boolean.TRUE.equals(call.employmentDatesConfirmed())
+                && Boolean.TRUE.equals(call.positionConfirmed());
+    }
+
+    private static boolean hasReferenceContact(String name, String phone) {
+        return name != null && !name.isBlank() && phone != null && !phone.isBlank();
+    }
+
+    private WorkHistoryReviewResponse workHistoryReviewResponse(WorkHistory history) {
+        ReviewWorkHistoryRequest review = null;
+        if (history.getReferenceReview() != null) {
+            try {
+                review = new com.fasterxml.jackson.databind.ObjectMapper()
+                        .readValue(history.getReferenceReview(), ReviewWorkHistoryRequest.class);
+            } catch (com.fasterxml.jackson.core.JsonProcessingException ex) {
+                throw new BusinessException(
+                        HttpStatus.INTERNAL_SERVER_ERROR,
+                        "REFERENCE_REVIEW_UNREADABLE",
+                        "Không đọc được kết quả tham chiếu đã lưu.");
+            }
+        }
+        String evidenceUrl = history.getDocumentKey() == null
+                ? null
+                : fileStorage.presignedGetUrl(privateBucket, history.getDocumentKey(), Duration.ofMinutes(10));
+        return new WorkHistoryReviewResponse(
+                history.getId(),
+                history.getOrganization(),
+                history.getPosition(),
+                history.getFromDate(),
+                history.getToDate(),
+                history.getVerified(),
+                history.getEvidenceType(),
+                evidenceUrl,
+                history.getReferenceOneName(),
+                history.getReferenceOnePhone(),
+                history.getReferenceOneTitle(),
+                history.getReferenceOneRelation(),
+                history.getReferenceTwoName(),
+                history.getReferenceTwoPhone(),
+                history.getReferenceTwoTitle(),
+                history.getReferenceTwoRelation(),
+                review,
+                history.getReviewedBy(),
+                history.getReviewedAt());
     }
 
     @Override
@@ -177,6 +299,15 @@ public class VerificationServiceImpl implements VerificationService {
                 && !result.equals("FAIL")) {
             throw new BusinessException(
                     HttpStatus.BAD_REQUEST, "CHECK_RESULT_INVALID", "Kết quả kiểm tra phải là PASS hoặc FAIL.");
+        }
+        if (type == CheckType.EXPERIENCE
+                && isPositive(result)
+                && workHistoryRepository.findByCaregiverId(caregiverId).stream()
+                        .noneMatch(history -> "VERIFIED".equals(history.getVerified()))) {
+            throw new BusinessException(
+                    HttpStatus.UNPROCESSABLE_CONTENT,
+                    "WORK_HISTORY_NOT_VERIFIED",
+                    "Cần xác minh ít nhất một nơi công tác trước khi đánh dấu kinh nghiệm đạt.");
         }
         VerificationCheck check = new VerificationCheck();
         check.setCaregiverId(caregiverId);
@@ -488,6 +619,10 @@ public class VerificationServiceImpl implements VerificationService {
                             java.util.Comparator.nullsFirst(java.util.Comparator.naturalOrder())))
                     .filter(c -> isPositive(c.result()))
                     .isEmpty()) missing.add(required.name());
+        }
+        if (workHistoryRepository.findByCaregiverId(caregiver.getId()).stream()
+                .noneMatch(history -> "VERIFIED".equals(history.getVerified()))) {
+            missing.add(CheckType.EXPERIENCE.name());
         }
         if (!hasCompletedActiveTraining(caregiver.getId())) missing.add(CheckType.TRAINING.name());
         return List.copyOf(missing);

@@ -4,11 +4,13 @@ import java.util.List;
 import java.util.UUID;
 import vn.homecare.caregiver.dto.request.RecordCheckRequest;
 import vn.homecare.caregiver.dto.request.RejectVerificationRequest;
+import vn.homecare.caregiver.dto.request.ReviewWorkHistoryRequest;
 import vn.homecare.caregiver.dto.request.VerificationQueueRequest;
 import vn.homecare.caregiver.dto.response.VerificationCheckResponse;
 import vn.homecare.caregiver.dto.response.VerificationDetailResponse;
 import vn.homecare.caregiver.dto.response.VerificationQueueItemResponse;
 import vn.homecare.caregiver.dto.response.VerificationStatusResponse;
+import vn.homecare.caregiver.dto.response.WorkHistoryReviewResponse;
 
 public interface VerificationService {
     List<VerificationQueueItemResponse> queue(VerificationQueueRequest request);
@@ -16,6 +18,9 @@ public interface VerificationService {
     VerificationDetailResponse detail(UUID caregiverId);
 
     VerificationCheckResponse recordCheck(UUID caregiverId, UUID adminId, RecordCheckRequest request);
+
+    WorkHistoryReviewResponse reviewWorkHistory(
+            UUID caregiverId, UUID workHistoryId, UUID adminId, ReviewWorkHistoryRequest request);
 
     VerificationStatusResponse forwardToPartner(UUID caregiverId, UUID adminId);
 
