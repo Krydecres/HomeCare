@@ -52,6 +52,7 @@ class CaregiverProfileServiceImplTest {
     private final TestAttemptRepository testAttemptRepository = mock(TestAttemptRepository.class);
     private final CaregiverMapper caregiverMapper = mock(CaregiverMapper.class);
     private final BookingProfileAccessClient bookingClient = mock(BookingProfileAccessClient.class);
+    private final FileStorageService storage = mock(FileStorageService.class);
 
     private final CaregiverProfileServiceImpl service = new CaregiverProfileServiceImpl(
             caregiverRepository,
@@ -65,7 +66,7 @@ class CaregiverProfileServiceImplTest {
             bookingClient,
             mock(EkycProvider.class),
             mock(LookupHasher.class),
-            mock(FileStorageService.class),
+            storage,
             "test-bucket");
 
     @Test
@@ -188,6 +189,8 @@ class CaregiverProfileServiceImplTest {
                                 null,
                                 null,
                                 LocalDate.of(2020, 1, 1),
+                                null,
+                                null,
                                 null,
                                 null,
                                 null,
@@ -320,6 +323,10 @@ class CaregiverProfileServiceImplTest {
         verified.setVerified("VERIFIED");
         verified.setFromDate(LocalDate.of(2020, 1, 1));
         verified.setToDate(LocalDate.of(2025, 1, 1));
+        WorkHistory overlapping = new WorkHistory();
+        overlapping.setVerified("VERIFIED");
+        overlapping.setFromDate(LocalDate.of(2023, 1, 1));
+        overlapping.setToDate(LocalDate.of(2024, 1, 1));
         WorkHistory selfReported = new WorkHistory();
         selfReported.setVerified("SELF_REPORTED");
         selfReported.setFromDate(LocalDate.of(2010, 1, 1));
@@ -327,7 +334,8 @@ class CaregiverProfileServiceImplTest {
         when(bookingClient.canViewCaregiverProfile(bookingId, accountId, caregiverId))
                 .thenReturn(true);
         when(caregiverRepository.findById(caregiverId)).thenReturn(Optional.of(caregiver));
-        when(workHistoryRepository.findByCaregiverId(caregiverId)).thenReturn(List.of(verified, selfReported));
+        when(workHistoryRepository.findByCaregiverId(caregiverId))
+                .thenReturn(List.of(verified, overlapping, selfReported));
         CaregiverSkill verifiedSkill = new CaregiverSkill();
         verifiedSkill.setSkillCode("VITAL_SIGNS");
         verifiedSkill.setSource(SkillSource.VERIFIED);
@@ -343,5 +351,107 @@ class CaregiverProfileServiceImplTest {
         assertTrue(profile.badges().contains("EXPERIENCE_VERIFIED:5"));
         assertEquals(List.of("VITAL_SIGNS"), profile.verifiedSkills());
         assertEquals(120, profile.completedShiftCount());
+    }
+
+    @Test
+    void evidenceUploadIsScopedToTheApplicantAndStoredPrivately() {
+        UUID accountId = UUID.randomUUID();
+        UUID caregiverId = UUID.randomUUID();
+        UUID historyId = UUID.randomUUID();
+        Caregiver caregiver = new Caregiver();
+        caregiver.setId(caregiverId);
+        caregiver.setAccountId(accountId);
+        WorkHistory history = new WorkHistory();
+        history.setId(historyId);
+        history.setCaregiverId(caregiverId);
+        when(caregiverRepository.findByAccountId(accountId)).thenReturn(Optional.of(caregiver));
+        when(workHistoryRepository.findById(historyId)).thenReturn(Optional.of(history));
+        when(workHistoryRepository.save(history)).thenReturn(history);
+        MockMultipartFile file = new MockMultipartFile("file", "proof.pdf", "application/pdf", new byte[] {1, 2});
+
+        service.uploadWorkHistoryEvidence(accountId, historyId, "LABOR_CONTRACT", file);
+
+        assertTrue(history.getDocumentKey().startsWith("caregivers/" + caregiverId + "/work-histories/"));
+        assertEquals("LABOR_CONTRACT", history.getEvidenceType());
+        verify(storage)
+                .put(
+                        org.mockito.ArgumentMatchers.eq("test-bucket"),
+                        org.mockito.ArgumentMatchers.eq(history.getDocumentKey()),
+                        org.mockito.ArgumentMatchers.any(byte[].class),
+                        org.mockito.ArgumentMatchers.eq("application/pdf"));
+    }
+
+    @Test
+    void editingSavedWorkplaceKeepsItsPrivateEvidence() {
+        UUID accountId = UUID.randomUUID();
+        Caregiver caregiver = new Caregiver();
+        caregiver.setId(UUID.randomUUID());
+        caregiver.setAccountId(accountId);
+        WorkHistory history = new WorkHistory();
+        history.setId(UUID.randomUUID());
+        history.setOrganization("Cơ sở A");
+        history.setFromDate(LocalDate.of(2020, 1, 1));
+        history.setVerified("SELF_REPORTED");
+        history.setDocumentKey("private/evidence.pdf");
+        when(caregiverRepository.findByAccountId(accountId)).thenReturn(Optional.of(caregiver));
+        when(caregiverRepository.save(caregiver)).thenReturn(caregiver);
+        when(workHistoryRepository.findByCaregiverId(caregiver.getId())).thenReturn(List.of(history));
+
+        service.updateMine(
+                accountId,
+                null,
+                new UpdateCaregiverProfileRequest(
+                        "Nhân viên",
+                        LocalDate.of(1990, 1, 1),
+                        null,
+                        null,
+                        null,
+                        "CAREGIVER",
+                        List.of(),
+                        List.of(),
+                        List.of(new UpdateCaregiverProfileRequest.WorkHistoryItem(
+                                history.getId(),
+                                "Cơ sở A mới",
+                                null,
+                                null,
+                                LocalDate.of(2020, 2, 1),
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                null))));
+
+        assertEquals("Cơ sở A mới", history.getOrganization());
+        assertEquals("private/evidence.pdf", history.getDocumentKey());
+        verify(workHistoryRepository).save(history);
+        verify(workHistoryRepository).deleteAll(List.of());
+    }
+
+    @Test
+    void anotherApplicantsWorkEvidenceCannotBeReplaced() {
+        UUID accountId = UUID.randomUUID();
+        Caregiver caregiver = new Caregiver();
+        caregiver.setId(UUID.randomUUID());
+        caregiver.setAccountId(accountId);
+        WorkHistory foreign = new WorkHistory();
+        foreign.setCaregiverId(UUID.randomUUID());
+        UUID historyId = UUID.randomUUID();
+        when(caregiverRepository.findByAccountId(accountId)).thenReturn(Optional.of(caregiver));
+        when(workHistoryRepository.findById(historyId)).thenReturn(Optional.of(foreign));
+
+        var error = assertThrows(
+                vn.homecare.common.exception.BusinessException.class,
+                () -> service.uploadWorkHistoryEvidence(
+                        accountId,
+                        historyId,
+                        "LABOR_CONTRACT",
+                        new MockMultipartFile("file", "proof.pdf", "application/pdf", new byte[] {1})));
+
+        assertEquals("WORK_HISTORY_NOT_FOUND", error.getErrorCode());
+        verifyNoInteractions(storage);
     }
 }

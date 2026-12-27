@@ -1,6 +1,7 @@
 // WF-A-02 Duyệt hồ sơ nhân viên
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
+import { WorkHistoryReviewPanel, type WorkHistoryReview } from '@/features/admin/components/WorkHistoryReviewPanel';
 import { useTranslation } from 'react-i18next';
 import { caregiverApi } from '@/features/caregiver-profile/api/caregiverApi';
 import { CaregiverPageFrame, CaregiverPanel } from '@/features/caregiver-profile/components/CaregiverPageFrame';
@@ -32,6 +33,7 @@ type VerificationDetail = {
   }>;
   checks: Array<{ checkType: string; result: string; checkedBy: string }>;
   checklist: string[];
+  workHistory: WorkHistoryReview[];
 };
 type InterviewEntry = {
   id: string;
@@ -382,6 +384,12 @@ export function CaregiverReviewPage() {
                   </article>
                 ))}
               </div>
+              <section className="flex flex-col gap-hc-sm">
+                <h3 className="m-0 text-hc-subtitle">{t('caregiver.workHistoryReviewTitle')}</h3>
+                {(detail.data.workHistory ?? []).map((item) => (
+                  <WorkHistoryReviewPanel key={item.id} caregiverId={selected.caregiverId} item={item} />
+                ))}
+              </section>
               <div className="flex flex-wrap gap-hc-xs">
                 {detail.data.checklist.map((item) => (
                   <HcStatusBadge key={item} label={item} tone="warning" />

@@ -28,6 +28,7 @@ const schema = z.object({
   languages: z.string(),
   workHistory: z.array(
     z.object({
+      id: z.string().optional(),
       organization: z.string(),
       department: z.string(),
       position: z.string(),
@@ -36,9 +37,11 @@ const schema = z.object({
       referenceOneName: z.string(),
       referenceOnePhone: z.string(),
       referenceOneTitle: z.string(),
+      referenceOneRelation: z.string(),
       referenceTwoName: z.string(),
       referenceTwoPhone: z.string(),
       referenceTwoTitle: z.string(),
+      referenceTwoRelation: z.string(),
     }),
   ),
 });
@@ -75,6 +78,8 @@ export function CaregiverOnboardingPage() {
   const queryClient = useQueryClient();
   const [step, setStep] = useState(0);
   const [portraitFile, setPortraitFile] = useState<File | null>(null);
+  const [workEvidenceFiles, setWorkEvidenceFiles] = useState<Record<string, File>>({});
+  const [workEvidenceTypes, setWorkEvidenceTypes] = useState<Record<string, string>>({});
   const skillCatalog = useQuery({
     queryKey: ['catalog', 'skills'],
     queryFn: () => caregiverApi.get<SkillOption[]>('/api/v1/services/skills'),
@@ -126,6 +131,22 @@ export function CaregiverOnboardingPage() {
       await queryClient.invalidateQueries({ queryKey: ['caregiver', 'profile'] });
     },
   });
+  const workEvidenceMutation = useMutation({
+    mutationFn: ({ historyId, file, evidenceType }: { historyId: string; file: File; evidenceType: string }) => {
+      const body = new FormData();
+      body.set('evidenceType', evidenceType);
+      body.set('file', file);
+      return caregiverApi.upload(`/api/v1/caregivers/me/work-histories/${historyId}/evidence`, body);
+    },
+    onSuccess: async (_, { historyId }) => {
+      setWorkEvidenceFiles((files) => {
+        const next = { ...files };
+        delete next[historyId];
+        return next;
+      });
+      await queryClient.invalidateQueries({ queryKey: ['caregiver', 'profile'] });
+    },
+  });
   const form = useForm<FormData>({
     resolver: zodResolver(schema),
     defaultValues: {
@@ -146,9 +167,11 @@ export function CaregiverOnboardingPage() {
           referenceOneName: '',
           referenceOnePhone: '',
           referenceOneTitle: '',
+          referenceOneRelation: '',
           referenceTwoName: '',
           referenceTwoPhone: '',
           referenceTwoTitle: '',
+          referenceTwoRelation: '',
         },
       ],
     },
@@ -172,6 +195,7 @@ export function CaregiverOnboardingPage() {
           ? profile.data.workHistory
               .filter((item) => item.status !== 'VERIFIED')
               .map((item) => ({
+                id: item.id,
                 organization: item.organization,
                 department: item.department ?? '',
                 position: item.position ?? '',
@@ -180,9 +204,11 @@ export function CaregiverOnboardingPage() {
                 referenceOneName: item.referenceOneName ?? '',
                 referenceOnePhone: item.referenceOnePhone ?? '',
                 referenceOneTitle: item.referenceOneTitle ?? '',
+                referenceOneRelation: item.referenceOneRelation ?? '',
                 referenceTwoName: item.referenceTwoName ?? '',
                 referenceTwoPhone: item.referenceTwoPhone ?? '',
                 referenceTwoTitle: item.referenceTwoTitle ?? '',
+                referenceTwoRelation: item.referenceTwoRelation ?? '',
               }))
           : [
               {
@@ -194,9 +220,11 @@ export function CaregiverOnboardingPage() {
                 referenceOneName: '',
                 referenceOnePhone: '',
                 referenceOneTitle: '',
+                referenceOneRelation: '',
                 referenceTwoName: '',
                 referenceTwoPhone: '',
                 referenceTwoTitle: '',
+                referenceTwoRelation: '',
               },
             ],
       });
@@ -219,9 +247,11 @@ export function CaregiverOnboardingPage() {
             referenceOneName: '',
             referenceOnePhone: '',
             referenceOneTitle: '',
+            referenceOneRelation: '',
             referenceTwoName: '',
             referenceTwoPhone: '',
             referenceTwoTitle: '',
+            referenceTwoRelation: '',
           },
         ],
       });
@@ -379,6 +409,10 @@ export function CaregiverOnboardingPage() {
                     {...form.register(`workHistory.${index}.referenceOneTitle`)}
                   />
                   <HcTextField
+                    label={t('caregiver.referenceRelation')}
+                    {...form.register(`workHistory.${index}.referenceOneRelation`)}
+                  />
+                  <HcTextField
                     label={t('caregiver.referenceTwo')}
                     {...form.register(`workHistory.${index}.referenceTwoName`)}
                   />
@@ -390,6 +424,10 @@ export function CaregiverOnboardingPage() {
                   <HcTextField
                     label={t('caregiver.referenceTwoTitle')}
                     {...form.register(`workHistory.${index}.referenceTwoTitle`)}
+                  />
+                  <HcTextField
+                    label={t('caregiver.referenceRelation')}
+                    {...form.register(`workHistory.${index}.referenceTwoRelation`)}
                   />
                   {history.fields.length > 1 && (
                     <div className="md:col-span-2">
@@ -412,15 +450,71 @@ export function CaregiverOnboardingPage() {
                       referenceOneName: '',
                       referenceOnePhone: '',
                       referenceOneTitle: '',
+                      referenceOneRelation: '',
                       referenceTwoName: '',
                       referenceTwoPhone: '',
                       referenceTwoTitle: '',
+                      referenceTwoRelation: '',
                     })
                   }
                 >
                   {t('caregiver.addWorkHistory')}
                 </HcSecondaryButton>
               </div>
+              {profile.data?.workHistory
+                ?.filter((item) => item.status !== 'VERIFIED')
+                .map((item) => (
+                  <div key={item.id} className="flex flex-col gap-hc-sm border-b border-hc-border py-hc-sm">
+                    <p className="m-0 text-hc-body">
+                      {item.organization} · {item.fromDate}
+                    </p>
+                    <HcDropdown
+                      label={t('caregiver.workEvidenceType')}
+                      value={workEvidenceTypes[item.id] ?? 'EMPLOYMENT_CERTIFICATE'}
+                      onValueChange={(value) => setWorkEvidenceTypes((types) => ({ ...types, [item.id]: value }))}
+                      options={[
+                        { value: 'EMPLOYMENT_CERTIFICATE', label: t('caregiver.employmentCertificate') },
+                        { value: 'LABOR_CONTRACT', label: t('caregiver.laborContract') },
+                        { value: 'SOCIAL_INSURANCE_BOOK', label: t('caregiver.socialInsuranceBook') },
+                      ]}
+                    />
+                    <HcFileUpload
+                      label={t('caregiver.workEvidenceUpload')}
+                      accept=".pdf,.jpg,.jpeg,.png"
+                      files={
+                        workEvidenceFiles[item.id]
+                          ? [{ name: workEvidenceFiles[item.id].name, sizeBytes: workEvidenceFiles[item.id].size }]
+                          : []
+                      }
+                      onFilesAdd={(files) => {
+                        if (files[0]) setWorkEvidenceFiles((current) => ({ ...current, [item.id]: files[0] }));
+                      }}
+                      onFileRemove={() =>
+                        setWorkEvidenceFiles((current) => {
+                          const next = { ...current };
+                          delete next[item.id];
+                          return next;
+                        })
+                      }
+                    />
+                    {item.hasEvidence && (
+                      <p className="m-0 text-hc-caption text-hc-success">{t('caregiver.workEvidenceSaved')}</p>
+                    )}
+                    <HcPrimaryButton
+                      disabled={!workEvidenceFiles[item.id] || workEvidenceMutation.isPending}
+                      loading={workEvidenceMutation.isPending}
+                      onClick={() =>
+                        workEvidenceMutation.mutate({
+                          historyId: item.id,
+                          file: workEvidenceFiles[item.id],
+                          evidenceType: workEvidenceTypes[item.id] ?? 'EMPLOYMENT_CERTIFICATE',
+                        })
+                      }
+                    >
+                      {t('caregiver.workEvidenceSave')}
+                    </HcPrimaryButton>
+                  </div>
+                ))}
             </div>
           )}
           <div className="flex gap-hc-sm md:col-span-2">

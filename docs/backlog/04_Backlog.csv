@@ -118,7 +118,7 @@ US-03-005,EP03,Tuyển chọn & xác minh nhân viên,Xác minh kinh nghiệm l�
 • Khai 2 người tham chiếu (tên, SĐT, chức vụ, quan hệ)
 • Admin ghi kết quả gọi tham chiếu theo mẫu câu hỏi cố định
 • Mỗi dòng kinh nghiệm có trạng thái: Tự khai / Đã xác minh / Không xác minh được
-• Số năm kinh nghiệm hiển thị cho khách = tổng thời gian 'Đã xác minh'",• Kinh nghiệm tối thiểu để nhận dịch vụ y tế: xem OQ-013,SC-010,OQ-013,,Must,,US-03-001,caregiver-service,"WF-A-02, WF-N-02",Đã duyệt,,,,Chờ duyệt,TV4,,TV5,TV1 + AI: Claude Code (phân công 26/11),2026-11-26,Trả lời câu: 'Làm sao biết đủ kinh nghiệm?'
+• Số năm kinh nghiệm hiển thị cho khách = tổng thời gian 'Đã xác minh'",• Kinh nghiệm tối thiểu để nhận dịch vụ y tế: xem OQ-013,SC-010,OQ-013,,Must,,US-03-001,caregiver-service,"WF-A-02, WF-N-02",Đã duyệt,,,,In progress,TV4,2026-12-27,TV5,AI: Codex (TV4),2026-12-27,Trả lời câu: 'Làm sao biết đủ kinh nghiệm?'
 US-03-006,EP03,Tuyển chọn & xác minh nhân viên,Lý lịch tư pháp & giấy khám sức khỏe,R11 Nhân viên (cả R03 và R04),nộp Phiếu lý lịch tư pháp và giấy khám sức khỏe còn hiệu lực,"chứng minh tôi an toàn để vào nhà người già, người bệnh (kể cả người ở một mình)","• Phiếu LLTP cấp trong vòng 6 tháng (có thể xin online qua VNeID / Cổng DVC)
 • Giấy khám sức khỏe trong vòng 6 tháng, không mắc bệnh truyền nhiễm đang tiến triển
 • Admin kiểm tra và ghi kết quả, LLTP có án tích liên quan bạo lực/trộm cắp/lừa đảo/ma túy → từ chối

@@ -15,11 +15,13 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import vn.homecare.caregiver.dto.request.RecordCheckRequest;
 import vn.homecare.caregiver.dto.request.RejectVerificationRequest;
+import vn.homecare.caregiver.dto.request.ReviewWorkHistoryRequest;
 import vn.homecare.caregiver.dto.request.VerificationQueueRequest;
 import vn.homecare.caregiver.dto.response.VerificationCheckResponse;
 import vn.homecare.caregiver.dto.response.VerificationDetailResponse;
 import vn.homecare.caregiver.dto.response.VerificationQueueItemResponse;
 import vn.homecare.caregiver.dto.response.VerificationStatusResponse;
+import vn.homecare.caregiver.dto.response.WorkHistoryReviewResponse;
 import vn.homecare.caregiver.service.VerificationService;
 
 /** Admin preliminary review only; this controller cannot grant CAREGIVER. */
@@ -51,6 +53,16 @@ public class AdminVerificationController {
             @AuthenticationPrincipal Jwt jwt,
             @Valid @RequestBody RecordCheckRequest request) {
         return verificationService.recordCheck(caregiverId, accountId(jwt), request);
+    }
+
+    @PostMapping("/{caregiverId}/work-histories/{workHistoryId}/review")
+    @PreAuthorize("hasRole('ADMIN')")
+    public WorkHistoryReviewResponse reviewWorkHistory(
+            @PathVariable UUID caregiverId,
+            @PathVariable UUID workHistoryId,
+            @AuthenticationPrincipal Jwt jwt,
+            @Valid @RequestBody ReviewWorkHistoryRequest request) {
+        return verificationService.reviewWorkHistory(caregiverId, workHistoryId, accountId(jwt), request);
     }
 
     @PostMapping("/{caregiverId}/forward")

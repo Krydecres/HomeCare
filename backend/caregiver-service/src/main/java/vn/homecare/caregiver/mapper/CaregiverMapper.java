@@ -26,5 +26,6 @@ public interface CaregiverMapper {
     CaregiverProfileResponse toProfile(Caregiver caregiver, List<CaregiverSkill> skills, List<WorkHistory> workHistory);
 
     @Mapping(target = "status", source = "verified")
+    @Mapping(target = "hasEvidence", expression = "java(workHistory.getDocumentKey() != null)")
     WorkHistoryResponse toWorkHistoryResponse(WorkHistory workHistory);
 }

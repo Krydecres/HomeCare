@@ -19,6 +19,48 @@ afterEach(() => server.resetHandlers());
 afterAll(() => server.close());
 
 describe('CaregiverReviewPage (WF-A-02)', () => {
+  it('does not let admin verify work experience without private evidence', async () => {
+    server.use(
+      http.get('*/api/v1/admin/interviews', () => HttpResponse.json([])),
+      http.get('*/api/v1/admin/verifications', () =>
+        HttpResponse.json([
+          {
+            caregiverId: 'cg-2',
+            displayName: 'Nguyễn Thị B',
+            caregiverType: 'CAREGIVER',
+            status: 'PENDING_VERIFICATION',
+            waitingBusinessDays: 1,
+          },
+        ]),
+      ),
+      http.get('*/api/v1/admin/verifications/cg-2', () =>
+        HttpResponse.json({
+          profile: {},
+          documents: [],
+          checks: [],
+          checklist: ['EXPERIENCE'],
+          workHistory: [
+            {
+              id: 'wh-1',
+              organization: 'Bệnh viện A',
+              fromDate: '2020-01-01',
+              status: 'SELF_REPORTED',
+              referenceOneName: 'Người A',
+              referenceTwoName: 'Người B',
+            },
+          ],
+        }),
+      ),
+    );
+    const user = userEvent.setup();
+    renderRoute('/admin/caregiver-review');
+    await user.click(await screen.findByRole('button', { name: /Nguyễn Thị B/ }));
+    expect(await screen.findByText(/Bệnh viện A · 2020-01-01/)).toBeInTheDocument();
+    await user.click(screen.getByRole('combobox', { name: 'Kết quả xác minh nơi công tác' }));
+    await user.click(screen.getByRole('option', { name: 'Đã xác minh' }));
+    expect(screen.getByRole('button', { name: 'Lưu kết quả xác minh' })).toBeDisabled();
+  });
+
   it('shows business-day wait and requires an item reason before returning a profile', async () => {
     let rejection: Record<string, unknown> | undefined;
     server.use(

@@ -16,6 +16,7 @@ public record UpdateCaregiverProfileRequest(
         List<String> languages,
         List<WorkHistoryItem> workHistory) {
     public record WorkHistoryItem(
+            java.util.UUID id,
             @NotBlank String organization,
             String department,
             String position,
@@ -24,7 +25,40 @@ public record UpdateCaregiverProfileRequest(
             String referenceOneName,
             String referenceOnePhone,
             String referenceOneTitle,
+            String referenceOneRelation,
             String referenceTwoName,
             String referenceTwoPhone,
-            String referenceTwoTitle) {}
+            String referenceTwoTitle,
+            String referenceTwoRelation) {
+        public WorkHistoryItem(
+                String organization,
+                String department,
+                String position,
+                LocalDate fromDate,
+                LocalDate toDate,
+                String referenceOneName,
+                String referenceOnePhone,
+                String referenceOneTitle,
+                String referenceOneRelation,
+                String referenceTwoName,
+                String referenceTwoPhone,
+                String referenceTwoTitle,
+                String referenceTwoRelation) {
+            this(
+                    null,
+                    organization,
+                    department,
+                    position,
+                    fromDate,
+                    toDate,
+                    referenceOneName,
+                    referenceOnePhone,
+                    referenceOneTitle,
+                    referenceOneRelation,
+                    referenceTwoName,
+                    referenceTwoPhone,
+                    referenceTwoTitle,
+                    referenceTwoRelation);
+        }
+    }
 }

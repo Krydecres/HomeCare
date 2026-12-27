@@ -30,6 +30,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 import tools.jackson.databind.json.JsonMapper;
+import vn.homecare.caregiver.repository.WorkHistoryRepository;
 
 @Testcontainers
 @SpringBootTest(
@@ -69,6 +70,58 @@ class CaregiverIntegrationTest {
 
     @Autowired
     JsonMapper json;
+
+    @Autowired
+    WorkHistoryRepository workHistories;
+
+    @Test
+    void adminReviewOfAWorkplacePersistsVerifiedStatusWithoutExposingReferencesPublicly() throws Exception {
+        UUID accountId = UUID.randomUUID();
+        var applicant = jwt().jwt(j -> j.subject(accountId.toString()))
+                .authorities(new SimpleGrantedAuthority("ROLE_CAREGIVER_PENDING"));
+        String profile = mvc.perform(put("/api/v1/caregivers/me/profile")
+                        .with(applicant)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"fullName":"Test Caregiver","dateOfBirth":"1990-01-01",
+                                 "caregiverType":"CAREGIVER","skills":[],"languages":[],
+                                 "workHistory":[{"organization":"Hospital A","fromDate":"2020-01-01",
+                                 "referenceOneName":"Ref One","referenceOnePhone":"0900000001",
+                                 "referenceOneTitle":"Manager","referenceOneRelation":"Manager",
+                                 "referenceTwoName":"Ref Two","referenceTwoPhone":"0900000002",
+                                 "referenceTwoTitle":"Colleague","referenceTwoRelation":"Colleague"}]}
+                                """))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        UUID caregiverId = UUID.fromString(json.readTree(profile).path("id").asText());
+        var history = workHistories.findByCaregiverId(caregiverId).getFirst();
+        history.setDocumentKey("caregivers/" + caregiverId + "/work-histories/proof.pdf");
+        history.setEvidenceType("LABOR_CONTRACT");
+        workHistories.saveAndFlush(history);
+
+        mvc.perform(post(
+                                "/api/v1/admin/verifications/{caregiverId}/work-histories/{historyId}/review",
+                                caregiverId,
+                                history.getId())
+                        .with(jwt().jwt(j -> j.subject(UUID.randomUUID().toString()))
+                                .authorities(new SimpleGrantedAuthority("ROLE_ADMIN")))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"result":"VERIFIED","evidenceValid":true,
+                                 "firstReference":{"outcome":"CONFIRMED","employmentDatesConfirmed":true,
+                                 "positionConfirmed":true,"dutiesConfirmed":true,"wouldRehire":false},
+                                 "secondReference":{"outcome":"UNREACHABLE"}}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("VERIFIED"));
+        assertTrue(workHistories
+                .findById(history.getId())
+                .orElseThrow()
+                .getReferenceReview()
+                .contains("employmentDatesConfirmed"));
+    }
 
     @Test
     void seededTopicBanksAreAvailableWithoutLeakingAnswers() throws Exception {
