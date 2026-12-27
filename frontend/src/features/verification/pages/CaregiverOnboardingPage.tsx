@@ -50,8 +50,10 @@ function reportedExperienceYears(items: FormData['workHistory']): string {
   const ranges = items
     .filter((item) => item.organization.trim() && /^\d{4}-\d{2}-\d{2}$/.test(item.fromDate))
     .map((item) => {
-      const [fromYear, fromMonth] = item.fromDate.split('-').map(Number);
-      const [toYear, toMonth] = item.toDate ? item.toDate.split('-').map(Number) : [0, 0];
+      const fromYear = Number(item.fromDate.slice(0, 4));
+      const fromMonth = Number(item.fromDate.slice(5, 7));
+      const toYear = item.toDate ? Number(item.toDate.slice(0, 4)) : 0;
+      const toMonth = item.toDate ? Number(item.toDate.slice(5, 7)) : 0;
       return {
         start: fromYear * 12 + fromMonth - 1,
         end: item.toDate ? Math.min(toYear * 12 + toMonth - 1, currentMonth) : currentMonth,
