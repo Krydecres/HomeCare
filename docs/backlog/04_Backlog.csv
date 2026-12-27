@@ -98,7 +98,7 @@ US-03-001,EP03,Tuyển chọn & xác minh nhân viên,Hồ sơ nhân viên,R11 N
 • Chức danh (y tế): điều dưỡng, hộ sinh, kỹ thuật viên phục hồi chức năng, y sĩ...
 • Lịch sử công tác: nơi làm, khoa, từ–đến, vị trí
 • Kỹ năng dạng tag từ danh mục (thay băng, cho ăn qua sonde, chăm sóc loét, phục hồi sau đột quỵ, sa sút trí tuệ, nhi...)
-• Ảnh chân dung rõ mặt (dùng so khớp eKYC và check-in)",• Mọi kỹ năng/kinh nghiệm tự khai có trạng thái 'Tự khai' cho tới khi được xác minh,,,,Must,,US-01-004,caregiver-service,WF-N-01,Đã duyệt,,,,Chờ duyệt,TV4,,TV5,TV1 + AI: Claude Code (phân công 26/11),2026-11-26,
+• Ảnh chân dung rõ mặt (dùng so khớp eKYC và check-in)",• Mọi kỹ năng/kinh nghiệm tự khai có trạng thái 'Tự khai' cho tới khi được xác minh,,,,Must,,US-01-004,caregiver-service,WF-N-01,Đã duyệt,,,,Done,TV4,2026-12-27,TV5,AI: Codex (TV4),2026-12-27,PR #42 merged 5745ce5; CI 10/10
 US-03-002,EP03,Tuyển chọn & xác minh nhân viên,Xác minh danh tính (eKYC),R11 Nhân viên (cả R03 và R04),chụp CCCD gắn chip 2 mặt và selfie (kiểm tra người thật),"chứng minh tôi là người thật, đúng danh tính","• OCR đọc số CCCD, họ tên, ngày sinh → so với hồ sơ, lệch → yêu cầu sửa
 • So khớp khuôn mặt selfie ↔ ảnh CCCD, điểm dưới ngưỡng → chuyển admin duyệt tay
 • Ảnh lưu bucket private, mã hóa, chỉ admin xem qua presigned URL ngắn hạn
