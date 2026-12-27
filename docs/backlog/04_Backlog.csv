@@ -143,7 +143,7 @@ US-03-011,EP03,Tuyển chọn & xác minh nhân viên,Kiểm tra sơ bộ hồ s
 • Người kiểm tra không được là chính người nộp (kể cả tài khoản Admin có nộp hồ sơ nhân viên)
 • Mọi thao tác ghi audit (ai, lúc nào, kết quả, lý do); nhân viên nhận thông báo
 • SLA kiểm tra ≤ 3 ngày làm việc, hiển thị hàng đợi theo thời gian chờ","• Admin đăng nhập bắt buộc MFA
-• Quyết định cuối thuộc bệnh viện (OQ-037 (b)); Admin kiểm tra sơ bộ là trách nhiệm pháp lý của nền tảng (eKYC, bảo vệ người dùng)",SC-010,,,Must,,"US-03-002, US-03-003, US-03-005, US-03-006",caregiver-service,"WF-A-02, WF-N-03",Đã duyệt,,,,Chờ duyệt,TV4,,TV5,TV1 + AI: Claude Code (phân công 26/11),2026-11-26,
+• Quyết định cuối thuộc bệnh viện (OQ-037 (b)); Admin kiểm tra sơ bộ là trách nhiệm pháp lý của nền tảng (eKYC, bảo vệ người dùng)",SC-010,,,Must,,"US-03-002, US-03-003, US-03-005, US-03-006",caregiver-service,"WF-A-02, WF-N-03",Đã duyệt,,,,Done,TV4,2026-12-26,TV5,AI: Codex (TV4),2026-12-27,"PR #41 đã gộp vào main (ad8bd75), CI 10/10 xanh; hoàn tất AC sơ duyệt."
 US-03-012,EP03,Tuyển chọn & xác minh nhân viên,Cấp độ & năng lực nhân viên,R08 Hệ thống (tác vụ tự động),"tính cấp độ nhân viên (1–5) dựa trên kinh nghiệm đã xác minh, chứng chỉ, đánh giá, số ca hoàn thành, sự cố",ghép đúng người cho đúng mức độ phức tạp và trả giá tương xứng,"• Công thức cấu hình được (admin), tính lại hằng ngày và khi có event review.submitted / incident.closed
 • Ví dụ mặc định: C1 mới; C2 ≥ 20 ca & ≥ 4.5★; C3 ≥ 2 năm KN xác minh & ≥ 100 ca; C4 ≥ 5 năm & chứng chỉ chuyên sâu; C5 do admin cấp
 • Hạ cấp khi điểm uy tín giảm hoặc sự cố do lỗi nhân viên
