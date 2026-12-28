@@ -8,6 +8,8 @@ public enum NotificationType {
     BOOKING_CREATED(false, false),
     BOOKING_MATCHED(false, false),
     REPLACEMENT_SEARCH_STARTED(false, false),
+    COMPENSATION_VOUCHER(false, false),
+    REPLACEMENT_UNFILLED(false, true),
     BOOKING_CANCELLED(false, false),
     SHIFT_OFFER(false, true),
     MANUAL_DISPATCH(false, false),

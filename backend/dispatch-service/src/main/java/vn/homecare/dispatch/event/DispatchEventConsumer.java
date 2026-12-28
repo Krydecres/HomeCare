@@ -74,7 +74,8 @@ public class DispatchEventConsumer {
                         false,
                         context.livesAlone(),
                         "HIGH".equals(context.dependencyLevel()),
-                        List.of()));
+                        List.of(),
+                        booking.wardCode() != null ? booking.wardCode() : context.wardCode()));
             }
         });
     }
@@ -91,6 +92,7 @@ public class DispatchEventConsumer {
                                 .findBySelectedCaregiverIdAndStatus(
                                         event.payload().caregiverId(), DispatchStatus.ASSIGNED)
                                 .stream()
+                                .filter(request -> request.getStartAt().isAfter(java.time.Instant.now()))
                                 .map(r -> r.getShiftId())
                                 .forEach(shift -> matchingService.replace(shift, "CAREGIVER_SUSPENDED")));
     }
@@ -118,6 +120,24 @@ public class DispatchEventConsumer {
                         .stream()
                         .filter(r -> r.getStartAt().isAfter(expiresAt))
                         .forEach(r -> matchingService.replace(r.getShiftId(), "CAREGIVER_LICENSE_EXPIRING")));
+    }
+
+    @RabbitListener(queues = "dispatch.caregiver.medical-license-expired")
+    public void caregiverMedicalLicenseExpired(Message message) {
+        EventEnvelope<CaregiverSuspendedEvent> event = read(message, new TypeReference<>() {});
+        require(event.payload() != null && event.payload().caregiverId() != null);
+        idempotentConsumer.runOnce(
+                event.eventId(),
+                "dispatch.caregiver.medical-license-expired",
+                () ->
+                        dispatchRepository
+                                .findBySelectedCaregiverIdAndStatus(
+                                        event.payload().caregiverId(), DispatchStatus.ASSIGNED)
+                                .stream()
+                                .filter(request -> request.isRequiresMedicalLicense()
+                                        && request.getStartAt().isAfter(java.time.Instant.now()))
+                                .forEach(request -> matchingService.replace(
+                                        request.getShiftId(), "CAREGIVER_MEDICAL_LICENSE_EXPIRED")));
     }
 
     @RabbitListener(queues = "dispatch.booking.cancelled")

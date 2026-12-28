@@ -24,6 +24,7 @@ export function LeaveRequestPage() {
   const from = Date.parse(fromAt);
   const to = Date.parse(toAt);
   const validRange = Number.isFinite(from) && Number.isFinite(to) && from < to;
+  const longLeave = validRange && to - from > 14 * 24 * 60 * 60 * 1000;
   const shiftsQuery = useQuery({
     queryKey: ['caregiver', 'leave-affected-shifts', fromAt, toAt],
     enabled: validRange,
@@ -95,6 +96,7 @@ export function LeaveRequestPage() {
                   </li>
                 ))}
               </ul>
+              {longLeave && <p className="m-0 text-hc-body">{t('caregiver.longLeaveTransferNotice')}</p>}
               <HcCheckbox
                 checked={confirmShiftTransfer}
                 onCheckedChange={setConfirmShiftTransfer}

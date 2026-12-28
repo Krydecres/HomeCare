@@ -42,6 +42,15 @@ afterEach(() => {
 afterAll(() => server.close());
 
 describe('LeaveRequestPage (WF-N-08)', () => {
+  it('explains customer notice and backup priority for leave longer than fourteen days', async () => {
+    renderRoute('/caregiver/leave');
+    await screen.findByLabelText(/Bắt đầu nghỉ/);
+    fireEvent.change(screen.getByLabelText(/Bắt đầu nghỉ/), { target: { value: '2030-01-10T09:00' } });
+    fireEvent.change(screen.getByLabelText(/Kết thúc nghỉ/), { target: { value: '2030-01-25T09:00' } });
+    expect(await screen.findByText(/CA-101/)).toBeInTheDocument();
+    expect(screen.getByText(/ưu tiên nhân viên dự phòng/)).toBeInTheDocument();
+  });
+
   it('shows affected shifts and requires transfer confirmation before submitting', async () => {
     const user = userEvent.setup();
     renderRoute('/caregiver/leave');

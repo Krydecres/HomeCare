@@ -27,6 +27,94 @@ import vn.homecare.dispatch.service.MatchingService;
 
 class DispatchEventConsumerTest {
     @Test
+    void expiredMedicalLicenseReplacesFutureMedicalShiftsOnly() throws Exception {
+        UUID caregiverId = UUID.randomUUID();
+        UUID medicalId = UUID.randomUUID();
+        UUID ordinaryId = UUID.randomUUID();
+        var repo = mock(DispatchRequestRepository.class);
+        var matching = mock(MatchingService.class);
+        var dedupe = mock(IdempotentConsumer.class);
+        doAnswer(invocation -> {
+                    ((Runnable) invocation.getArgument(2)).run();
+                    return true;
+                })
+                .when(dedupe)
+                .runOnce(any(), eq("dispatch.caregiver.medical-license-expired"), any());
+        var medical = new vn.homecare.dispatch.entity.DispatchRequest();
+        medical.setShiftId(medicalId);
+        medical.setRequiresMedicalLicense(true);
+        medical.setStartAt(Instant.parse("2030-01-01T00:00:00Z"));
+        var ordinary = new vn.homecare.dispatch.entity.DispatchRequest();
+        ordinary.setShiftId(ordinaryId);
+        ordinary.setRequiresMedicalLicense(false);
+        ordinary.setStartAt(Instant.parse("2030-01-01T00:00:00Z"));
+        when(repo.findBySelectedCaregiverIdAndStatus(caregiverId, vn.homecare.dispatch.entity.DispatchStatus.ASSIGNED))
+                .thenReturn(List.of(medical, ordinary));
+        var consumer = new DispatchEventConsumer(
+                JsonMapper.builder().build(),
+                dedupe,
+                repo,
+                matching,
+                mock(CareContextClient.class),
+                mock(CatalogRequirementClient.class));
+        var event = new EventEnvelope<>(
+                UUID.randomUUID(),
+                "caregiver.medical-license-expired",
+                Instant.now(),
+                "caregiver-service",
+                "test",
+                1,
+                java.util.Map.of("caregiverId", caregiverId, "documentType", "PRACTICE_LICENSE"));
+        consumer.caregiverMedicalLicenseExpired(
+                new Message(JsonMapper.builder().build().writeValueAsBytes(event), new MessageProperties()));
+        verify(matching).replace(medicalId, "CAREGIVER_MEDICAL_LICENSE_EXPIRED");
+        org.mockito.Mockito.verify(matching, org.mockito.Mockito.never()).replace(eq(ordinaryId), any());
+    }
+
+    @Test
+    void suspensionReplacesFutureAssignedShiftsOnly() throws Exception {
+        UUID caregiverId = UUID.randomUUID();
+        UUID pastId = UUID.randomUUID();
+        UUID futureId = UUID.randomUUID();
+        var repo = mock(DispatchRequestRepository.class);
+        var matching = mock(MatchingService.class);
+        var dedupe = mock(IdempotentConsumer.class);
+        doAnswer(invocation -> {
+                    ((Runnable) invocation.getArgument(2)).run();
+                    return true;
+                })
+                .when(dedupe)
+                .runOnce(any(), eq("dispatch.caregiver.suspended"), any());
+        var past = new vn.homecare.dispatch.entity.DispatchRequest();
+        past.setShiftId(pastId);
+        past.setStartAt(Instant.parse("2020-01-01T00:00:00Z"));
+        var future = new vn.homecare.dispatch.entity.DispatchRequest();
+        future.setShiftId(futureId);
+        future.setStartAt(Instant.parse("2030-01-01T00:00:00Z"));
+        when(repo.findBySelectedCaregiverIdAndStatus(caregiverId, vn.homecare.dispatch.entity.DispatchStatus.ASSIGNED))
+                .thenReturn(List.of(past, future));
+        var consumer = new DispatchEventConsumer(
+                JsonMapper.builder().build(),
+                dedupe,
+                repo,
+                matching,
+                mock(CareContextClient.class),
+                mock(CatalogRequirementClient.class));
+        var event = new EventEnvelope<>(
+                UUID.randomUUID(),
+                "caregiver.suspended",
+                Instant.now(),
+                "caregiver-service",
+                "test",
+                1,
+                java.util.Map.of("caregiverId", caregiverId, "reasonCode", "VERIFICATION_DOCUMENT_EXPIRED"));
+        consumer.caregiverSuspended(
+                new Message(JsonMapper.builder().build().writeValueAsBytes(event), new MessageProperties()));
+        verify(matching).replace(futureId, "CAREGIVER_SUSPENDED");
+        org.mockito.Mockito.verify(matching, org.mockito.Mockito.never()).replace(eq(pastId), any());
+    }
+
+    @Test
     void licenseExpiringReplacesOnlyShiftsAfterExpiry() throws Exception {
         UUID caregiverId = UUID.randomUUID();
         UUID beforeId = UUID.randomUUID();

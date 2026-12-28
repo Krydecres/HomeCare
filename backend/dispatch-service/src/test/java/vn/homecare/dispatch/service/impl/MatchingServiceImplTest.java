@@ -144,7 +144,8 @@ class MatchingServiceImplTest {
                 false,
                 false,
                 false,
-                java.util.List.of());
+                java.util.List.of(),
+                "21550");
 
         BusinessException error = assertThrows(BusinessException.class, () -> service.createAndMatch(input));
 
@@ -253,7 +254,13 @@ class MatchingServiceImplTest {
         request.setId(UUID.randomUUID());
         request.setShiftId(UUID.randomUUID());
         request.setBookingId(UUID.randomUUID());
+        request.setServiceId(UUID.randomUUID());
+        request.setStartAt(Instant.now().plusSeconds(3600));
+        request.setWardCode("21550");
         request.setStatus(DispatchStatus.MANUAL);
+        UUID previousCaregiverId = UUID.randomUUID();
+        request.setReplacementRequested(true);
+        request.setReplacementCaregiverId(previousCaregiverId);
         request.setSearchDeadlineAt(Instant.now().minusSeconds(1));
         when(dispatchRepository.findById(request.getId())).thenReturn(Optional.of(request));
 
@@ -261,11 +268,17 @@ class MatchingServiceImplTest {
         service.retry(request.getId());
 
         assertEquals(DispatchStatus.NO_MATCH, request.getStatus());
+        @SuppressWarnings("unchecked")
+        var noMatchPayload = org.mockito.ArgumentCaptor.forClass(Map.class);
         verify(outbox)
                 .record(
                         org.mockito.ArgumentMatchers.eq("DispatchRequest"),
                         org.mockito.ArgumentMatchers.eq(request.getId()),
                         org.mockito.ArgumentMatchers.eq("dispatch.no-match"),
-                        org.mockito.ArgumentMatchers.any());
+                        noMatchPayload.capture());
+        assertEquals(true, noMatchPayload.getValue().get("replacementRequested"));
+        assertEquals(previousCaregiverId, noMatchPayload.getValue().get("previousCaregiverId"));
+        assertEquals("21550", noMatchPayload.getValue().get("wardCode"));
+        assertEquals(request.getServiceId(), noMatchPayload.getValue().get("careServiceId"));
     }
 }

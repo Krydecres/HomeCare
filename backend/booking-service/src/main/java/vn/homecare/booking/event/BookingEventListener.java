@@ -95,7 +95,26 @@ public class BookingEventListener {
             UUID shiftId = uuidField(env.payload(), "shiftId");
             UUID bookingId = uuidField(env.payload(), "bookingId");
             if (shiftId != null || bookingId != null) {
-                bookingService.handleDispatchNoMatch(bookingId, shiftId);
+                if (env.payload().path("replacementRequested").asBoolean(false)) {
+                    bookingService.handleDispatchReplacementNoMatch(
+                            bookingId, shiftId, uuidField(env.payload(), "previousCaregiverId"));
+                } else {
+                    bookingService.handleDispatchNoMatch(bookingId, shiftId);
+                }
+            }
+        });
+    }
+
+    @RabbitListener(queues = BookingMessagingConfig.QUEUE_DISPATCH_REPLACEMENT_NEEDED)
+    public void onDispatchReplacementNeeded(Message message) {
+        EventEnvelope<JsonNode> env = read(message);
+        idempotentConsumer.runOnce(env.eventId(), BookingMessagingConfig.QUEUE_DISPATCH_REPLACEMENT_NEEDED, () -> {
+            UUID shiftId = uuidField(env.payload(), "shiftId");
+            if (shiftId != null) {
+                bookingService.handleDispatchReplacementNeeded(
+                        shiftId,
+                        uuidField(env.payload(), "previousCaregiverId"),
+                        textField(env.payload(), "reasonCode"));
             }
         });
     }

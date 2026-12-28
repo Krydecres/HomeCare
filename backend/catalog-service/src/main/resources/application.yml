@@ -49,6 +49,10 @@ eureka:
     prefer-ip-address: true
 
 homecare:
+  compensation:
+    replacement-percent: ${REPLACEMENT_VOUCHER_PERCENT:10}
+    replacement-cap-vnd: ${REPLACEMENT_VOUCHER_CAP_VND:100000}
+    replacement-valid-days: ${REPLACEMENT_VOUCHER_VALID_DAYS:30}
   security:
     # 10_API_Contract role "Khách vãng lai, mọi role" (API-SV07-001, 002, 009).
     public-endpoints:

@@ -33,9 +33,22 @@ public class DispatchEventConfiguration {
     }
 
     @Bean
+    Queue dispatchCaregiverMedicalLicenseExpiredQueue() {
+        return QueueBuilder.durable("dispatch.caregiver.medical-license-expired")
+                .build();
+    }
+
+    @Bean
     Binding dispatchCaregiverLicenseExpiringBinding(
             @Qualifier("dispatchCaregiverLicenseExpiringQueue") Queue queue, TopicExchange homecareEventsExchange) {
         return BindingBuilder.bind(queue).to(homecareEventsExchange).with("caregiver.license-expiring");
+    }
+
+    @Bean
+    Binding dispatchCaregiverMedicalLicenseExpiredBinding(
+            @Qualifier("dispatchCaregiverMedicalLicenseExpiredQueue") Queue queue,
+            TopicExchange homecareEventsExchange) {
+        return BindingBuilder.bind(queue).to(homecareEventsExchange).with("caregiver.medical-license-expired");
     }
 
     @Bean
