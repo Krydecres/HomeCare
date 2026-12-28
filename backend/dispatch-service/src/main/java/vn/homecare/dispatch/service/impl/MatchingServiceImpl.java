@@ -383,7 +383,8 @@ public class MatchingServiceImpl implements MatchingService {
             escalation.put("serviceCode", request.getServiceCode());
             if (request.getPartnerOrgId() != null) {
                 escalation.put("partnerOrgId", request.getPartnerOrgId());
-                escalation.put("partnerAccountIds", partnerApproverClient.approverAccountIds(request.getPartnerOrgId()));
+                escalation.put(
+                        "partnerAccountIds", partnerApproverClient.approverAccountIds(request.getPartnerOrgId()));
             }
             outbox.record("DispatchRequest", request.getId(), "dispatch.manual-escalated", escalation);
             audit.record("DISPATCH_MANUAL_ESCALATED", "DispatchRequest", request.getId(), "No eligible candidates");

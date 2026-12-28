@@ -570,7 +570,8 @@ public class BookingServiceImpl implements BookingService {
             UUID caregiverAccountId,
             UUID backupCaregiverId,
             UUID backupCaregiverAccountId) {
-        handleDispatchAssigned(shiftId, caregiverId, caregiverAccountId, backupCaregiverId, backupCaregiverAccountId, 0L);
+        handleDispatchAssigned(
+                shiftId, caregiverId, caregiverAccountId, backupCaregiverId, backupCaregiverAccountId, 0L);
     }
 
     @Override
@@ -592,7 +593,8 @@ public class BookingServiceImpl implements BookingService {
         }
         Instant now = Instant.now(clock);
         String prevShiftStatus = shift.getStatus().name();
-        shift.assignCaregiver(caregiverId, caregiverAccountId, backupCaregiverId, backupCaregiverAccountId, incentiveVnd, null);
+        shift.assignCaregiver(
+                caregiverId, caregiverAccountId, backupCaregiverId, backupCaregiverAccountId, incentiveVnd, null);
         shiftRepository.save(shift);
         slotHoldService.releaseHold(booking.getSelectedCaregiverId(), shift.getStartAt(), shift.getEndAt());
         recordHistory(

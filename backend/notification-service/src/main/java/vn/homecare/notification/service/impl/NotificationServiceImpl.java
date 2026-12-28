@@ -266,8 +266,8 @@ public class NotificationServiceImpl implements NotificationService {
                         // Ignore malformed optional recipients; dispatchers still receive the alert.
                     }
                 });
-                dispatchers.forEach(account -> send(account, NotificationType.MANUAL_DISPATCH, vars,
-                        "/dispatch", eventId));
+                dispatchers.forEach(
+                        account -> send(account, NotificationType.MANUAL_DISPATCH, vars, "/dispatch", eventId));
             }
             case "shift.started" -> send(customer, NotificationType.CAREGIVER_ON_THE_WAY, vars, bookingLink, eventId);
             case "care.checked-in" -> send(customer, NotificationType.CHECKED_IN, vars, liveLink(shiftId), eventId);

@@ -26,13 +26,44 @@ public record BookingShiftView(
         String locationSnapshot) {
 
     public BookingShiftView(
-            UUID id, UUID bookingId, String bookingCode, String shiftCode, UUID customerId, UUID careRecipientId,
-            UUID careServiceId, Instant startAt, Instant endAt, String status, UUID caregiverId,
-            UUID caregiverAccountId, UUID backupCaregiverId, UUID backupCaregiverAccountId, long priceVnd,
-            int policyVersion, String wardCode, String locationSnapshot) {
-        this(id, bookingId, bookingCode, shiftCode, customerId, careRecipientId, careServiceId, startAt, endAt,
-                status, caregiverId, caregiverAccountId, backupCaregiverId, backupCaregiverAccountId,
-                priceVnd, 0L, policyVersion, wardCode, locationSnapshot);
+            UUID id,
+            UUID bookingId,
+            String bookingCode,
+            String shiftCode,
+            UUID customerId,
+            UUID careRecipientId,
+            UUID careServiceId,
+            Instant startAt,
+            Instant endAt,
+            String status,
+            UUID caregiverId,
+            UUID caregiverAccountId,
+            UUID backupCaregiverId,
+            UUID backupCaregiverAccountId,
+            long priceVnd,
+            int policyVersion,
+            String wardCode,
+            String locationSnapshot) {
+        this(
+                id,
+                bookingId,
+                bookingCode,
+                shiftCode,
+                customerId,
+                careRecipientId,
+                careServiceId,
+                startAt,
+                endAt,
+                status,
+                caregiverId,
+                caregiverAccountId,
+                backupCaregiverId,
+                backupCaregiverAccountId,
+                priceVnd,
+                0L,
+                policyVersion,
+                wardCode,
+                locationSnapshot);
     }
 
     public UUID effectiveCaregiverAccountId() {

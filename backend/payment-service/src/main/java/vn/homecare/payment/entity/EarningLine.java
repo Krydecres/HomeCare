@@ -83,8 +83,24 @@ public class EarningLine extends BaseEntity {
             EarningStatus status,
             Instant availableAt,
             Instant completedAt) {
-        this(id, walletId, bookingId, shiftId, shiftCode, caregiverId, partnerOrgId, partnerOrgName, grossVnd,
-                commissionVnd, partnerShareVnd, taxVnd, netVnd, 0L, status, availableAt, completedAt);
+        this(
+                id,
+                walletId,
+                bookingId,
+                shiftId,
+                shiftCode,
+                caregiverId,
+                partnerOrgId,
+                partnerOrgName,
+                grossVnd,
+                commissionVnd,
+                partnerShareVnd,
+                taxVnd,
+                netVnd,
+                0L,
+                status,
+                availableAt,
+                completedAt);
     }
 
     public EarningLine(
