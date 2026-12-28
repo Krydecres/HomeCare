@@ -12,4 +12,16 @@ public record ShiftSnapshot(
         UUID caregiverId,
         String status,
         Instant startAt,
-        Instant endAt) {}
+        Instant endAt,
+        UUID caregiverAccountId) {
+    public ShiftSnapshot(
+            UUID id,
+            UUID bookingId,
+            UUID careRecipientId,
+            UUID caregiverId,
+            String status,
+            Instant startAt,
+            Instant endAt) {
+        this(id, bookingId, careRecipientId, caregiverId, status, startAt, endAt, null);
+    }
+}

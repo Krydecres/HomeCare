@@ -34,7 +34,11 @@ type Recipient = {
   healthProfile?: { allergies?: string; riskFlags?: string[] };
   addresses?: Array<{ addressLine: string; entranceNotes?: string }>;
 };
-type CarePlan = { planVersion?: number; status?: string };
+type CarePlan = {
+  planVersion?: number;
+  status?: string;
+  tasks?: Array<{ id: string; name: string; scheduledTime: string; required: boolean; instructions?: string }>;
+};
 type Window = { day: string; start: string; end: string };
 type Exception = { id: string; date: string; start: string | null; end: string | null; type: string };
 const days = ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY'];
@@ -78,14 +82,7 @@ export function CaregiverSchedulePage() {
   });
   const shiftsQuery = useQuery({
     queryKey: ['caregiver', 'shifts'],
-    queryFn: async () => {
-      const shifts = await caregiverApi.get<Shift[]>('/api/v1/shifts/me');
-      if (navigator.onLine && typeof caches !== 'undefined') {
-        const cache = await caches.open('hc-schedule-v1');
-        await cache.put('/hc-schedule-snapshot-at', new Response(new Date().toISOString()));
-      }
-      return shifts;
-    },
+    queryFn: () => caregiverApi.get<Shift[]>('/api/v1/shifts/me'),
   });
   const selectedShift = shiftsQuery.data?.find((shift) => shift.id === selectedShiftId);
   const detailQuery = useQuery({
@@ -102,7 +99,8 @@ export function CaregiverSchedulePage() {
   });
   const carePlanQuery = useQuery({
     queryKey: ['caregiver', 'schedule-care-plan', recipientId],
-    queryFn: () => caregiverApi.get<CarePlan>(`/api/v1/care-recipients/${recipientId}/care-plan`),
+    queryFn: () =>
+      caregiverApi.get<CarePlan>(`/api/v1/care-recipients/${recipientId}/care-plan?shiftId=${selectedShiftId}`),
     enabled: !!selectedShiftId && !!recipientId,
     retry: false,
   });
@@ -198,7 +196,7 @@ export function CaregiverSchedulePage() {
 
   return (
     <CaregiverPageFrame title={t('caregiver.scheduleTitle')} subtitle={t('caregiver.scheduleHint')}>
-      {offline && <HcOfflineBanner snapshotAt={snapshotQuery.data} />}
+      {offline && <HcOfflineBanner snapshotAt={snapshotQuery.data ?? undefined} />}
       <CaregiverPanel title={t('caregiver.weeklyAvailability')}>
         <form
           className="flex flex-col gap-hc-md"
@@ -379,10 +377,20 @@ export function CaregiverSchedulePage() {
                 </>
               )}
               {carePlanQuery.data && (
-                <p>
-                  {t('caregiver.carePlan')}: {carePlanQuery.data.status} ·{' '}
-                  {t('caregiver.carePlanVersion', { version: carePlanQuery.data.planVersion })}
-                </p>
+                <section aria-label={t('caregiver.carePlan')}>
+                  <p>
+                    {t('caregiver.carePlan')}: {carePlanQuery.data.status} ·{' '}
+                    {t('caregiver.carePlanVersion', { version: carePlanQuery.data.planVersion })}
+                  </p>
+                  <ul className="list-disc pl-hc-lg">
+                    {carePlanQuery.data.tasks?.map((task) => (
+                      <li key={task.id}>
+                        {task.scheduledTime} · {task.name}
+                        {task.instructions && <p>{task.instructions}</p>}
+                      </li>
+                    ))}
+                  </ul>
+                </section>
               )}
               {(recipientQuery.isError || carePlanQuery.isError) && (
                 <p role="status">{t('caregiver.schedulePrivateUnavailable')}</p>

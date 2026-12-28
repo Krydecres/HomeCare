@@ -10,6 +10,7 @@ import vn.homecare.carerecord.entity.CarePlan;
 public interface CarePlanMapper {
 
     @Mapping(target = "status", source = "status")
+    @Mapping(target = "tasks", ignore = true)
     CarePlanResponse toResponse(CarePlan entity);
 
     @Mapping(target = "createdAt", ignore = true)

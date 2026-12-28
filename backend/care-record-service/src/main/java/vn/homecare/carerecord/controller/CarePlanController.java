@@ -26,8 +26,10 @@ public class CarePlanController {
     @GetMapping
     @PreAuthorize("hasAnyRole('CUSTOMER', 'CAREGIVER')")
     public ResponseEntity<CarePlanResponse> getCarePlan(
-            @AuthenticationPrincipal Jwt jwt, @PathVariable UUID careRecipientId) {
-        return ResponseEntity.ok(carePlanService.getCarePlan(jwt, careRecipientId));
+            @AuthenticationPrincipal Jwt jwt,
+            @PathVariable UUID careRecipientId,
+            @RequestParam(required = false) UUID shiftId) {
+        return ResponseEntity.ok(carePlanService.getCarePlan(jwt, careRecipientId, shiftId));
     }
 
     @PutMapping

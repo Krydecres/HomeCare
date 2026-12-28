@@ -42,7 +42,7 @@ describe('CaregiverSchedulePage (WF-N-07)', () => {
     renderRoute('/caregiver/schedule');
     expect(await screen.findByText('Giờ rảnh hằng tuần')).toBeInTheDocument();
     expect(screen.getByDisplayValue('08:00')).toBeInTheDocument();
-    fireEvent.change(screen.getAllByLabelText(/Ngày/)[0], { target: { value: '2026-12-24' } });
+    fireEvent.change(screen.getAllByLabelText(/Ngày/)[0]!, { target: { value: '2026-12-24' } });
     await user.click(screen.getByRole('button', { name: 'Thêm ngày ngoại lệ' }));
     await waitFor(() =>
       expect(createException).toHaveBeenCalledWith(expect.objectContaining({ date: '2026-12-24', type: 'BUSY' })),
@@ -98,9 +98,16 @@ describe('CaregiverSchedulePage (WF-N-07)', () => {
           addresses: [{ addressLine: '12 Đường Hoa', entranceNotes: 'Cổng sau' }],
         }),
       ),
-      http.get('*/api/v1/care-recipients/recipient-1/care-plan', () =>
-        HttpResponse.json({ planVersion: 2, status: 'ACTIVE' }),
-      ),
+      http.get('*/api/v1/care-recipients/recipient-1/care-plan', ({ request }) => {
+        expect(new URL(request.url).searchParams.get('shiftId')).toBe('shift-1');
+        return HttpResponse.json({
+          planVersion: 2,
+          status: 'ACTIVE',
+          tasks: [
+            { id: 'task-1', name: 'Đo huyết áp', scheduledTime: '08:00', required: true, instructions: 'Ghi kết quả' },
+          ],
+        });
+      }),
     );
     const user = userEvent.setup();
     renderRoute('/caregiver/schedule');
@@ -109,6 +116,7 @@ describe('CaregiverSchedulePage (WF-N-07)', () => {
     await user.click(screen.getByRole('button', { name: 'Chi tiết ca' }));
     expect(await screen.findByText(/Hải sản/)).toBeInTheDocument();
     expect(screen.getByText(/Cổng sau/)).toBeInTheDocument();
+    expect(await screen.findByText(/Đo huyết áp/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Mở chỉ đường Google Maps' })).toHaveAttribute(
       'href',
       expect.stringContaining('12%20%C4%90%C6%B0%E1%BB%9Dng%20Hoa'),
