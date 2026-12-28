@@ -304,6 +304,7 @@
     "warningAlone": "Sống một mình",
     "warningNone": "Không có cảnh báo được khai báo",
     "offerNetIncome": "Thu nhập dự kiến {{net}} (giá ca {{gross}} − hoa hồng {{commission}} − thuế {{tax}})",
+    "offerHardShiftIncentive": "Thưởng ca khó do nền tảng trả: {{amount}}",
     "openAcceptedShift": "Xem ca đã nhận và hồ sơ chăm sóc",
     "acceptedProfile": "Hồ sơ cần cho ca đã nhận",
     "profileAccessWindow": "Hồ sơ sẽ xem được trong khung 24 giờ trước đến 24 giờ sau ca. Hãy thử lại khi đến thời gian được phép.",

@@ -65,6 +65,7 @@ public class ManualDispatchServiceImpl implements ManualDispatchService {
                 .filter(r -> query.status() == null
                         ? r.getStatus() == DispatchStatus.SEARCHING
                                 || r.getStatus() == DispatchStatus.OFFERED
+                                || r.getStatus() == DispatchStatus.MANUAL
                                 || r.getStatus() == DispatchStatus.NO_MATCH
                         : r.getStatus().name().equalsIgnoreCase(query.status()))
                 .filter(r -> query.urgent() == null || r.isUrgent() == query.urgent())

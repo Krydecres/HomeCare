@@ -186,4 +186,35 @@ class OfferServiceImplTest {
         org.junit.jupiter.api.Assertions.assertEquals(
                 accountId, payload.getValue().get("caregiverAccountId"));
     }
+
+    @Test
+    void hardShiftOfferIncludesPlatformFundedTenPercentBonus() {
+        UUID shiftId = UUID.randomUUID(), caregiverId = UUID.randomUUID();
+        DispatchRequest request = new DispatchRequest();
+        request.setId(UUID.randomUUID());
+        request.setShiftId(shiftId);
+        request.setBookingId(UUID.randomUUID());
+        request.setSearchTier(5);
+        vn.homecare.dispatch.dto.response.CandidateResponse candidate =
+                mock(vn.homecare.dispatch.dto.response.CandidateResponse.class);
+        when(candidate.caregiverId()).thenReturn(caregiverId);
+        when(candidate.matchScore()).thenReturn(80.0);
+        when(bookingShiftClient.getShift(shiftId)).thenReturn(new BookingShiftView(UUID.randomUUID(), 200_000, "P01"));
+        when(offers.findByDispatchRequestIdAndCaregiverId(request.getId(), caregiverId))
+                .thenReturn(Optional.empty());
+        when(offers.save(any())).thenAnswer(invocation -> {
+            ShiftOffer saved = invocation.getArgument(0);
+            saved.setId(UUID.randomUUID());
+            return saved;
+        });
+
+        service.send(request, candidate, Instant.now().plusSeconds(600));
+
+        ArgumentCaptor<ShiftOffer> saved = ArgumentCaptor.forClass(ShiftOffer.class);
+        verify(offers).save(saved.capture());
+        assertEquals(20_000, saved.getValue().getIncentiveVnd());
+        ArgumentCaptor<Map> payload = ArgumentCaptor.forClass(Map.class);
+        verify(outbox).record(eq("ShiftOffer"), any(), eq("offer.sent"), payload.capture());
+        assertEquals(20_000L, payload.getValue().get("incentiveVnd"));
+    }
 }

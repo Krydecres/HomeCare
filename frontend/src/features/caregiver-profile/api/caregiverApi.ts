@@ -84,6 +84,7 @@ export type ShiftOffer = {
     commissionVnd: number;
     taxVnd: number;
     netVnd: number;
+    incentiveVnd?: number;
   } | null;
   careRecipientId?: string | null;
 };

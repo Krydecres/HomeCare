@@ -145,6 +145,13 @@ export function ShiftOfferPage() {
                     tax: AppFormatters.money(offer.preview.taxVnd),
                   })}
                 </p>
+                {(offer.preview.incentiveVnd ?? 0) > 0 && (
+                  <p className="m-0">
+                    {t('caregiver.offerHardShiftIncentive', {
+                      amount: AppFormatters.money(offer.preview.incentiveVnd ?? 0),
+                    })}
+                  </p>
+                )}
               </div>
             )}
             <HcDropdown

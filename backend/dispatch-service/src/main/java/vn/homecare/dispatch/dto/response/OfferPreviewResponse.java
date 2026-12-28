@@ -14,4 +14,5 @@ public record OfferPreviewResponse(
         long grossVnd,
         long commissionVnd,
         long taxVnd,
-        long netVnd) {}
+        long netVnd,
+        long incentiveVnd) {}

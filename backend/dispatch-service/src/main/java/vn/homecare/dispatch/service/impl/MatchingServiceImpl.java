@@ -95,11 +95,14 @@ public class MatchingServiceImpl implements MatchingService {
                 input.blockedCaregiverIds() == null
                         ? new UUID[0]
                         : input.blockedCaregiverIds().toArray(UUID[]::new));
-        Instant deadline = input.startAt().minus(input.urgent() ? Duration.ofMinutes(30) : Duration.ofHours(2));
+        Instant deadline = input.urgent()
+                ? Instant.now().plus(Duration.ofMinutes(30))
+                : input.startAt().minus(Duration.ofHours(2));
         request.setSearchDeadlineAt(deadline.isAfter(Instant.now()) ? deadline : Instant.now());
         request.setUrgent(input.urgent());
         request.setPartnerOrgId(input.partnerOrgId());
         request.setRadiusKm(5);
+        request.setSearchTier(1);
         request.setNextSearchAt(Instant.now());
         DispatchRequest saved = dispatchRepository.save(request);
         runMatch(saved, input.requiredSkills(), input.requiresMedicalLicense());
@@ -203,7 +206,13 @@ public class MatchingServiceImpl implements MatchingService {
         DispatchRequest request = dispatchRepository
                 .findById(dispatchRequestId)
                 .orElseThrow(() -> notFound("DISPATCH_REQUEST_NOT_FOUND"));
-        if (request.getStatus() == DispatchStatus.ASSIGNED || request.getStatus() == DispatchStatus.CANCELLED) return;
+        if (request.getStatus() == DispatchStatus.ASSIGNED
+                || request.getStatus() == DispatchStatus.CANCELLED
+                || request.getStatus() == DispatchStatus.NO_MATCH) return;
+        if (request.getStatus() == DispatchStatus.MANUAL) {
+            if (!request.getSearchDeadlineAt().isAfter(Instant.now())) finishNoMatch(request);
+            return;
+        }
         if (request.getNextSearchAt() != null && request.getNextSearchAt().isAfter(Instant.now())) return;
         runMatch(request, List.of(request.getRequiredSkills()), request.isRequiresMedicalLicense());
     }
@@ -281,6 +290,9 @@ public class MatchingServiceImpl implements MatchingService {
         dispatchRepository
                 .findByStatusAndNextSearchAtLessThanEqualOrderByStartAtAsc(DispatchStatus.SEARCHING, now)
                 .forEach(request -> retry(request.getId()));
+        dispatchRepository
+                .findByStatusAndNextSearchAtLessThanEqualOrderByStartAtAsc(DispatchStatus.MANUAL, now)
+                .forEach(request -> retry(request.getId()));
     }
 
     private void runMatch(DispatchRequest request, List<String> additionalSkills, boolean requiresMedicalLicense) {
@@ -292,7 +304,9 @@ public class MatchingServiceImpl implements MatchingService {
             List<String> additionalSkills,
             boolean requiresMedicalLicense,
             java.util.Set<UUID> excludedCaregivers) {
-        if (request.getStatus() == DispatchStatus.ASSIGNED || request.getStatus() == DispatchStatus.CANCELLED) return;
+        if (request.getStatus() == DispatchStatus.ASSIGNED
+                || request.getStatus() == DispatchStatus.CANCELLED
+                || request.getStatus() == DispatchStatus.MANUAL) return;
         ServiceRequirementResponse requirement;
         try {
             requirement = catalogClient.getRequirements(request.getServiceId());
@@ -328,37 +342,44 @@ public class MatchingServiceImpl implements MatchingService {
         List<CandidateResponse> candidates = List.of();
         int radius = Math.min(request.getRadiusKm(), 20);
         candidates = search(request, radius, skills, medicalRequired, probationAllowed, minimumLevel).stream()
+                .limit(request.getSearchTier() <= 3 ? 5 : 100)
                 .filter(c -> !excludedCaregivers.contains(c.caregiverId()))
                 .filter(c -> !offerRepository
                         .findByDispatchRequestIdAndCaregiverId(request.getId(), c.caregiverId())
                         .filter(o -> o.getStatus() == vn.homecare.dispatch.entity.OfferStatus.ACCEPTED
-                                || o.getStatus() == vn.homecare.dispatch.entity.OfferStatus.DECLINED
-                                || o.getStatus() == vn.homecare.dispatch.entity.OfferStatus.EXPIRED)
+                                || (o.getStatus() == vn.homecare.dispatch.entity.OfferStatus.DECLINED
+                                                || o.getStatus() == vn.homecare.dispatch.entity.OfferStatus.EXPIRED)
+                                        && (request.getSearchTier() < 5 || o.getIncentiveVnd() > 0))
                         .isPresent())
                 .toList();
         if (candidates.isEmpty()) {
             request.setAttempt(request.getAttempt() + 1);
             boolean deadlineReached = !request.getSearchDeadlineAt().isAfter(Instant.now());
-            request.setStatus(deadlineReached ? DispatchStatus.NO_MATCH : DispatchStatus.SEARCHING);
-            request.setRadiusKm(radius < 10 ? 10 : radius < 20 ? 20 : 20);
-            Instant nextTier = Instant.now().plus(request.isUrgent() ? Duration.ofMinutes(3) : Duration.ofMinutes(30));
-            request.setNextSearchAt(
-                    nextTier.isBefore(request.getSearchDeadlineAt()) ? nextTier : request.getSearchDeadlineAt());
-            dispatchRepository.save(request);
             if (deadlineReached) {
-                outbox.record(
-                        "DispatchRequest",
-                        request.getId(),
-                        "dispatch.no-match",
-                        Map.of(
-                                "shiftId",
-                                request.getShiftId(),
-                                "bookingId",
-                                request.getBookingId(),
-                                "reasonCode",
-                                "NO_ELIGIBLE_CAREGIVER"));
-                audit.record("DISPATCH_NO_MATCH", "DispatchRequest", request.getId(), "No eligible candidates");
+                finishNoMatch(request);
+                return;
             }
+            if (request.getSearchTier() < 5) {
+                // OQ-009: an exhausted tier advances immediately. Tiers 1..3 use
+                // 5/10/20 km; tier 4 removes only the top-ranked preference.
+                request.setSearchTier(request.getSearchTier() + 1);
+                request.setRadiusKm(request.getSearchTier() == 2 ? 10 : 20);
+                request.setStatus(DispatchStatus.SEARCHING);
+                dispatchRepository.save(request);
+                runMatch(request, additionalSkills, requiresMedicalLicense, excludedCaregivers);
+                return;
+            }
+            request.setSearchTier(6);
+            request.setStatus(DispatchStatus.MANUAL);
+            request.setNextSearchAt(request.getSearchDeadlineAt());
+            dispatchRepository.save(request);
+            var escalation = new java.util.HashMap<String, Object>();
+            escalation.put("shiftId", request.getShiftId());
+            escalation.put("bookingId", request.getBookingId());
+            escalation.put("serviceCode", request.getServiceCode());
+            if (request.getPartnerOrgId() != null) escalation.put("partnerOrgId", request.getPartnerOrgId());
+            outbox.record("DispatchRequest", request.getId(), "dispatch.manual-escalated", escalation);
+            audit.record("DISPATCH_MANUAL_ESCALATED", "DispatchRequest", request.getId(), "No eligible candidates");
             return;
         }
         request.setStatus(DispatchStatus.OFFERED);
@@ -395,6 +416,21 @@ public class MatchingServiceImpl implements MatchingService {
                 "DispatchRequest",
                 request.getId(),
                 request.isUrgent() ? "parallel top 5" : "sequential top candidate");
+    }
+
+    private void finishNoMatch(DispatchRequest request) {
+        if (request.getStatus() == DispatchStatus.NO_MATCH) return;
+        request.setStatus(DispatchStatus.NO_MATCH);
+        dispatchRepository.save(request);
+        outbox.record(
+                "DispatchRequest",
+                request.getId(),
+                "dispatch.no-match",
+                Map.of(
+                        "shiftId", request.getShiftId(),
+                        "bookingId", request.getBookingId(),
+                        "reasonCode", "NO_ELIGIBLE_CAREGIVER"));
+        audit.record("DISPATCH_NO_MATCH", "DispatchRequest", request.getId(), "No eligible candidates");
     }
 
     private List<CandidateResponse> search(

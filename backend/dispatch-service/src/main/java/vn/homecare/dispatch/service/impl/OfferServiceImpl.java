@@ -7,6 +7,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -44,6 +45,9 @@ public class OfferServiceImpl implements OfferService {
     private final BookingShiftClient bookingShiftClient;
     private final CareContextClient careContextClient;
     private final EarningEstimateClient earningEstimateClient;
+
+    @Value("${homecare.dispatch.hard-shift-incentive-bps:1000}")
+    private int hardShiftIncentiveBps = 1000;
 
     public OfferServiceImpl(
             ShiftOfferRepository offerRepository,
@@ -142,7 +146,9 @@ public class OfferServiceImpl implements OfferService {
                         "caregiverId",
                         caregiverId,
                         "caregiverAccountId",
-                        caregiverAccountId));
+                        caregiverAccountId,
+                        "incentiveVnd",
+                        offer.getIncentiveVnd()));
         audit.record("DISPATCH_OFFER_ACCEPTED", "DispatchRequest", request.getId(), "Caregiver accepted offer");
         return response(offer, request, null, shift.careRecipientId());
     }
@@ -186,6 +192,15 @@ public class OfferServiceImpl implements OfferService {
         offer.setDispatchRequestId(request.getId());
         offer.setCaregiverId(candidate.caregiverId());
         offer.setScore(candidate.matchScore());
+        long incentiveVnd = request.getSearchTier() >= 5
+                ? java.math.BigDecimal.valueOf(bookingShiftClient
+                                .getShift(request.getShiftId())
+                                .priceVnd())
+                        .multiply(java.math.BigDecimal.valueOf(hardShiftIncentiveBps))
+                        .divide(java.math.BigDecimal.valueOf(10_000), 0, java.math.RoundingMode.DOWN)
+                        .longValueExact()
+                : 0L;
+        offer.setIncentiveVnd(incentiveVnd);
         offer.setStatus(OfferStatus.SENT);
         offer.setSentAt(Instant.now());
         offer.setRespondedAt(null);
@@ -205,7 +220,9 @@ public class OfferServiceImpl implements OfferService {
                         "caregiverId",
                         candidate.caregiverId(),
                         "expiresAt",
-                        expiresAt.toString()));
+                        expiresAt.toString(),
+                        "incentiveVnd",
+                        incentiveVnd));
         return response(saved, request);
     }
 
@@ -299,7 +316,8 @@ public class OfferServiceImpl implements OfferService {
                 earning.grossVnd(),
                 earning.commissionVnd(),
                 earning.taxVnd(),
-                earning.netVnd());
+                earning.netVnd(),
+                offer.getIncentiveVnd());
     }
 
     private static double distanceKm(double lat1, double lon1, double lat2, double lon2) {

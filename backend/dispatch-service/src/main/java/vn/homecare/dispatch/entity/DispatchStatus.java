@@ -5,6 +5,7 @@ public enum DispatchStatus {
     OFFERED,
     ASSIGNED,
     NO_MATCH,
+    MANUAL,
     CANCELLED,
     REPLACED
 }
