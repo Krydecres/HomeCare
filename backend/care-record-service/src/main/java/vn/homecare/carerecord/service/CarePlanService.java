@@ -8,7 +8,7 @@ import vn.homecare.carerecord.dto.response.CarePlanResponse;
 /** Kế hoạch chăm sóc (API-SV10-001, API-SV10-002, API-SV10-003). */
 public interface CarePlanService {
 
-    CarePlanResponse getCarePlan(Jwt jwt, UUID careRecipientId);
+    CarePlanResponse getCarePlan(Jwt jwt, UUID careRecipientId, UUID shiftId);
 
     CarePlanResponse upsertCarePlan(Jwt jwt, UUID careRecipientId, UpsertCarePlanRequest request);
 

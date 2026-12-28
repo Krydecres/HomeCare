@@ -54,8 +54,31 @@ self.addEventListener('fetch', (event) => {
       fetch(req)
         .then((res) => {
           if (res.ok) {
-            const copy = res.clone();
-            caches.open(SCHEDULE_CACHE).then((c) => c.put(req, copy));
+            event.waitUntil(
+              res
+                .clone()
+                .json()
+                .then(async (shifts) => {
+                  if (!Array.isArray(shifts)) return;
+                  const today = new Date();
+                  today.setHours(0, 0, 0, 0);
+                  const afterTomorrow = new Date(today);
+                  afterTomorrow.setDate(today.getDate() + 2);
+                  const safeShifts = shifts.filter((shift) => {
+                    const start = new Date(shift.startAt);
+                    return start >= today && start < afterTomorrow;
+                  });
+                  const cache = await caches.open(SCHEDULE_CACHE);
+                  await cache.put(
+                    req,
+                    new Response(JSON.stringify(safeShifts), {
+                      headers: { 'Content-Type': 'application/json' },
+                    }),
+                  );
+                  await cache.put('/hc-schedule-snapshot-at', new Response(new Date().toISOString()));
+                })
+                .catch(() => undefined),
+            );
           }
           return res;
         })
