@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -33,6 +34,18 @@ import vn.homecare.dispatch.service.WorkLimitService;
 
 @Service
 public class MatchingServiceImpl implements MatchingService {
+    @Value("${homecare.dispatch.urgent-search-minutes:30}")
+    private int urgentSearchMinutes = 30;
+
+    @Value("${homecare.dispatch.regular-cutoff-hours:2}")
+    private int regularCutoffHours = 2;
+
+    @Value("${homecare.dispatch.urgent-offer-minutes:3}")
+    private int urgentOfferMinutes = 3;
+
+    @Value("${homecare.dispatch.regular-offer-minutes:10}")
+    private int regularOfferMinutes = 10;
+
     private final DispatchRequestRepository dispatchRepository;
     private final ShiftOfferRepository offerRepository;
     private final BusySlotRepository busySlotRepository;
@@ -100,8 +113,8 @@ public class MatchingServiceImpl implements MatchingService {
                         ? new UUID[0]
                         : input.blockedCaregiverIds().toArray(UUID[]::new));
         Instant deadline = input.urgent()
-                ? Instant.now().plus(Duration.ofMinutes(30))
-                : input.startAt().minus(Duration.ofHours(2));
+                ? Instant.now().plus(Duration.ofMinutes(urgentSearchMinutes))
+                : input.startAt().minus(Duration.ofHours(regularCutoffHours));
         request.setSearchDeadlineAt(deadline.isAfter(Instant.now()) ? deadline : Instant.now());
         request.setUrgent(input.urgent());
         request.setPartnerOrgId(input.partnerOrgId());
@@ -394,7 +407,8 @@ public class MatchingServiceImpl implements MatchingService {
         request.setAttempt(request.getAttempt() + 1);
         dispatchRepository.save(request);
         int maxParallelOffers = request.isUrgent() ? 5 : 1;
-        Instant expiresAt = Instant.now().plus(request.isUrgent() ? Duration.ofMinutes(3) : Duration.ofMinutes(10));
+        Instant expiresAt =
+                Instant.now().plus(Duration.ofMinutes(request.isUrgent() ? urgentOfferMinutes : regularOfferMinutes));
         for (CandidateResponse candidate :
                 candidates.stream().limit(maxParallelOffers).toList()) {
             if (offerService.hasActiveOffer(request.getId(), candidate.caregiverId())) continue;
