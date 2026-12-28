@@ -400,6 +400,7 @@ class PaymentCoreServicesTest {
                         null,
                         null,
                         500_000L,
+                        50_000L,
                         2,
                         "GL-QNN",
                         "Nhà riêng"));
@@ -443,17 +444,18 @@ class PaymentCoreServicesTest {
 
         revenueSplitService.recordShiftCompletion(shiftId, NOW);
 
-        // 500k: 20% commission = 100k (25k hospital + 75k platform), pre-tax 400k, 1.5% tax = 6k, caregiver net = 394k
+        // 500k: 100k commission; platform funds 50k incentive, so taxable caregiver income is 450k.
         verify(affiliationClient).getAffiliation(caregiverId);
-        assertThat(caregiverWallet.getPendingVnd()).isEqualTo(394_000L);
+        assertThat(caregiverWallet.getPendingVnd()).isEqualTo(443_250L);
         assertThat(partnerWallet.getPendingVnd()).isEqualTo(25_000L);
         ArgumentCaptor<EarningLine> lineCaptor = ArgumentCaptor.forClass(EarningLine.class);
         verify(earningLineRepository).save(lineCaptor.capture());
         assertThat(lineCaptor.getValue().getCaregiverId()).isEqualTo(caregiverAccountId);
         assertThat(lineCaptor.getValue().getPartnerOrgId()).isEqualTo(partnerId);
         assertThat(lineCaptor.getValue().getPartnerShareVnd()).isEqualTo(25_000L);
-        assertThat(lineCaptor.getValue().getTaxVnd()).isEqualTo(6_000L);
-        assertThat(lineCaptor.getValue().getNetVnd()).isEqualTo(394_000L);
+        assertThat(lineCaptor.getValue().getTaxVnd()).isEqualTo(6_750L);
+        assertThat(lineCaptor.getValue().getNetVnd()).isEqualTo(443_250L);
+        assertThat(lineCaptor.getValue().getIncentiveVnd()).isEqualTo(50_000L);
 
         ArgumentCaptor<vn.homecare.payment.entity.PartnerSettlement> settlementCaptor =
                 ArgumentCaptor.forClass(vn.homecare.payment.entity.PartnerSettlement.class);

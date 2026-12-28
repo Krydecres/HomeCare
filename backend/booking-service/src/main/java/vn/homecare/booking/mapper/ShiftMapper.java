@@ -64,6 +64,7 @@ public interface ShiftMapper {
     @Mapping(target = "backupCaregiverId", source = "shift.backupCaregiverId")
     @Mapping(target = "backupCaregiverAccountId", source = "shift.backupCaregiverAccountId")
     @Mapping(target = "priceVnd", source = "shift.priceVnd")
+    @Mapping(target = "incentiveVnd", source = "shift.incentiveVnd")
     @Mapping(target = "policyVersion", source = "booking.policyVersion")
     @Mapping(target = "wardCode", source = "booking.wardCode")
     @Mapping(target = "locationSnapshot", source = "booking.locationSnapshot")

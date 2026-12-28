@@ -171,7 +171,8 @@ public class RevenueSplitServiceImpl implements RevenueSplitService {
         long partnerShareVnd =
                 partnerOrgId == null ? 0L : Math.min(commissionVnd, Math.round(grossVnd * (partnerBps / 10_000.0)));
         long platformCommissionVnd = commissionVnd - partnerShareVnd;
-        long preTaxCaregiverVnd = grossVnd - commissionVnd;
+        long incentiveVnd = Math.max(0L, shift.incentiveVnd());
+        long preTaxCaregiverVnd = Math.addExact(grossVnd - commissionVnd, incentiveVnd);
         long taxVnd = properties.taxWithholdingEnabled()
                 ? Math.round(preTaxCaregiverVnd * (properties.taxWithholdingBps() / 10_000.0))
                 : 0L;
@@ -204,12 +205,16 @@ public class RevenueSplitServiceImpl implements RevenueSplitService {
                 partnerShareVnd,
                 taxVnd,
                 caregiverNetVnd,
+                incentiveVnd,
                 EarningStatus.PENDING,
                 availableAt,
                 effectiveCompleted));
 
         List<LedgerPosting> postings = new ArrayList<>();
         postings.add(LedgerPosting.debit("ESCROW", grossVnd));
+        if (incentiveVnd > 0) {
+            postings.add(LedgerPosting.debit("PLATFORM_INCENTIVE", incentiveVnd));
+        }
         postings.add(LedgerPosting.credit("CAREGIVER_PENDING", caregiverNetVnd));
 
         if (partnerOrgId != null && partnerShareVnd > 0) {
@@ -271,6 +276,9 @@ public class RevenueSplitServiceImpl implements RevenueSplitService {
                 reversal.add(LedgerPosting.debit("TAX_PAYABLE", line.getTaxVnd()));
             }
             reversal.add(LedgerPosting.credit("ESCROW", line.getGrossVnd()));
+            if (line.getIncentiveVnd() > 0) {
+                reversal.add(LedgerPosting.credit("PLATFORM_INCENTIVE", line.getIncentiveVnd()));
+            }
             ledgerService.recordJournal(
                     "SPLIT_REVERSAL", bookingId, "Reverse 3-way split on refund/dispute: " + reason, reversal);
         }

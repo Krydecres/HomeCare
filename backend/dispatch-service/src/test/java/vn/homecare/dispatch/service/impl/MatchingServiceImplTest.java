@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -19,6 +20,7 @@ import vn.homecare.common.exception.BusinessException;
 import vn.homecare.common.outbox.OutboxEventRecorder;
 import vn.homecare.dispatch.client.CaregiverCandidateClient;
 import vn.homecare.dispatch.client.CatalogRequirementClient;
+import vn.homecare.dispatch.client.PartnerApproverClient;
 import vn.homecare.dispatch.dto.request.CandidateSearchRequest;
 import vn.homecare.dispatch.dto.request.CreateDispatchRequest;
 import vn.homecare.dispatch.dto.response.CandidateAssessmentResponse;
@@ -37,6 +39,7 @@ class MatchingServiceImplTest {
     private final DispatchRequestRepository dispatchRepository = mock(DispatchRequestRepository.class);
     private final ShiftOfferRepository offers = mock(ShiftOfferRepository.class);
     private final CaregiverCandidateClient caregiverClient = mock(CaregiverCandidateClient.class);
+    private final PartnerApproverClient partnerApproverClient = mock(PartnerApproverClient.class);
     private final CatalogRequirementClient catalogClient = mock(CatalogRequirementClient.class);
     private final WorkLimitService workLimits = mock(WorkLimitService.class);
     private final OutboxEventRecorder outbox = mock(OutboxEventRecorder.class);
@@ -46,6 +49,7 @@ class MatchingServiceImplTest {
             mock(BusySlotRepository.class),
             mock(CaregiverSnapshotRepository.class),
             caregiverClient,
+            partnerApproverClient,
             catalogClient,
             mock(OfferService.class),
             outbox,
@@ -134,6 +138,9 @@ class MatchingServiceImplTest {
         request.setBookingId(UUID.randomUUID());
         request.setServiceId(serviceId);
         request.setServiceCode("MEDICAL");
+        UUID partnerOrgId = UUID.randomUUID();
+        UUID partnerAccountId = UUID.randomUUID();
+        request.setPartnerOrgId(partnerOrgId);
         request.setStartAt(Instant.now().plusSeconds(24 * 3600));
         request.setEndAt(request.getStartAt().plusSeconds(3600));
         request.setSearchDeadlineAt(Instant.now().plusSeconds(22 * 3600));
@@ -144,6 +151,7 @@ class MatchingServiceImplTest {
         when(catalogClient.getRequirements(serviceId))
                 .thenReturn(new ServiceRequirementResponse(serviceId, "MEDICAL", true, "C2", List.of(), 12, false));
         when(caregiverClient.search(org.mockito.ArgumentMatchers.any())).thenReturn(List.of());
+        when(partnerApproverClient.approverAccountIds(partnerOrgId)).thenReturn(List.of(partnerAccountId));
 
         service.retry(requestId);
 
@@ -160,12 +168,16 @@ class MatchingServiceImplTest {
                 queries.getAllValues().stream().allMatch(q -> q.requiredSkills().contains("MEDICAL")));
         assertEquals(DispatchStatus.MANUAL, request.getStatus());
         assertEquals(6, request.getSearchTier());
+        verify(partnerApproverClient).approverAccountIds(partnerOrgId);
+        @SuppressWarnings("unchecked")
+        var payload = org.mockito.ArgumentCaptor.forClass(Map.class);
         verify(outbox)
                 .record(
                         org.mockito.ArgumentMatchers.eq("DispatchRequest"),
                         org.mockito.ArgumentMatchers.eq(requestId),
                         org.mockito.ArgumentMatchers.eq("dispatch.manual-escalated"),
-                        org.mockito.ArgumentMatchers.any());
+                        payload.capture());
+        assertEquals(List.of(partnerAccountId), payload.getValue().get("partnerAccountIds"));
     }
 
     @Test

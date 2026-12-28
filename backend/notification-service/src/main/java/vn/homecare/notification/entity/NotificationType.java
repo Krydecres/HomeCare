@@ -9,6 +9,7 @@ public enum NotificationType {
     BOOKING_MATCHED(false, false),
     BOOKING_CANCELLED(false, false),
     SHIFT_OFFER(false, true),
+    MANUAL_DISPATCH(false, false),
     CAREGIVER_ON_THE_WAY(false, false),
     CHECKED_IN(false, false),
     CHECKED_OUT(false, false),

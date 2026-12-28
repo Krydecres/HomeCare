@@ -137,6 +137,27 @@ class NotificationIntegrationTest {
     }
 
     @Test
+    void manualEscalationNotifiesDispatchersAndPartnerApprovers() throws Exception {
+        UUID dispatcher = UUID.randomUUID();
+        UUID partner = UUID.randomUUID();
+        event("account.registered", """
+                {"accountId":"%s","roles":["DISPATCHER"]}
+                """.formatted(dispatcher));
+        event("dispatch.manual-escalated", """
+                {"shiftId":"%s","partnerAccountIds":["%s"]}
+                """.formatted(UUID.randomUUID(), partner));
+
+        mvc.perform(get("/api/v1/notifications").with(as(dispatcher, "DISPATCHER")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].type").value("MANUAL_DISPATCH"))
+                .andExpect(jsonPath("$.content[0].deepLink").value("/dispatch"));
+        mvc.perform(get("/api/v1/notifications").with(as(partner, "PARTNER_ORG")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].type").value("MANUAL_DISPATCH"))
+                .andExpect(jsonPath("$.content[0].deepLink").value("/partner"));
+    }
+
+    @Test
     @DisplayName("US-03-006: giấy tờ sắp hết hạn nhắc đúng tài khoản mà không lộ loại giấy tờ")
     void documentRenewalReminder() throws Exception {
         UUID caregiverAccount = UUID.randomUUID();

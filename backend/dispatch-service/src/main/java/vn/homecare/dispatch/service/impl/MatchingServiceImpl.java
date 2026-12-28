@@ -13,6 +13,7 @@ import vn.homecare.common.exception.BusinessException;
 import vn.homecare.common.outbox.OutboxEventRecorder;
 import vn.homecare.dispatch.client.CaregiverCandidateClient;
 import vn.homecare.dispatch.client.CatalogRequirementClient;
+import vn.homecare.dispatch.client.PartnerApproverClient;
 import vn.homecare.dispatch.dto.request.CandidateSearchRequest;
 import vn.homecare.dispatch.dto.request.CreateDispatchRequest;
 import vn.homecare.dispatch.dto.response.CandidateAssessmentResponse;
@@ -37,6 +38,7 @@ public class MatchingServiceImpl implements MatchingService {
     private final BusySlotRepository busySlotRepository;
     private final CaregiverSnapshotRepository snapshotRepository;
     private final CaregiverCandidateClient caregiverClient;
+    private final PartnerApproverClient partnerApproverClient;
     private final CatalogRequirementClient catalogClient;
     private final OfferService offerService;
     private final OutboxEventRecorder outbox;
@@ -49,6 +51,7 @@ public class MatchingServiceImpl implements MatchingService {
             BusySlotRepository busySlotRepository,
             CaregiverSnapshotRepository snapshotRepository,
             CaregiverCandidateClient caregiverClient,
+            PartnerApproverClient partnerApproverClient,
             CatalogRequirementClient catalogClient,
             OfferService offerService,
             OutboxEventRecorder outbox,
@@ -59,6 +62,7 @@ public class MatchingServiceImpl implements MatchingService {
         this.busySlotRepository = busySlotRepository;
         this.snapshotRepository = snapshotRepository;
         this.caregiverClient = caregiverClient;
+        this.partnerApproverClient = partnerApproverClient;
         this.catalogClient = catalogClient;
         this.offerService = offerService;
         this.outbox = outbox;
@@ -377,7 +381,10 @@ public class MatchingServiceImpl implements MatchingService {
             escalation.put("shiftId", request.getShiftId());
             escalation.put("bookingId", request.getBookingId());
             escalation.put("serviceCode", request.getServiceCode());
-            if (request.getPartnerOrgId() != null) escalation.put("partnerOrgId", request.getPartnerOrgId());
+            if (request.getPartnerOrgId() != null) {
+                escalation.put("partnerOrgId", request.getPartnerOrgId());
+                escalation.put("partnerAccountIds", partnerApproverClient.approverAccountIds(request.getPartnerOrgId()));
+            }
             outbox.record("DispatchRequest", request.getId(), "dispatch.manual-escalated", escalation);
             audit.record("DISPATCH_MANUAL_ESCALATED", "DispatchRequest", request.getId(), "No eligible candidates");
             return;

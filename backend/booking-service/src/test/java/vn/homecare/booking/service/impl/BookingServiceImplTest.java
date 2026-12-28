@@ -610,10 +610,11 @@ class BookingServiceImplTest {
         when(bookingRepository.findById(bookingId)).thenReturn(Optional.of(booking));
         when(shiftRepository.findByBookingIdOrderByStartAtAsc(bookingId)).thenReturn(List.of(shift));
 
-        service.handleDispatchAssigned(shiftId, caregiverProfileId, caregiverAccountId, null, null);
+        service.handleDispatchAssigned(shiftId, caregiverProfileId, caregiverAccountId, null, null, 50_000L);
 
         assertThat(shift.getCaregiverId()).isEqualTo(caregiverProfileId);
         assertThat(shift.getCaregiverAccountId()).isEqualTo(caregiverAccountId);
+        assertThat(shift.getIncentiveVnd()).isEqualTo(50_000L);
         assertThat(shift.isAssignedToAccount(caregiverAccountId)).isTrue();
         assertThat(shift.isAssignedToAccount(caregiverProfileId)).isFalse();
         assertThat(shift.isAssignedToAccount(UUID.randomUUID())).isFalse();

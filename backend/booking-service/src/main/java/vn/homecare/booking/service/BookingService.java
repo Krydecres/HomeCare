@@ -44,6 +44,16 @@ public interface BookingService {
             UUID backupCaregiverId,
             UUID backupCaregiverAccountId);
 
+    default void handleDispatchAssigned(
+            UUID shiftId,
+            UUID caregiverId,
+            UUID caregiverAccountId,
+            UUID backupCaregiverId,
+            UUID backupCaregiverAccountId,
+            long incentiveVnd) {
+        handleDispatchAssigned(shiftId, caregiverId, caregiverAccountId, backupCaregiverId, backupCaregiverAccountId);
+    }
+
     void handleDispatchNoMatch(UUID bookingId, UUID shiftId);
 
     void handleCareCheckedIn(UUID shiftId);
