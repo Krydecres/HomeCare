@@ -51,6 +51,9 @@ public class EarningLine extends BaseEntity {
     @Column(name = "net_vnd", nullable = false)
     private long netVnd;
 
+    @Column(name = "incentive_vnd", nullable = false)
+    private long incentiveVnd;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false, length = 20)
     private EarningStatus status;
@@ -80,6 +83,44 @@ public class EarningLine extends BaseEntity {
             EarningStatus status,
             Instant availableAt,
             Instant completedAt) {
+        this(
+                id,
+                walletId,
+                bookingId,
+                shiftId,
+                shiftCode,
+                caregiverId,
+                partnerOrgId,
+                partnerOrgName,
+                grossVnd,
+                commissionVnd,
+                partnerShareVnd,
+                taxVnd,
+                netVnd,
+                0L,
+                status,
+                availableAt,
+                completedAt);
+    }
+
+    public EarningLine(
+            UUID id,
+            UUID walletId,
+            UUID bookingId,
+            UUID shiftId,
+            String shiftCode,
+            UUID caregiverId,
+            UUID partnerOrgId,
+            String partnerOrgName,
+            long grossVnd,
+            long commissionVnd,
+            long partnerShareVnd,
+            long taxVnd,
+            long netVnd,
+            long incentiveVnd,
+            EarningStatus status,
+            Instant availableAt,
+            Instant completedAt) {
         super(id);
         this.walletId = walletId;
         this.bookingId = bookingId;
@@ -93,6 +134,7 @@ public class EarningLine extends BaseEntity {
         this.partnerShareVnd = partnerShareVnd;
         this.taxVnd = taxVnd;
         this.netVnd = netVnd;
+        this.incentiveVnd = incentiveVnd;
         this.status = status;
         this.availableAt = availableAt;
         this.completedAt = completedAt;

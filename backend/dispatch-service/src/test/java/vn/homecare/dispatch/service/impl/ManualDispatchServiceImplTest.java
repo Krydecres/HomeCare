@@ -63,14 +63,19 @@ class ManualDispatchServiceImplTest {
         earlier.setShiftId(UUID.randomUUID());
         earlier.setStatus(vn.homecare.dispatch.entity.DispatchStatus.SEARCHING);
         earlier.setStartAt(Instant.parse("2027-01-02T10:00:00Z"));
+        DispatchRequest manual = new DispatchRequest();
+        manual.setId(UUID.randomUUID());
+        manual.setShiftId(UUID.randomUUID());
+        manual.setStatus(vn.homecare.dispatch.entity.DispatchStatus.MANUAL);
+        manual.setStartAt(Instant.parse("2027-01-02T12:00:00Z"));
         DispatchRequest assigned = new DispatchRequest();
         assigned.setId(UUID.randomUUID());
         assigned.setShiftId(UUID.randomUUID());
         assigned.setStatus(vn.homecare.dispatch.entity.DispatchStatus.ASSIGNED);
         assigned.setStartAt(Instant.parse("2027-01-01T10:00:00Z"));
-        when(dispatchRepository.findAll()).thenReturn(List.of(later, assigned, earlier));
+        when(dispatchRepository.findAll()).thenReturn(List.of(later, assigned, manual, earlier));
         org.junit.jupiter.api.Assertions.assertEquals(
-                List.of(earlier.getShiftId(), later.getShiftId()),
+                List.of(earlier.getShiftId(), manual.getShiftId(), later.getShiftId()),
                 service.queue(new DispatchQueueRequest(null, null, 0, 20)).stream()
                         .map(vn.homecare.dispatch.dto.response.DispatchQueueItemResponse::shiftId)
                         .toList());

@@ -24,6 +24,9 @@ public class ShiftOffer extends DispatchBaseEntity {
     @Column(name = "score", nullable = false)
     private double score;
 
+    @Column(name = "incentive_vnd", nullable = false)
+    private long incentiveVnd;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false, length = 24)
     private OfferStatus status = OfferStatus.SENT;

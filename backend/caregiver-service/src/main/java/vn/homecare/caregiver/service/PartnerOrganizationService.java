@@ -33,4 +33,6 @@ public interface PartnerOrganizationService {
     Map<String, Object> internalStatus(UUID id);
 
     AffiliationContractResponse affiliationContract(UUID caregiverId);
+
+    List<UUID> approverAccountIds(UUID partnerOrgId);
 }

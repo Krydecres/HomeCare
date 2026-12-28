@@ -78,7 +78,12 @@ public class BookingEventListener {
             }
             if (shiftId != null && caregiverId != null) {
                 bookingService.handleDispatchAssigned(
-                        shiftId, caregiverId, caregiverAccountId, backupCaregiverId, backupCaregiverAccountId);
+                        shiftId,
+                        caregiverId,
+                        caregiverAccountId,
+                        backupCaregiverId,
+                        backupCaregiverAccountId,
+                        Math.max(0L, p.path("incentiveVnd").asLong(0L)));
             }
         });
     }

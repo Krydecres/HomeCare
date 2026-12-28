@@ -55,4 +55,10 @@ public class InternalCaregiverController {
     public AffiliationContractResponse affiliation(@PathVariable UUID id) {
         return partnerOrganizationService.affiliationContract(id);
     }
+
+    @GetMapping("/internal/v1/partners/{partnerOrgId}/approver-accounts")
+    @PreAuthorize("hasRole('SYSTEM') and authentication.token.getClaimAsString('azp') == 'dispatch-service'")
+    public List<UUID> partnerApproverAccountIds(@PathVariable UUID partnerOrgId) {
+        return partnerOrganizationService.approverAccountIds(partnerOrgId);
+    }
 }

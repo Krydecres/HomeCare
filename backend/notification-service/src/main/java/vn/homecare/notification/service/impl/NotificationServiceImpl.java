@@ -254,6 +254,21 @@ public class NotificationServiceImpl implements NotificationService {
                         offerId == null ? "/caregiver" : "/caregiver/offers/" + offerId,
                         eventId);
             }
+            case "dispatch.manual-escalated" -> {
+                Set<UUID> dispatchers = new LinkedHashSet<>(directory.audience(List.of("DISPATCHER"), null, null));
+                p.path("partnerAccountIds").forEach(account -> {
+                    try {
+                        UUID partner = UUID.fromString(account.asString());
+                        if (!dispatchers.contains(partner)) {
+                            send(partner, NotificationType.MANUAL_DISPATCH, vars, "/partner", eventId);
+                        }
+                    } catch (IllegalArgumentException ignored) {
+                        // Ignore malformed optional recipients; dispatchers still receive the alert.
+                    }
+                });
+                dispatchers.forEach(
+                        account -> send(account, NotificationType.MANUAL_DISPATCH, vars, "/dispatch", eventId));
+            }
             case "shift.started" -> send(customer, NotificationType.CAREGIVER_ON_THE_WAY, vars, bookingLink, eventId);
             case "care.checked-in" -> send(customer, NotificationType.CHECKED_IN, vars, liveLink(shiftId), eventId);
             case "care.checked-out" -> send(customer, NotificationType.CHECKED_OUT, vars, liveLink(shiftId), eventId);

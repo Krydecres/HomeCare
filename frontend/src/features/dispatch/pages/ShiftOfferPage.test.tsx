@@ -35,6 +35,7 @@ const server = setupServer(
           commissionVnd: 40000,
           taxVnd: 8000,
           netVnd: 152000,
+          incentiveVnd: 20000,
         },
       },
     ]),
@@ -78,6 +79,7 @@ it('reveals the assigned care profile only after accepting', async () => {
   );
 
   expect(await screen.findByText(/Thu nhập dự kiến/)).toBeInTheDocument();
+  expect(screen.getByText(/Thưởng ca khó do nền tảng trả: 20.000/)).toBeInTheDocument();
   expect(screen.queryByText('Nguyễn Thị A')).not.toBeInTheDocument();
   await user.click(screen.getByRole('button', { name: 'Nhận ca' }));
   expect(await screen.findByText('Nguyễn Thị A')).toBeInTheDocument();

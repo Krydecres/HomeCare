@@ -46,6 +46,9 @@ public class Shift extends BaseEntity {
     @Column(name = "price_vnd", nullable = false)
     private long priceVnd;
 
+    @Column(name = "incentive_vnd", nullable = false)
+    private long incentiveVnd;
+
     @Column(name = "extended_minutes", nullable = false)
     private int extendedMinutes;
 
@@ -105,10 +108,21 @@ public class Shift extends BaseEntity {
             UUID backupCaregiverId,
             UUID backupCaregiverAccountId,
             UUID actorId) {
+        assignCaregiver(caregiverId, caregiverAccountId, backupCaregiverId, backupCaregiverAccountId, 0L, actorId);
+    }
+
+    public void assignCaregiver(
+            UUID caregiverId,
+            UUID caregiverAccountId,
+            UUID backupCaregiverId,
+            UUID backupCaregiverAccountId,
+            long incentiveVnd,
+            UUID actorId) {
         this.caregiverId = caregiverId;
         this.caregiverAccountId = caregiverAccountId != null ? caregiverAccountId : caregiverId;
         this.backupCaregiverId = backupCaregiverId;
         this.backupCaregiverAccountId = backupCaregiverAccountId != null ? backupCaregiverAccountId : backupCaregiverId;
+        this.incentiveVnd = Math.max(0L, incentiveVnd);
         this.status = ShiftStatus.ASSIGNED;
         this.holdExpiresAt = null;
         this.updatedBy = actorId;
@@ -164,6 +178,7 @@ public class Shift extends BaseEntity {
         this.startAt = newStartAt;
         this.endAt = newEndAt;
         this.priceVnd = newPriceVnd;
+        this.incentiveVnd = 0L;
         this.rescheduleCount += 1;
         if (retainedCaregiverId == null) {
             this.caregiverId = null;
@@ -189,6 +204,7 @@ public class Shift extends BaseEntity {
         this.status = ShiftStatus.REPLACED;
         this.caregiverId = null;
         this.caregiverAccountId = null;
+        this.incentiveVnd = 0L;
         this.backupCaregiverId = null;
         this.backupCaregiverAccountId = null;
         this.cancelledBy = "CAREGIVER";

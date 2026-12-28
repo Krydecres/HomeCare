@@ -22,6 +22,7 @@ import vn.homecare.dispatch.client.CaregiverAccountClient;
 import vn.homecare.dispatch.client.CaregiverCandidateClient;
 import vn.homecare.dispatch.client.CatalogRequirementClient;
 import vn.homecare.dispatch.client.EarningEstimateClient;
+import vn.homecare.dispatch.client.PartnerApproverClient;
 
 @Configuration
 public class DispatchClientConfig {
@@ -63,6 +64,13 @@ public class DispatchClientConfig {
     public CaregiverCandidateClient caregiverCandidateClient(
             RestClient.Builder builder, OAuth2ClientHttpRequestInterceptor interceptor) {
         return create(builder, interceptor, "http://caregiver-service", CaregiverCandidateClient.class);
+    }
+
+    @Bean
+    @Profile("!stub")
+    public PartnerApproverClient partnerApproverClient(
+            RestClient.Builder builder, OAuth2ClientHttpRequestInterceptor interceptor) {
+        return create(builder, interceptor, "http://caregiver-service", PartnerApproverClient.class);
     }
 
     @Bean
