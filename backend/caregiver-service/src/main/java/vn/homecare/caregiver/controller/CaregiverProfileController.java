@@ -24,6 +24,7 @@ import vn.homecare.caregiver.dto.response.EkycResultResponse;
 import vn.homecare.caregiver.dto.response.ReputationResponse;
 import vn.homecare.caregiver.dto.response.VerificationDocumentResponse;
 import vn.homecare.caregiver.dto.response.VerificationStatusResponse;
+import vn.homecare.caregiver.dto.response.WorkHistoryResponse;
 import vn.homecare.caregiver.service.CaregiverProfileService;
 
 /** Caregiver onboarding and self-service endpoints (API-SV06-002..007, 033..034). */
@@ -60,9 +61,32 @@ public class CaregiverProfileController {
             @RequestPart(value = "documentNumber", required = false) String documentNumber,
             @RequestPart(value = "issuedAt", required = false) java.time.LocalDate issuedAt,
             @RequestPart(value = "expiresAt", required = false) java.time.LocalDate expiresAt,
+            @RequestPart(value = "issuingAuthority", required = false) String issuingAuthority,
+            @RequestPart(value = "scopeServiceCodes", required = false) java.util.List<String> scopeServiceCodes,
+            @RequestPart(value = "degreeSchool", required = false) String degreeSchool,
+            @RequestPart(value = "degreeMajor", required = false) String degreeMajor,
+            @RequestPart(value = "graduationYear", required = false) Integer graduationYear,
+            @RequestPart(value = "backFile", required = false) MultipartFile backFile,
             @RequestPart("file") MultipartFile file) {
         return caregiverProfileService.uploadDocument(
-                accountId(jwt), docType, documentNumber, issuedAt, expiresAt, file);
+                accountId(jwt),
+                docType,
+                documentNumber,
+                issuedAt,
+                expiresAt,
+                file,
+                new vn.homecare.caregiver.dto.request.ProfessionalDocumentDetails(
+                        issuingAuthority, scopeServiceCodes, degreeSchool, degreeMajor, graduationYear, backFile));
+    }
+
+    @PostMapping("/me/work-histories/{workHistoryId}/evidence")
+    @PreAuthorize("hasAnyRole('CAREGIVER_PENDING','CAREGIVER')")
+    public WorkHistoryResponse uploadWorkHistoryEvidence(
+            @AuthenticationPrincipal Jwt jwt,
+            @PathVariable java.util.UUID workHistoryId,
+            @RequestPart("evidenceType") String evidenceType,
+            @RequestPart("file") MultipartFile file) {
+        return caregiverProfileService.uploadWorkHistoryEvidence(accountId(jwt), workHistoryId, evidenceType, file);
     }
 
     @PostMapping("/me/ekyc")

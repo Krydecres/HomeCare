@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 import vn.homecare.caregiver.dto.request.CandidateSearchRequest;
 import vn.homecare.caregiver.dto.response.AffiliationContractResponse;
+import vn.homecare.caregiver.dto.response.CandidateAssessmentResponse;
 import vn.homecare.caregiver.dto.response.CandidateResponse;
 import vn.homecare.caregiver.service.CandidateSearchService;
 import vn.homecare.caregiver.service.CaregiverProfileService;
@@ -36,6 +37,12 @@ public class InternalCaregiverController {
         return candidateSearchService.search(request);
     }
 
+    @PostMapping("/internal/v1/caregivers/candidates/assess")
+    @PreAuthorize("hasRole('SYSTEM') and authentication.token.getClaimAsString('azp') == 'dispatch-service'")
+    public List<CandidateAssessmentResponse> assess(@RequestBody CandidateSearchRequest request) {
+        return candidateSearchService.assess(request);
+    }
+
     @GetMapping("/internal/v1/caregivers/accounts/{accountId}/id")
     @PreAuthorize(
             "hasRole('SYSTEM') and {'dispatch-service', 'care-record-service', 'incident-service', 'payment-service'}.contains(authentication.token.getClaimAsString('azp'))")
@@ -47,5 +54,11 @@ public class InternalCaregiverController {
     @PreAuthorize("hasRole('SYSTEM') and authentication.token.getClaimAsString('azp') == 'payment-service'")
     public AffiliationContractResponse affiliation(@PathVariable UUID id) {
         return partnerOrganizationService.affiliationContract(id);
+    }
+
+    @GetMapping("/internal/v1/partners/{partnerOrgId}/approver-accounts")
+    @PreAuthorize("hasRole('SYSTEM') and authentication.token.getClaimAsString('azp') == 'dispatch-service'")
+    public List<UUID> partnerApproverAccountIds(@PathVariable UUID partnerOrgId) {
+        return partnerOrganizationService.approverAccountIds(partnerOrgId);
     }
 }

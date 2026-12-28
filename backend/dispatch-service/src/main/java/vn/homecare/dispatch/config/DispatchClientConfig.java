@@ -16,10 +16,13 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.support.RestClientAdapter;
 import org.springframework.web.service.invoker.HttpServiceProxyFactory;
 import vn.homecare.dispatch.client.BookingOwnershipClient;
+import vn.homecare.dispatch.client.BookingShiftClient;
 import vn.homecare.dispatch.client.CareContextClient;
 import vn.homecare.dispatch.client.CaregiverAccountClient;
 import vn.homecare.dispatch.client.CaregiverCandidateClient;
 import vn.homecare.dispatch.client.CatalogRequirementClient;
+import vn.homecare.dispatch.client.EarningEstimateClient;
+import vn.homecare.dispatch.client.PartnerApproverClient;
 
 @Configuration
 public class DispatchClientConfig {
@@ -65,6 +68,13 @@ public class DispatchClientConfig {
 
     @Bean
     @Profile("!stub")
+    public PartnerApproverClient partnerApproverClient(
+            RestClient.Builder builder, OAuth2ClientHttpRequestInterceptor interceptor) {
+        return create(builder, interceptor, "http://caregiver-service", PartnerApproverClient.class);
+    }
+
+    @Bean
+    @Profile("!stub")
     public CatalogRequirementClient catalogRequirementClient(
             RestClient.Builder builder, OAuth2ClientHttpRequestInterceptor interceptor) {
         return create(builder, interceptor, "http://catalog-service", CatalogRequirementClient.class);
@@ -89,6 +99,20 @@ public class DispatchClientConfig {
     public BookingOwnershipClient bookingOwnershipClient(
             RestClient.Builder builder, OAuth2ClientHttpRequestInterceptor interceptor) {
         return create(builder, interceptor, "http://booking-service", BookingOwnershipClient.class);
+    }
+
+    @Bean
+    @Profile("!stub")
+    public BookingShiftClient bookingShiftClient(
+            RestClient.Builder builder, OAuth2ClientHttpRequestInterceptor interceptor) {
+        return create(builder, interceptor, "http://booking-service", BookingShiftClient.class);
+    }
+
+    @Bean
+    @Profile("!stub")
+    public EarningEstimateClient earningEstimateClient(
+            RestClient.Builder builder, OAuth2ClientHttpRequestInterceptor interceptor) {
+        return create(builder, interceptor, "http://payment-service", EarningEstimateClient.class);
     }
 
     private static <T> T create(

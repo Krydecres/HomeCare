@@ -131,6 +131,18 @@ public class PaymentEventListener {
         });
     }
 
+    @RabbitListener(queues = PaymentMessagingConfig.QUEUE_CAREGIVER_SUSPENDED)
+    public void onCaregiverSuspended(Message message) {
+        EventEnvelope<JsonNode> env = read(message);
+        idempotentConsumer.runOnce(env.eventId(), PaymentMessagingConfig.QUEUE_CAREGIVER_SUSPENDED, () -> {
+            UUID caregiverId = uuidField(env.payload(), "caregiverId");
+            JsonNode dispute = env.payload() == null ? null : env.payload().get("paymentDispute");
+            if (caregiverId != null && dispute != null && dispute.asBoolean(false)) {
+                earningService.holdPendingEarningsForSuspendedCaregiver(caregiverId);
+            }
+        });
+    }
+
     @RabbitListener(queues = PaymentMessagingConfig.QUEUE_DISPUTE_RESOLVED)
     public void onDisputeResolved(Message message) {
         EventEnvelope<JsonNode> env = read(message);

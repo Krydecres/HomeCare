@@ -4,6 +4,7 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
 import lombok.Getter;
@@ -50,6 +51,9 @@ public class WorkHistory extends CaregiverBaseEntity {
     @Column(name = "reference_one_title", length = 120)
     private String referenceOneTitle;
 
+    @Column(name = "reference_one_relation", length = 120)
+    private String referenceOneRelation;
+
     @Column(name = "reference_two_name", length = 160)
     private String referenceTwoName;
 
@@ -59,4 +63,20 @@ public class WorkHistory extends CaregiverBaseEntity {
 
     @Column(name = "reference_two_title", length = 120)
     private String referenceTwoTitle;
+
+    @Column(name = "reference_two_relation", length = 120)
+    private String referenceTwoRelation;
+
+    @Column(name = "evidence_type", length = 40)
+    private String evidenceType;
+
+    @Convert(converter = EncryptedStringConverter.class)
+    @Column(name = "reference_review_enc", columnDefinition = "text")
+    private String referenceReview;
+
+    @Column(name = "reviewed_by")
+    private UUID reviewedBy;
+
+    @Column(name = "reviewed_at")
+    private Instant reviewedAt;
 }

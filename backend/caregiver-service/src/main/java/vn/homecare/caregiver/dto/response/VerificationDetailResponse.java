@@ -8,4 +8,5 @@ public record VerificationDetailResponse(
         CaregiverProfileResponse profile,
         List<VerificationDocumentResponse> documents,
         List<VerificationCheckResponse> checks,
-        List<String> checklist) {}
+        List<String> checklist,
+        List<WorkHistoryReviewResponse> workHistory) {}

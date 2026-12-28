@@ -42,6 +42,7 @@ import vn.homecare.identity.service.WebPushSubscriptionService;
     ConsentController.class,
     DeviceController.class,
     InternalRoleController.class,
+    InternalFraudRegistrationController.class,
     InternalAccountController.class,
     OtpController.class
 })
@@ -154,6 +155,20 @@ class IdentitySecurityTest {
                                 .authorities(new SimpleGrantedAuthority("ROLE_SYSTEM"))))
                 .andExpect(status().isForbidden());
         mvc.perform(json(post(path), body)
+                        .with(jwt().jwt(j -> j.claim("azp", "caregiver-service"))
+                                .authorities(new SimpleGrantedAuthority("ROLE_SYSTEM"))))
+                .andExpect(status().isNoContent());
+    }
+
+    @Test
+    void onlyCaregiverServiceBlocksFraudPhoneRegistration() throws Exception {
+        String path = "/internal/v1/accounts/" + UUID.randomUUID() + "/fraud-registration-block";
+        mvc.perform(post(path).with(as("ADMIN"))).andExpect(status().isForbidden());
+        mvc.perform(post(path)
+                        .with(jwt().jwt(j -> j.claim("azp", "booking-service"))
+                                .authorities(new SimpleGrantedAuthority("ROLE_SYSTEM"))))
+                .andExpect(status().isForbidden());
+        mvc.perform(post(path)
                         .with(jwt().jwt(j -> j.claim("azp", "caregiver-service"))
                                 .authorities(new SimpleGrantedAuthority("ROLE_SYSTEM"))))
                 .andExpect(status().isNoContent());

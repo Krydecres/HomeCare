@@ -142,6 +142,24 @@ class AccountServiceImplTest {
     }
 
     @Test
+    void blocksSuspectedFraudPhoneAfterAccountAnonymization() {
+        UUID accountId = UUID.randomUUID();
+        String hash = hasher.hash("0912345678");
+        Account target = new Account(accountId, "kc-fraud", "0912345678", hash, null, null, "A", null);
+        when(accounts.findById(accountId)).thenReturn(Optional.of(target));
+
+        service.blockFraudRegistration(accountId);
+        target.anonymize(Instant.now(CLOCK));
+
+        assertThat(target.getPhoneHash()).isNull();
+        assertThat(target.getFraudBlockPhoneHash()).isEqualTo(hash);
+        when(accounts.existsByFraudBlockPhoneHash(hash)).thenReturn(true);
+        assertThatThrownBy(() -> service.registerCustomer(registration(LocalDate.of(1990, 1, 1))))
+                .hasFieldOrPropertyWithValue("errorCode", "FRAUD_PHONE_REGISTRATION_BLOCKED");
+        verify(keycloak, never()).createUser(any());
+    }
+
+    @Test
     @DisplayName("TC-US-01-003-1: mật khẩu trùng 3 mật khẩu gần nhất → PASSWORD_REUSED")
     void passwordHistory() {
         Account account =

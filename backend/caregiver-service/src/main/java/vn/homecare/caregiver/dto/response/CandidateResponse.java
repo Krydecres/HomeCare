@@ -16,4 +16,6 @@ public record CandidateResponse(
         List<String> matchedSkills,
         boolean probation,
         boolean verified,
-        boolean licenseValid) {}
+        boolean licenseValid,
+        Double latitude,
+        Double longitude) {}

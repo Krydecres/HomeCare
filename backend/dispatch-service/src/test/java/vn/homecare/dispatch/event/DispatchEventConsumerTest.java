@@ -132,7 +132,9 @@ class DispatchEventConsumerTest {
         var catalog = mock(CatalogRequirementClient.class);
         var matching = mock(MatchingService.class);
         var dedupe = mock(IdempotentConsumer.class);
-        when(client.getCareContext(recipientId)).thenReturn(new CareContextView(13.75, 109.21, true, "HIGH"));
+        when(client.getCareContext(recipientId))
+                .thenReturn(
+                        new CareContextView(13.75, 109.21, true, "HIGH", null, null, null, false, false, false, null));
         when(catalog.getRequirements(serviceId))
                 .thenReturn(new ServiceRequirementResponse(
                         serviceId, "HOME_CARE", false, "C1", List.of("BASIC"), 12, true));

@@ -67,6 +67,7 @@ export function useBookingDetail(id: string | undefined) {
     queryKey: bookingQueryKeys.detail(id ?? ''),
     queryFn: () => c5Request<BookingDetail>(`/api/v1/bookings/${encodeURIComponent(id!)}`),
     enabled: Boolean(id),
+    refetchInterval: (query) => (query.state.data?.status === 'SEARCHING' ? 10_000 : false),
   });
 }
 

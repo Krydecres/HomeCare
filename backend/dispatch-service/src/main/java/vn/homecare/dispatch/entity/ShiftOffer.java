@@ -24,6 +24,9 @@ public class ShiftOffer extends DispatchBaseEntity {
     @Column(name = "score", nullable = false)
     private double score;
 
+    @Column(name = "incentive_vnd", nullable = false)
+    private long incentiveVnd;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false, length = 24)
     private OfferStatus status = OfferStatus.SENT;
@@ -36,4 +39,10 @@ public class ShiftOffer extends DispatchBaseEntity {
 
     @Column(name = "expires_at", nullable = false)
     private Instant expiresAt;
+
+    @Column(name = "decline_reason", length = 40)
+    private String declineReason;
+
+    @Column(name = "counts_towards_acceptance_rate", nullable = false)
+    private boolean countsTowardsAcceptanceRate = true;
 }

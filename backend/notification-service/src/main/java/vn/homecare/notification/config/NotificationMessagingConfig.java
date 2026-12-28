@@ -29,6 +29,7 @@ public class NotificationMessagingConfig {
             "booking.cancelled",
             "dispatch.assigned",
             "shift.caregiver-cancelled",
+            "dispatch.manual-escalated",
             "offer.sent",
             "shift.started",
             "shift.completed",
@@ -42,6 +43,8 @@ public class NotificationMessagingConfig {
             "payment.refunded",
             "incident.sos-raised",
             "caregiver.verified",
+            "caregiver.verification-updated",
+            "caregiver.license-expiring",
             "caregiver.suspended");
 
     @Bean

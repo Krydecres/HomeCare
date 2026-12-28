@@ -3,11 +3,13 @@ import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { caregiverApi } from '@/features/caregiver-profile/api/caregiverApi';
+import { useCareServices } from '@/features/catalog/api/useCatalog';
 import { CaregiverPageFrame, CaregiverPanel } from '@/features/caregiver-profile/components/CaregiverPageFrame';
 import { HcPrimaryButton } from '@/shared/ui/buttons/HcPrimaryButton';
 import { HcDropdown } from '@/shared/ui/inputs/HcDropdown';
 import { HcFileUpload, type HcUploadedFile } from '@/shared/ui/inputs/HcFileUpload';
 import { HcTextField } from '@/shared/ui/inputs/HcTextField';
+import { HcCheckbox } from '@/shared/ui/inputs/HcCheckbox';
 
 const docTypes = [
   'IDENTITY_FRONT',
@@ -29,6 +31,13 @@ export function CaregiverDocumentsPage() {
   const [issuedAt, setIssuedAt] = useState('');
   const [expiresAt, setExpiresAt] = useState('');
   const [file, setFile] = useState<File | null>(null);
+  const [backFile, setBackFile] = useState<File | null>(null);
+  const [issuingAuthority, setIssuingAuthority] = useState('');
+  const [scopeServiceCodes, setScopeServiceCodes] = useState<string[]>([]);
+  const [degreeSchool, setDegreeSchool] = useState('');
+  const [degreeMajor, setDegreeMajor] = useState('');
+  const [graduationYear, setGraduationYear] = useState('');
+  const services = useCareServices();
   const mutation = useMutation({
     mutationFn: async () => {
       const body = new FormData();
@@ -37,6 +46,16 @@ export function CaregiverDocumentsPage() {
       if (issuedAt) body.set('issuedAt', issuedAt);
       if (expiresAt) body.set('expiresAt', expiresAt);
       if (file) body.set('file', file);
+      if (docType === 'PRACTICE_LICENSE') {
+        body.set('issuingAuthority', issuingAuthority);
+        scopeServiceCodes.forEach((code) => body.append('scopeServiceCodes', code));
+        if (backFile) body.set('backFile', backFile);
+      }
+      if (docType === 'DIPLOMA') {
+        body.set('degreeSchool', degreeSchool);
+        body.set('degreeMajor', degreeMajor);
+        body.set('graduationYear', graduationYear);
+      }
       return caregiverApi.upload('/api/v1/caregivers/me/documents', body);
     },
     onSuccess: async () => {
@@ -44,6 +63,7 @@ export function CaregiverDocumentsPage() {
       setNumber('');
       setIssuedAt('');
       setExpiresAt('');
+      setBackFile(null);
       await queryClient.invalidateQueries({ queryKey: ['caregiver', 'verification'] });
     },
   });
@@ -76,10 +96,68 @@ export function CaregiverDocumentsPage() {
             value={expiresAt}
             onChange={(event) => setExpiresAt(event.target.value)}
           />
+          {docType === 'PRACTICE_LICENSE' && (
+            <>
+              <HcTextField
+                label={t('caregiver.licenseIssuingAuthority')}
+                value={issuingAuthority}
+                onChange={(event) => setIssuingAuthority(event.target.value)}
+              />
+              <div className="flex flex-col gap-hc-xs md:col-span-2">
+                <p className="m-0 text-hc-body">{t('caregiver.licenseScopeServices')}</p>
+                {services.data
+                  ?.filter((service) => service.requiresMedical)
+                  .map((service) => (
+                    <HcCheckbox
+                      key={service.id}
+                      label={`${service.name} (${service.code})`}
+                      checked={scopeServiceCodes.includes(service.code)}
+                      onCheckedChange={(checked) =>
+                        setScopeServiceCodes((current) =>
+                          checked ? [...current, service.code] : current.filter((code) => code !== service.code),
+                        )
+                      }
+                    />
+                  ))}
+                {services.isError && <p role="alert">{t('caregiver.licenseScopeLoadError')}</p>}
+              </div>
+              <div className="md:col-span-2">
+                <HcFileUpload
+                  label={t('caregiver.licenseBackFile')}
+                  accept=".jpg,.jpeg,.png"
+                  files={backFile ? [{ name: backFile.name, sizeBytes: backFile.size }] : []}
+                  maxSizeMb={10}
+                  onFilesAdd={(files) => setBackFile(files[0] ?? null)}
+                  onFileRemove={() => setBackFile(null)}
+                  required
+                />
+              </div>
+            </>
+          )}
+          {docType === 'DIPLOMA' && (
+            <>
+              <HcTextField
+                label={t('caregiver.degreeSchool')}
+                value={degreeSchool}
+                onChange={(event) => setDegreeSchool(event.target.value)}
+              />
+              <HcTextField
+                label={t('caregiver.degreeMajor')}
+                value={degreeMajor}
+                onChange={(event) => setDegreeMajor(event.target.value)}
+              />
+              <HcTextField
+                label={t('caregiver.graduationYear')}
+                type="number"
+                value={graduationYear}
+                onChange={(event) => setGraduationYear(event.target.value)}
+              />
+            </>
+          )}
           <div className="md:col-span-2">
             <HcFileUpload
               label={t('caregiver.documentFile')}
-              accept=".pdf,.jpg,.jpeg,.png"
+              accept={docType === 'PRACTICE_LICENSE' ? '.jpg,.jpeg,.png' : '.pdf,.jpg,.jpeg,.png'}
               files={uploaded}
               maxSizeMb={10}
               onFilesAdd={(files) => setFile(files[0] ?? null)}
@@ -98,7 +176,23 @@ export function CaregiverDocumentsPage() {
             </p>
           )}
           <div className="md:col-span-2">
-            <HcPrimaryButton disabled={!file} loading={mutation.isPending} onClick={() => mutation.mutate()}>
+            <HcPrimaryButton
+              disabled={
+                !file ||
+                mutation.isPending ||
+                (docType === 'PRACTICE_LICENSE' &&
+                  (!backFile ||
+                    !number ||
+                    !issuedAt ||
+                    !expiresAt ||
+                    !issuingAuthority ||
+                    scopeServiceCodes.length === 0 ||
+                    services.isError)) ||
+                (docType === 'DIPLOMA' && (!degreeSchool || !degreeMajor || !graduationYear))
+              }
+              loading={mutation.isPending}
+              onClick={() => mutation.mutate()}
+            >
               {t('caregiver.documentUpload')}
             </HcPrimaryButton>
           </div>

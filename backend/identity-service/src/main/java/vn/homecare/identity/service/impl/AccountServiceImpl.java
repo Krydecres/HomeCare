@@ -143,6 +143,12 @@ public class AccountServiceImpl implements AccountService {
         requireAdult(request.dateOfBirth());
         String phone = OtpService.normalize(request.phone());
         String phoneHash = hasher.hash(phone);
+        if (accountRepository.existsByFraudBlockPhoneHash(phoneHash)) {
+            throw new BusinessException(
+                    HttpStatus.CONFLICT,
+                    "FRAUD_PHONE_REGISTRATION_BLOCKED",
+                    "Số điện thoại này không thể đăng ký tài khoản mới.");
+        }
         String email =
                 request.email() == null || request.email().isBlank() ? null : OtpService.normalize(request.email());
         String emailHash = hasher.hash(email);
@@ -538,6 +544,15 @@ public class AccountServiceImpl implements AccountService {
         audit.record(
                 "ACCOUNT_LOCKED", AGGREGATE, target.getId(), request.reason().trim());
         return toResponse(target, null);
+    }
+
+    @Override
+    @Transactional
+    public void blockFraudRegistration(UUID accountId) {
+        Account target = find(accountId);
+        target.blockFraudRegistration();
+        accountRepository.save(target);
+        audit.record("FRAUD_PHONE_REGISTRATION_BLOCKED", AGGREGATE, accountId, null);
     }
 
     @Override

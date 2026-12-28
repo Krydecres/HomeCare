@@ -65,6 +65,7 @@ import vn.homecare.notification.service.WsTicketService;
             "spring.cloud.config.enabled=false",
             "spring.config.import=",
             "spring.flyway.create-schemas=true",
+            "spring.flyway.locations=filesystem:src/main/resources/db/migration",
             "spring.rabbitmq.listener.simple.auto-startup=false",
             "homecare.outbox.poll-interval=PT1H",
             "homecare.notification.jobs.retry-delay=PT1H",
@@ -147,6 +148,42 @@ class NotificationIntegrationTest {
                  "version":1,"payload":%s}
                 """.formatted(UUID.randomUUID(), type, Instant.now(), payload);
         listener.onEvent(new Message(body.getBytes(StandardCharsets.UTF_8), new MessageProperties()));
+    }
+
+    @Test
+    void manualEscalationNotifiesDispatchersAndPartnerApprovers() throws Exception {
+        UUID dispatcher = UUID.randomUUID();
+        UUID partner = UUID.randomUUID();
+        event("account.registered", """
+                {"accountId":"%s","roles":["DISPATCHER"]}
+                """.formatted(dispatcher));
+        event("dispatch.manual-escalated", """
+                {"shiftId":"%s","partnerAccountIds":["%s"]}
+                """.formatted(UUID.randomUUID(), partner));
+
+        mvc.perform(get("/api/v1/notifications").with(as(dispatcher, "DISPATCHER")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].type").value("MANUAL_DISPATCH"))
+                .andExpect(jsonPath("$.content[0].deepLink").value("/dispatch"));
+        mvc.perform(get("/api/v1/notifications").with(as(partner, "PARTNER_ORG")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].type").value("MANUAL_DISPATCH"))
+                .andExpect(jsonPath("$.content[0].deepLink").value("/partner"));
+    }
+
+    @Test
+    @DisplayName("US-03-006: giấy tờ sắp hết hạn nhắc đúng tài khoản mà không lộ loại giấy tờ")
+    void documentRenewalReminder() throws Exception {
+        UUID caregiverAccount = UUID.randomUUID();
+        event("caregiver.license-expiring", """
+                {"caregiverId":"%s","caregiverAccountId":"%s","documentType":"HEALTH_CERTIFICATE","daysRemaining":30}
+                """.formatted(UUID.randomUUID(), caregiverAccount));
+        mvc.perform(get("/api/v1/notifications").with(as(caregiverAccount, "CAREGIVER")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].type").value("DOCUMENT_RENEWAL_DUE"))
+                .andExpect(jsonPath("$.content[0].body").value(org.hamcrest.Matchers.containsString("30 ngày")))
+                .andExpect(jsonPath("$.content[0].body")
+                        .value(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("HEALTH_CERTIFICATE"))));
     }
 
     private static RequestPostProcessor as(UUID accountId, String... roles) {

@@ -1,6 +1,7 @@
 package vn.homecare.caregiver.entity;
 
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -9,6 +10,7 @@ import java.time.Instant;
 import java.util.UUID;
 import lombok.Getter;
 import lombok.Setter;
+import vn.homecare.common.security.EncryptedStringConverter;
 
 @Entity
 @Table(name = "verification_checks")
@@ -36,4 +38,11 @@ public class VerificationCheck extends CaregiverBaseEntity {
 
     @Column(name = "note")
     private String note;
+
+    @Column(name = "lookup_source", length = 500)
+    private String lookupSource;
+
+    @Convert(converter = EncryptedStringConverter.class)
+    @Column(name = "lookup_evidence_key_enc")
+    private String lookupEvidenceKey;
 }

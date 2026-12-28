@@ -227,6 +227,21 @@ public class PartnerOrganizationServiceImpl implements vn.homecare.caregiver.ser
 
     @Override
     @Transactional(readOnly = true)
+    public List<UUID> approverAccountIds(UUID partnerOrgId) {
+        if (partnerRepository
+                .findById(partnerOrgId)
+                .map(PartnerOrganization::getStatus)
+                .filter(status -> status == PartnerOrgStatus.ACTIVE)
+                .isEmpty()) return List.of();
+        return approverRepository.findByPartnerOrgIdAndActiveTrue(partnerOrgId).stream()
+                .map(PartnerApprover::getAccountId)
+                .filter(java.util.Objects::nonNull)
+                .distinct()
+                .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public AffiliationContractResponse affiliationContract(UUID caregiverId) {
         var affiliation = affiliationRepository
                 .findFirstByCaregiverIdAndStatusOrderByCreatedAtDesc(caregiverId, "ACTIVE")

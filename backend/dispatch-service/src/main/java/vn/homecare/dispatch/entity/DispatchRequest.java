@@ -31,6 +31,9 @@ public class DispatchRequest extends DispatchBaseEntity {
     @Column(name = "attempt", nullable = false)
     private int attempt;
 
+    @Column(name = "search_tier", nullable = false)
+    private int searchTier = 1;
+
     @Column(name = "urgent", nullable = false)
     private boolean urgent;
 

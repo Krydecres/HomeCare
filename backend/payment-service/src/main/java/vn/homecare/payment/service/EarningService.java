@@ -15,5 +15,7 @@ public interface EarningService {
 
     void holdEarningsForDispute(UUID bookingId);
 
+    void holdPendingEarningsForSuspendedCaregiver(UUID caregiverId);
+
     void releaseDisputedEarnings(UUID bookingId, boolean favorCustomer);
 }
