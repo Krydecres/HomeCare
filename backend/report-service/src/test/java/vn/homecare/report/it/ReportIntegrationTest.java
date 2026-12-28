@@ -45,6 +45,7 @@ import vn.homecare.report.event.DomainEventListener;
             "spring.cloud.config.enabled=false",
             "spring.config.import=",
             "spring.flyway.create-schemas=true",
+            "spring.flyway.locations=filesystem:src/main/resources/db/migration",
             "spring.rabbitmq.listener.simple.auto-startup=false",
             "homecare.outbox.poll-interval=PT1H"
         })
