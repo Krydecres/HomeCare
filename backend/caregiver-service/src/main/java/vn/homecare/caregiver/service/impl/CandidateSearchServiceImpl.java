@@ -89,10 +89,7 @@ public class CandidateSearchServiceImpl implements vn.homecare.caregiver.service
                 .filter(c -> !request.requiresMedicalLicense()
                         || validMedicalLicense(c.getId(), request.serviceCode(), localEndDate))
                 .filter(c -> isAvailableFor(c.getId(), request.startAt(), request.endAt()))
-                .filter(c -> !leaveRepository.findByCaregiverIdOrderByFromAtDesc(c.getId()).stream()
-                        .anyMatch(l -> l.getStatus() == vn.homecare.caregiver.entity.LeaveStatus.APPROVED
-                                && l.getFromAt().isBefore(request.endAt())
-                                && l.getToAt().isAfter(request.startAt())))
+                .filter(c -> !isOnLeaveFor(c.getId(), request.startAt(), request.endAt()))
                 .filter(c -> !request.urgent()
                         || urgentRepository
                                 .findByCaregiverId(c.getId())
@@ -111,6 +108,14 @@ public class CandidateSearchServiceImpl implements vn.homecare.caregiver.service
                         .thenComparingDouble(CandidateResponse::distanceKm))
                 .limit(Math.min(Math.max(request.limit(), 1), 100))
                 .toList();
+    }
+
+    boolean isOnLeaveFor(UUID caregiverId, java.time.Instant startAt, java.time.Instant endAt) {
+        return leaveRepository.findByCaregiverIdOrderByFromAtDesc(caregiverId).stream()
+                .anyMatch(leave -> (leave.getStatus() == vn.homecare.caregiver.entity.LeaveStatus.PENDING
+                                || leave.getStatus() == vn.homecare.caregiver.entity.LeaveStatus.APPROVED)
+                        && leave.getFromAt().isBefore(endAt)
+                        && leave.getToAt().isAfter(startAt));
     }
 
     @Override
@@ -162,10 +167,7 @@ public class CandidateSearchServiceImpl implements vn.homecare.caregiver.service
                     if (candidate.matchedSkills().size() < requiredSkills.size()) reasons.add("REQUIRED_SKILL_MISSING");
                     if (!isAvailableFor(caregiver.getId(), request.startAt(), request.endAt()))
                         reasons.add("NOT_AVAILABLE");
-                    if (leaveRepository.findByCaregiverIdOrderByFromAtDesc(caregiver.getId()).stream()
-                            .anyMatch(leave -> leave.getStatus() == vn.homecare.caregiver.entity.LeaveStatus.APPROVED
-                                    && leave.getFromAt().isBefore(request.endAt())
-                                    && leave.getToAt().isAfter(request.startAt()))) reasons.add("ON_LEAVE");
+                    if (isOnLeaveFor(caregiver.getId(), request.startAt(), request.endAt())) reasons.add("ON_LEAVE");
                     if (request.urgent()
                             && urgentRepository
                                     .findByCaregiverId(caregiver.getId())

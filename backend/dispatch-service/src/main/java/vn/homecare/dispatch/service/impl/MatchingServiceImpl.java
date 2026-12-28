@@ -96,6 +96,7 @@ public class MatchingServiceImpl implements MatchingService {
         request.setBookingId(input.bookingId());
         request.setServiceId(input.serviceId());
         request.setServiceCode(input.serviceCode());
+        request.setWardCode(input.wardCode());
         request.setStartAt(input.startAt());
         request.setEndAt(input.endAt());
         request.setLatitude(input.latitude());
@@ -236,7 +237,7 @@ public class MatchingServiceImpl implements MatchingService {
 
     @Override
     @Transactional
-    public void replace(UUID shiftId, String reasonCode) {
+    public void replace(UUID shiftId, String reasonCode, UUID backupCaregiverId) {
         DispatchRequest request =
                 dispatchRepository.findByShiftId(shiftId).orElseThrow(() -> notFound("DISPATCH_REQUEST_NOT_FOUND"));
         if (request.getStatus() == DispatchStatus.CANCELLED || request.getStatus() == DispatchStatus.REPLACED) return;
@@ -250,20 +251,28 @@ public class MatchingServiceImpl implements MatchingService {
                 });
         busySlotRepository.deleteByShiftId(shiftId);
         request.setSelectedCaregiverId(null);
+        request.setReplacementRequested(true);
+        request.setReplacementCaregiverId(unavailableCaregiverId);
         request.setStatus(DispatchStatus.SEARCHING);
         request.setRadiusKm(10);
         dispatchRepository.save(request);
-        outbox.record(
-                "DispatchRequest",
-                request.getId(),
-                "dispatch.replacement-needed",
-                Map.of("shiftId", shiftId, "bookingId", request.getBookingId(), "reasonCode", reasonCode));
+        Map<String, Object> replacement = new java.util.HashMap<>();
+        replacement.put("shiftId", shiftId);
+        replacement.put("bookingId", request.getBookingId());
+        replacement.put("reasonCode", reasonCode);
+        if (unavailableCaregiverId != null) replacement.put("previousCaregiverId", unavailableCaregiverId);
+        outbox.record("DispatchRequest", request.getId(), "dispatch.replacement-needed", replacement);
         audit.record("DISPATCH_REPLACEMENT_STARTED", "DispatchRequest", request.getId(), reasonCode);
         runMatch(
                 request,
                 List.of(request.getRequiredSkills()),
                 request.isRequiresMedicalLicense(),
-                unavailableCaregiverId == null ? java.util.Set.of() : java.util.Set.of(unavailableCaregiverId));
+                unavailableCaregiverId == null ? java.util.Set.of() : java.util.Set.of(unavailableCaregiverId),
+                backupCaregiverId != null
+                        ? backupCaregiverId
+                        : dispatchRepository
+                                .findBackupByBookingId(request.getBookingId())
+                                .orElse(null));
     }
 
     @Override
@@ -313,14 +322,15 @@ public class MatchingServiceImpl implements MatchingService {
     }
 
     private void runMatch(DispatchRequest request, List<String> additionalSkills, boolean requiresMedicalLicense) {
-        runMatch(request, additionalSkills, requiresMedicalLicense, java.util.Set.of());
+        runMatch(request, additionalSkills, requiresMedicalLicense, java.util.Set.of(), null);
     }
 
     private void runMatch(
             DispatchRequest request,
             List<String> additionalSkills,
             boolean requiresMedicalLicense,
-            java.util.Set<UUID> excludedCaregivers) {
+            java.util.Set<UUID> excludedCaregivers,
+            UUID backupCaregiverId) {
         if (request.getStatus() == DispatchStatus.ASSIGNED
                 || request.getStatus() == DispatchStatus.CANCELLED
                 || request.getStatus() == DispatchStatus.MANUAL) return;
@@ -368,6 +378,7 @@ public class MatchingServiceImpl implements MatchingService {
                                                 || o.getStatus() == vn.homecare.dispatch.entity.OfferStatus.EXPIRED)
                                         && (request.getSearchTier() < 5 || o.getIncentiveVnd() > 0))
                         .isPresent())
+                .sorted(java.util.Comparator.comparing(c -> !c.caregiverId().equals(backupCaregiverId)))
                 .toList();
         if (candidates.isEmpty()) {
             request.setAttempt(request.getAttempt() + 1);
@@ -383,7 +394,7 @@ public class MatchingServiceImpl implements MatchingService {
                 request.setRadiusKm(request.getSearchTier() == 2 ? 10 : 20);
                 request.setStatus(DispatchStatus.SEARCHING);
                 dispatchRepository.save(request);
-                runMatch(request, additionalSkills, requiresMedicalLicense, excludedCaregivers);
+                runMatch(request, additionalSkills, requiresMedicalLicense, excludedCaregivers, backupCaregiverId);
                 return;
             }
             request.setSearchTier(6);
@@ -444,14 +455,17 @@ public class MatchingServiceImpl implements MatchingService {
         if (request.getStatus() == DispatchStatus.NO_MATCH) return;
         request.setStatus(DispatchStatus.NO_MATCH);
         dispatchRepository.save(request);
-        outbox.record(
-                "DispatchRequest",
-                request.getId(),
-                "dispatch.no-match",
-                Map.of(
-                        "shiftId", request.getShiftId(),
-                        "bookingId", request.getBookingId(),
-                        "reasonCode", "NO_ELIGIBLE_CAREGIVER"));
+        Map<String, Object> noMatch = new java.util.HashMap<>();
+        noMatch.put("shiftId", request.getShiftId());
+        noMatch.put("bookingId", request.getBookingId());
+        noMatch.put("reasonCode", "NO_ELIGIBLE_CAREGIVER");
+        noMatch.put("careServiceId", request.getServiceId());
+        noMatch.put("startTime", request.getStartAt());
+        if (request.getWardCode() != null) noMatch.put("wardCode", request.getWardCode());
+        noMatch.put("replacementRequested", request.isReplacementRequested());
+        if (request.getReplacementCaregiverId() != null)
+            noMatch.put("previousCaregiverId", request.getReplacementCaregiverId());
+        outbox.record("DispatchRequest", request.getId(), "dispatch.no-match", noMatch);
         audit.record("DISPATCH_NO_MATCH", "DispatchRequest", request.getId(), "No eligible candidates");
     }
 

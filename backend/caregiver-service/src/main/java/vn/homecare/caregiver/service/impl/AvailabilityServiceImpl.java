@@ -7,7 +7,11 @@ import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.client.HttpClientErrorException;
+import org.springframework.web.client.RestClientException;
+import vn.homecare.caregiver.client.BookingLeaveClient;
 import vn.homecare.caregiver.client.CatalogRequirementClient;
+import vn.homecare.caregiver.dto.request.CaregiverCancelShiftRequest;
 import vn.homecare.caregiver.dto.request.CreateAvailabilityExceptionRequest;
 import vn.homecare.caregiver.dto.request.CreateLeaveRequest;
 import vn.homecare.caregiver.dto.request.UpdateUrgentAvailabilityRequest;
@@ -17,6 +21,7 @@ import vn.homecare.caregiver.dto.response.AvailabilityExceptionResponse;
 import vn.homecare.caregiver.dto.response.AvailabilityResponse;
 import vn.homecare.caregiver.dto.response.LeaveRequestResponse;
 import vn.homecare.caregiver.dto.response.ServiceRequirementResponse;
+import vn.homecare.caregiver.dto.response.ShiftSummaryResponse;
 import vn.homecare.caregiver.dto.response.UrgentAvailabilityResponse;
 import vn.homecare.caregiver.dto.response.WorkAreaResponse;
 import vn.homecare.caregiver.entity.AvailabilityException;
@@ -53,6 +58,7 @@ public class AvailabilityServiceImpl implements AvailabilityService {
     private final OutboxEventRecorder outbox;
     private final CatalogRequirementClient catalogRequirementClient;
     private final CaregiverSkillRepository skillRepository;
+    private final BookingLeaveClient bookingLeaveClient;
 
     public AvailabilityServiceImpl(
             CaregiverRepository caregiverRepository,
@@ -63,7 +69,8 @@ public class AvailabilityServiceImpl implements AvailabilityService {
             UrgentAvailabilityRepository urgentRepository,
             OutboxEventRecorder outbox,
             CatalogRequirementClient catalogRequirementClient,
-            CaregiverSkillRepository skillRepository) {
+            CaregiverSkillRepository skillRepository,
+            BookingLeaveClient bookingLeaveClient) {
         this.caregiverRepository = caregiverRepository;
         this.weeklyRepository = weeklyRepository;
         this.exceptionRepository = exceptionRepository;
@@ -73,6 +80,7 @@ public class AvailabilityServiceImpl implements AvailabilityService {
         this.outbox = outbox;
         this.catalogRequirementClient = catalogRequirementClient;
         this.skillRepository = skillRepository;
+        this.bookingLeaveClient = bookingLeaveClient;
     }
 
     @Override
@@ -157,19 +165,78 @@ public class AvailabilityServiceImpl implements AvailabilityService {
     }
 
     @Override
-    @Transactional
-    public LeaveRequestResponse requestLeave(UUID accountId, CreateLeaveRequest request) {
+    public LeaveRequestResponse requestLeave(UUID accountId, String accessToken, CreateLeaveRequest request) {
         Caregiver caregiver = requireActive(accountId);
         if (!request.fromAt().isBefore(request.toAt()))
             throw invalid("LEAVE_RANGE_INVALID", "Khoảng thời gian nghỉ không hợp lệ.");
         if (request.fromAt().isBefore(Instant.now()))
             throw invalid("LEAVE_START_IN_PAST", "Ngày bắt đầu nghỉ phải ở tương lai.");
-        LeaveRequest value = new LeaveRequest();
-        value.setCaregiverId(caregiver.getId());
-        value.setFromAt(request.fromAt());
-        value.setToAt(request.toAt());
+        String authorization = "Bearer " + accessToken;
+        List<ShiftSummaryResponse> affected =
+                listBookingShifts(authorization, request.fromAt(), request.toAt()).stream()
+                        .filter(shift ->
+                                !List.of("CANCELLED", "COMPLETED", "REPLACED").contains(shift.status())
+                                        && shift.startAt().isBefore(request.toAt())
+                                        && shift.endAt().isAfter(request.fromAt()))
+                        .toList();
+        if (!affected.isEmpty() && !request.confirmShiftTransfer())
+            throw new BusinessException(
+                    HttpStatus.CONFLICT,
+                    "HAS_ASSIGNED_SHIFTS",
+                    "Cần xác nhận chuyển các ca đã nhận trước khi đăng ký nghỉ.");
+        Instant earliestAllowed = Instant.now().plus(java.time.Duration.ofHours(2));
+        if (affected.stream().anyMatch(shift -> shift.startAt().isBefore(earliestAllowed)))
+            throw new BusinessException(
+                    HttpStatus.UNPROCESSABLE_CONTENT,
+                    "TOO_LATE_TO_CANCEL",
+                    "Ca sắp bắt đầu trong 2 giờ; cần gọi điều phối để đăng ký nghỉ.");
+        LeaveRequest value = leaveRepository
+                .findFirstByCaregiverIdAndFromAtAndToAtAndStatus(
+                        caregiver.getId(), request.fromAt(), request.toAt(), LeaveStatus.PENDING)
+                .orElseGet(() -> {
+                    LeaveRequest created = new LeaveRequest();
+                    created.setCaregiverId(caregiver.getId());
+                    created.setFromAt(request.fromAt());
+                    created.setToAt(request.toAt());
+                    created.setStatus(LeaveStatus.PENDING);
+                    return created;
+                });
         value.setReason(request.reason().strip());
-        value.setStatus(LeaveStatus.PENDING);
+        value = leaveRepository.save(value);
+        List<UUID> cancelledShiftIds = new java.util.ArrayList<>();
+        for (ShiftSummaryResponse shift : affected) {
+            try {
+                bookingLeaveClient.cancelShift(
+                        authorization,
+                        shift.id(),
+                        new CaregiverCancelShiftRequest(request.reason().strip(), false));
+                cancelledShiftIds.add(shift.id());
+            } catch (HttpClientErrorException exception) {
+                if (exception.getStatusCode().value() == 422)
+                    throw new BusinessException(
+                            HttpStatus.UNPROCESSABLE_CONTENT,
+                            "TOO_LATE_TO_CANCEL",
+                            "Ca không thể tự hủy; cần gọi điều phối để đăng ký nghỉ.");
+                if (!cancelledShiftIds.isEmpty())
+                    throw new BusinessException(
+                            HttpStatus.CONFLICT,
+                            "SHIFT_TRANSFER_PARTIAL_FAILURE",
+                            "Đã hủy " + cancelledShiftIds.size() + " ca nhưng ca tiếp theo lỗi; vui lòng thử lại.");
+                throw new BusinessException(
+                        HttpStatus.CONFLICT, "SHIFT_TRANSFER_FAILED", "Không thể chuyển ca đã nhận.");
+            } catch (RestClientException exception) {
+                if (!cancelledShiftIds.isEmpty())
+                    throw new BusinessException(
+                            HttpStatus.SERVICE_UNAVAILABLE,
+                            "SHIFT_TRANSFER_PARTIAL_FAILURE",
+                            "Đã hủy " + cancelledShiftIds.size() + " ca nhưng mất kết nối; vui lòng thử lại.");
+                throw new BusinessException(
+                        HttpStatus.SERVICE_UNAVAILABLE,
+                        "BOOKING_UNAVAILABLE",
+                        "Chưa thể kiểm tra ca đã nhận; vui lòng thử lại sau.");
+            }
+        }
+        value.setStatus(LeaveStatus.APPROVED);
         LeaveRequest saved = leaveRepository.save(value);
         return new LeaveRequestResponse(
                 saved.getId(),
@@ -177,8 +244,20 @@ public class AvailabilityServiceImpl implements AvailabilityService {
                 saved.getToAt(),
                 saved.getReason(),
                 saved.getStatus().name(),
-                false,
-                java.time.Duration.between(request.fromAt(), request.toAt()).toDays() > 14);
+                !affected.isEmpty(),
+                java.time.Duration.between(request.fromAt(), request.toAt()).compareTo(java.time.Duration.ofDays(14))
+                        > 0);
+    }
+
+    private List<ShiftSummaryResponse> listBookingShifts(String authorization, Instant from, Instant to) {
+        try {
+            return bookingLeaveClient.listMyShifts(authorization, from, to);
+        } catch (RestClientException exception) {
+            throw new BusinessException(
+                    HttpStatus.SERVICE_UNAVAILABLE,
+                    "BOOKING_UNAVAILABLE",
+                    "Chưa thể kiểm tra ca đã nhận; vui lòng thử lại sau.");
+        }
     }
 
     @Override

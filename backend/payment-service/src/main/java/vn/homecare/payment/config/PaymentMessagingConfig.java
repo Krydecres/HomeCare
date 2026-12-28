@@ -19,6 +19,7 @@ public class PaymentMessagingConfig {
     public static final String QUEUE_BOOKING_CANCELLED = "payment.booking-cancelled";
     public static final String QUEUE_SHIFT_COMPLETED = "payment.shift-completed";
     public static final String QUEUE_DISPATCH_NO_MATCH = "payment.dispatch-no-match";
+    public static final String QUEUE_REPLACEMENT_UNFILLED = "payment.booking-replacement-unfilled";
     public static final String QUEUE_CARE_NO_SHOW = "payment.care-no-show";
     public static final String QUEUE_DISPUTE_RAISED = "payment.dispute-raised";
     public static final String QUEUE_DISPUTE_RESOLVED = "payment.dispute-resolved";
@@ -43,6 +44,11 @@ public class PaymentMessagingConfig {
     @Bean
     Queue paymentDispatchNoMatchQueue() {
         return durableWithDlq(QUEUE_DISPATCH_NO_MATCH);
+    }
+
+    @Bean
+    Queue paymentReplacementUnfilledQueue() {
+        return durableWithDlq(QUEUE_REPLACEMENT_UNFILLED);
     }
 
     @Bean
@@ -96,6 +102,13 @@ public class PaymentMessagingConfig {
         return BindingBuilder.bind(paymentDispatchNoMatchQueue())
                 .to(homecareEventsExchange)
                 .with("dispatch.no-match");
+    }
+
+    @Bean
+    Binding bindReplacementUnfilled(TopicExchange homecareEventsExchange) {
+        return BindingBuilder.bind(paymentReplacementUnfilledQueue())
+                .to(homecareEventsExchange)
+                .with("booking.replacement-unfilled");
     }
 
     @Bean

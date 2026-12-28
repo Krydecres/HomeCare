@@ -56,6 +56,10 @@ public interface BookingService {
 
     void handleDispatchNoMatch(UUID bookingId, UUID shiftId);
 
+    void handleDispatchReplacementNoMatch(UUID bookingId, UUID shiftId, UUID previousCaregiverId);
+
+    void handleDispatchReplacementNeeded(UUID shiftId, UUID previousCaregiverId, String reasonCode);
+
     void handleCareCheckedIn(UUID shiftId);
 
     void handleCareCheckedOut(UUID shiftId);

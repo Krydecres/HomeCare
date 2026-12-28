@@ -56,6 +56,73 @@ class MatchingServiceImplTest {
             mock(AuditEventRecorder.class),
             workLimits);
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"true,true", "true,false", "false,true", "false,false"})
+    void prefersBackupOnlyWhenEligible(boolean available, boolean fromEvent) {
+        var client = mock(CaregiverCandidateClient.class);
+        var catalog = mock(CatalogRequirementClient.class);
+        var limits = mock(WorkLimitService.class);
+        var sender = mock(OfferService.class);
+        var matching = new MatchingServiceImpl(
+                dispatchRepository,
+                offers,
+                mock(BusySlotRepository.class),
+                mock(CaregiverSnapshotRepository.class),
+                client,
+                mock(PartnerApproverClient.class),
+                catalog,
+                sender,
+                mock(OutboxEventRecorder.class),
+                mock(AuditEventRecorder.class),
+                limits);
+        var request = new vn.homecare.dispatch.entity.DispatchRequest();
+        request.setId(UUID.randomUUID());
+        request.setShiftId(UUID.randomUUID());
+        request.setBookingId(UUID.randomUUID());
+        request.setServiceId(UUID.randomUUID());
+        request.setStartAt(Instant.now().plusSeconds(86400));
+        request.setEndAt(request.getStartAt().plusSeconds(3600));
+        when(dispatchRepository.findByShiftId(request.getShiftId())).thenReturn(Optional.of(request));
+        when(catalog.getRequirements(request.getServiceId()))
+                .thenReturn(new vn.homecare.dispatch.dto.response.ServiceRequirementResponse(
+                        request.getServiceId(), "CARE", false, "C1", java.util.List.of(), 12, false));
+        var first = candidate();
+        var backup = candidate();
+        when(client.search(org.mockito.ArgumentMatchers.any())).thenReturn(java.util.List.of(first, backup));
+        when(limits.isEligible(first.caregiverId(), request.getStartAt(), request.getEndAt()))
+                .thenReturn(true);
+        when(limits.isEligible(backup.caregiverId(), request.getStartAt(), request.getEndAt()))
+                .thenReturn(available);
+        if (!fromEvent)
+            when(dispatchRepository.findBackupByBookingId(request.getBookingId()))
+                    .thenReturn(Optional.of(backup.caregiverId()));
+        matching.replace(request.getShiftId(), "CAREGIVER_CANCELLED", fromEvent ? backup.caregiverId() : null);
+        org.mockito.Mockito.verify(sender)
+                .send(
+                        org.mockito.ArgumentMatchers.eq(request),
+                        org.mockito.ArgumentMatchers.eq(available ? backup : first),
+                        org.mockito.ArgumentMatchers.any());
+    }
+
+    private vn.homecare.dispatch.dto.response.CandidateResponse candidate() {
+        return new vn.homecare.dispatch.dto.response.CandidateResponse(
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                "CAREGIVER",
+                "C1",
+                null,
+                5,
+                100,
+                1,
+                90,
+                java.util.List.of(),
+                false,
+                true,
+                true,
+                null,
+                null);
+    }
+
     @Test
     void rejectsShiftOverTwelveHoursBeforePersistingOrMatching() {
         Instant start = Instant.parse("2026-12-20T00:00:00Z");
@@ -77,7 +144,8 @@ class MatchingServiceImplTest {
                 false,
                 false,
                 false,
-                java.util.List.of());
+                java.util.List.of(),
+                "21550");
 
         BusinessException error = assertThrows(BusinessException.class, () -> service.createAndMatch(input));
 
@@ -186,7 +254,13 @@ class MatchingServiceImplTest {
         request.setId(UUID.randomUUID());
         request.setShiftId(UUID.randomUUID());
         request.setBookingId(UUID.randomUUID());
+        request.setServiceId(UUID.randomUUID());
+        request.setStartAt(Instant.now().plusSeconds(3600));
+        request.setWardCode("21550");
         request.setStatus(DispatchStatus.MANUAL);
+        UUID previousCaregiverId = UUID.randomUUID();
+        request.setReplacementRequested(true);
+        request.setReplacementCaregiverId(previousCaregiverId);
         request.setSearchDeadlineAt(Instant.now().minusSeconds(1));
         when(dispatchRepository.findById(request.getId())).thenReturn(Optional.of(request));
 
@@ -194,11 +268,17 @@ class MatchingServiceImplTest {
         service.retry(request.getId());
 
         assertEquals(DispatchStatus.NO_MATCH, request.getStatus());
+        @SuppressWarnings("unchecked")
+        var noMatchPayload = org.mockito.ArgumentCaptor.forClass(Map.class);
         verify(outbox)
                 .record(
                         org.mockito.ArgumentMatchers.eq("DispatchRequest"),
                         org.mockito.ArgumentMatchers.eq(request.getId()),
                         org.mockito.ArgumentMatchers.eq("dispatch.no-match"),
-                        org.mockito.ArgumentMatchers.any());
+                        noMatchPayload.capture());
+        assertEquals(true, noMatchPayload.getValue().get("replacementRequested"));
+        assertEquals(previousCaregiverId, noMatchPayload.getValue().get("previousCaregiverId"));
+        assertEquals("21550", noMatchPayload.getValue().get("wardCode"));
+        assertEquals(request.getServiceId(), noMatchPayload.getValue().get("careServiceId"));
     }
 }

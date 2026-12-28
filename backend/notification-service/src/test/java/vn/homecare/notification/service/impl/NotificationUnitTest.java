@@ -44,6 +44,17 @@ class NotificationUnitTest {
         assertThat(NotificationType.valueOf("PROFILE_REVIEW_UPDATE")).isNotNull();
     }
 
+    @Test
+    void replacementAndVoucherEventsAreSubscribed() {
+        assertThat(NotificationMessagingConfig.EVENTS)
+                .contains(
+                        "shift.replacement-started",
+                        "booking.replacement-unfilled",
+                        "catalog.compensation-voucher-issued");
+        assertThat(NotificationType.COMPENSATION_VOUCHER.mandatory()).isFalse();
+        assertThat(NotificationType.REPLACEMENT_UNFILLED.critical()).isTrue();
+    }
+
     private final MessageMaskingServiceImpl masking = new MessageMaskingServiceImpl();
 
     @Test

@@ -667,6 +667,103 @@ public class BookingServiceImpl implements BookingService {
 
     @Override
     @Transactional
+    public void handleDispatchReplacementNoMatch(UUID bookingId, UUID shiftId, UUID previousCaregiverId) {
+        if (shiftId == null) return;
+        Shift shift = shiftRepository.findById(shiftId).orElse(null);
+        if (shift == null || shift.getStatus() == ShiftStatus.CANCELLED || shift.getStatus() == ShiftStatus.COMPLETED)
+            return;
+        if (shift.getStatus() == ShiftStatus.ASSIGNED
+                && (previousCaregiverId == null || !previousCaregiverId.equals(shift.getCaregiverId()))) return;
+        Booking booking = bookingRepository.findById(shift.getBookingId()).orElse(null);
+        if (booking == null) return;
+        if (shift.getStatus() != ShiftStatus.REPLACED) {
+            String previousStatus = shift.getStatus().name();
+            shift.markReplacement("NO_ELIGIBLE_CAREGIVER");
+            shiftRepository.save(shift);
+            recordHistory(
+                    Instant.now(clock),
+                    booking.getId(),
+                    shiftId,
+                    previousStatus,
+                    ShiftStatus.REPLACED.name(),
+                    null,
+                    "Replacement search exhausted");
+        }
+        outbox.record(
+                "Shift",
+                shiftId,
+                "booking.replacement-unfilled",
+                java.util.Map.of(
+                        "shiftId",
+                        shiftId,
+                        "bookingId",
+                        booking.getId(),
+                        "customerAccountId",
+                        booking.getCustomerId(),
+                        "shiftPriceVnd",
+                        shift.getPriceVnd()));
+        boolean anyActiveShift = shiftRepository.findByBookingIdOrderByStartAtAsc(booking.getId()).stream()
+                .anyMatch(s -> !INACTIVE_SHIFT_STATUSES.contains(s.getStatus()));
+        if (!anyActiveShift
+                && (booking.getStatus() == BookingStatus.SEARCHING || booking.getStatus() == BookingStatus.CONFIRMED)) {
+            String previousBookingStatus = booking.getStatus().name();
+            booking.transitionTo(BookingStatus.NO_MATCH, null);
+            bookingRepository.save(booking);
+            recordHistory(
+                    Instant.now(clock),
+                    booking.getId(),
+                    null,
+                    previousBookingStatus,
+                    BookingStatus.NO_MATCH.name(),
+                    null,
+                    "Replacement search exhausted");
+        }
+    }
+
+    @Override
+    @Transactional
+    public void handleDispatchReplacementNeeded(UUID shiftId, UUID previousCaregiverId, String reasonCode) {
+        Shift shift = shiftRepository.findById(shiftId).orElse(null);
+        if (shift == null
+                || shift.getStatus() == ShiftStatus.REPLACED
+                || shift.getStatus() == ShiftStatus.CANCELLED
+                || shift.getStatus() == ShiftStatus.COMPLETED
+                || previousCaregiverId == null
+                || !previousCaregiverId.equals(shift.getCaregiverId())) return;
+        Booking booking = bookingRepository.findById(shift.getBookingId()).orElse(null);
+        if (booking == null) return;
+        String previousStatus = shift.getStatus().name();
+        shift.markReplacement(reasonCode);
+        shiftRepository.save(shift);
+        recordHistory(
+                Instant.now(clock),
+                booking.getId(),
+                shiftId,
+                previousStatus,
+                ShiftStatus.REPLACED.name(),
+                null,
+                "Replacement requested: " + reasonCode);
+        outbox.record(
+                "Shift",
+                shiftId,
+                "shift.replacement-started",
+                java.util.Map.of(
+                        "shiftId",
+                        shiftId,
+                        "bookingId",
+                        booking.getId(),
+                        "customerAccountId",
+                        booking.getCustomerId(),
+                        "reasonCode",
+                        reasonCode));
+        if (booking.getStatus() == BookingStatus.CONFIRMED) {
+            booking.transitionTo(BookingStatus.SEARCHING, null);
+            bookingRepository.save(booking);
+        }
+    }
+
+    @Override
+    @Transactional
     public void handleCareCheckedIn(UUID shiftId) {
         Shift shift = shiftRepository.findById(shiftId).orElse(null);
         if (shift == null) {

@@ -629,6 +629,107 @@ class BookingServiceImplTest {
         assertThat(payloadCaptor.getValue().get("caregiverAccountId")).isEqualTo(caregiverAccountId);
     }
 
+    @Test
+    void replacementMarksOldShiftAndIgnoresLateEventAfterReassignment() {
+        UUID bookingId = UUID.randomUUID();
+        UUID shiftId = UUID.randomUUID();
+        UUID oldCaregiver = UUID.randomUUID();
+        UUID newCaregiver = UUID.randomUUID();
+        Booking booking = new Booking(
+                bookingId,
+                "BK-REPLACE",
+                customerId,
+                recipientId,
+                serviceId,
+                BookingType.ONE_TIME,
+                1,
+                null,
+                "[]",
+                500_000L,
+                null,
+                "GL-QNN",
+                "Phường Quy Nhơn Nam",
+                null,
+                BookingChannel.WEB,
+                null,
+                false,
+                null,
+                customerId);
+        booking.transitionTo(BookingStatus.SEARCHING, customerId);
+        booking.transitionTo(BookingStatus.CONFIRMED, null);
+        Shift shift = new Shift(
+                shiftId,
+                bookingId,
+                "SH-REPLACE",
+                NOW.plusSeconds(86400),
+                NOW.plusSeconds(90000),
+                500_000L,
+                null,
+                customerId);
+        shift.assignCaregiver(oldCaregiver, null, null);
+        when(shiftRepository.findById(shiftId)).thenReturn(Optional.of(shift));
+        when(bookingRepository.findById(bookingId)).thenReturn(Optional.of(booking));
+
+        service.handleDispatchReplacementNeeded(shiftId, oldCaregiver, "CAREGIVER_SUSPENDED");
+        assertThat(shift.getStatus()).isEqualTo(vn.homecare.booking.entity.ShiftStatus.REPLACED);
+        assertThat(shift.getCaregiverId()).isNull();
+        assertThat(booking.getStatus()).isEqualTo(BookingStatus.SEARCHING);
+        verify(outbox).record(eq("Shift"), eq(shiftId), eq("shift.replacement-started"), any());
+
+        shift.assignCaregiver(newCaregiver, null, null);
+        service.handleDispatchReplacementNeeded(shiftId, oldCaregiver, "CAREGIVER_SUSPENDED");
+        assertThat(shift.getCaregiverId()).isEqualTo(newCaregiver);
+    }
+
+    @Test
+    void unfilledReplacementEmitsVoucherEventForAffectedShiftPrice() {
+        UUID bookingId = UUID.randomUUID();
+        UUID shiftId = UUID.randomUUID();
+        UUID oldCaregiver = UUID.randomUUID();
+        Booking booking = new Booking(
+                bookingId,
+                "BK-UNFILLED",
+                customerId,
+                recipientId,
+                serviceId,
+                BookingType.ONE_TIME,
+                1,
+                null,
+                "[]",
+                800_000L,
+                null,
+                "GL-QNN",
+                "Phường Quy Nhơn Nam",
+                null,
+                BookingChannel.WEB,
+                null,
+                false,
+                null,
+                customerId);
+        booking.transitionTo(BookingStatus.SEARCHING, customerId);
+        Shift shift = new Shift(
+                shiftId,
+                bookingId,
+                "SH-UNFILLED",
+                NOW.plusSeconds(86400),
+                NOW.plusSeconds(90000),
+                800_000L,
+                null,
+                customerId);
+        shift.assignCaregiver(oldCaregiver, null, null);
+        when(shiftRepository.findById(shiftId)).thenReturn(Optional.of(shift));
+        when(bookingRepository.findById(bookingId)).thenReturn(Optional.of(booking));
+
+        service.handleDispatchReplacementNoMatch(bookingId, shiftId, oldCaregiver);
+
+        assertThat(shift.getStatus()).isEqualTo(vn.homecare.booking.entity.ShiftStatus.REPLACED);
+        ArgumentCaptor<Map<String, Object>> payload = ArgumentCaptor.forClass(Map.class);
+        verify(outbox).record(eq("Shift"), eq(shiftId), eq("booking.replacement-unfilled"), payload.capture());
+        assertThat(payload.getValue())
+                .containsEntry("shiftPriceVnd", 800_000L)
+                .containsEntry("customerAccountId", customerId);
+    }
+
     private Quote validQuote(Instant start, Instant end, Instant expiresAt, boolean medicalOrder) {
         CreateQuoteRequest req =
                 new CreateQuoteRequest(recipientId, serviceId, "ONE_TIME", start, end, "HOUR", null, null, null);

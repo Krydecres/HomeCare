@@ -29,7 +29,10 @@ public class PolicyServiceImpl implements PolicyService {
             "maxShiftHours", new int[] {4, 12},
             "matchingRadiusKm", new int[] {1, 50},
             "offerTimeoutMinutes", new int[] {3, 60},
-            "reputationMinThreshold", new int[] {50, 95});
+            "reputationMinThreshold", new int[] {50, 95},
+            "replacementVoucherPercent", new int[] {1, 100},
+            "replacementVoucherCapVnd", new int[] {1, 1_000_000},
+            "replacementVoucherValidDays", new int[] {1, 365});
 
     private final PolicyVersionRepository policyVersionRepository;
     private final PolicyMapper policyMapper;
