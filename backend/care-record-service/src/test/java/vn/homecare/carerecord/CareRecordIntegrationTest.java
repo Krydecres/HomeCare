@@ -2,8 +2,10 @@ package vn.homecare.carerecord;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.Instant;
@@ -144,6 +146,52 @@ class CareRecordIntegrationTest {
                         "SCHEDULED",
                         null,
                         null));
+    }
+
+    @Test
+    @DisplayName("US-07-002: only the assigned caregiver can read care plan tasks")
+    void assignedCaregiverCanReadCarePlanTasks() throws Exception {
+        UUID recipientId = UUID.randomUUID();
+        UUID shiftId = UUID.randomUUID();
+        UUID caregiverId = UUID.randomUUID();
+        UUID accountId = UUID.randomUUID();
+        jdbc.update("""
+                insert into care_record.care_plans
+                  (care_recipient_id, plan_version, status, created_at, updated_at, version)
+                values (?, 1, 'ACTIVE', now(), now(), 0)
+                """, recipientId);
+        jdbc.update("""
+                insert into care_record.care_tasks
+                  (id, care_plan_id, care_plan_version, name, scheduled_time, required,
+                   instructions, requires_medical, created_at, updated_at, version)
+                values (?, ?, 1, 'Đo huyết áp', '08:00', true, 'Ghi kết quả', false, now(), now(), 0)
+                """, UUID.randomUUID(), recipientId);
+        Mockito.when(caregiverClient.resolveCaregiverId(ArgumentMatchers.any())).thenReturn(caregiverId);
+        Mockito.when(shiftClient.getShift(shiftId))
+                .thenReturn(new ShiftSnapshot(
+                        shiftId,
+                        UUID.randomUUID(),
+                        recipientId,
+                        caregiverId,
+                        "ASSIGNED",
+                        Instant.now(),
+                        Instant.now().plusSeconds(3600),
+                        accountId));
+
+        mvc.perform(get("/api/v1/care-recipients/{id}/care-plan", recipientId)
+                        .param("shiftId", shiftId.toString())
+                        .with(jwt().jwt(j -> j.subject(UUID.randomUUID().toString())
+                                        .claim("roles", java.util.List.of("CAREGIVER")))
+                                .authorities(new SimpleGrantedAuthority("ROLE_CAREGIVER"))))
+                .andExpect(status().isForbidden());
+
+        mvc.perform(get("/api/v1/care-recipients/{id}/care-plan", recipientId)
+                        .param("shiftId", shiftId.toString())
+                        .with(jwt().jwt(j ->
+                                        j.subject(accountId.toString()).claim("roles", java.util.List.of("CAREGIVER")))
+                                .authorities(new SimpleGrantedAuthority("ROLE_CAREGIVER"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.tasks[0].name").value("Đo huyết áp"));
     }
 
     @Test
