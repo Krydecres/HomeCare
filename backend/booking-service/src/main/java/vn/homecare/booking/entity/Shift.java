@@ -212,4 +212,16 @@ public class Shift extends BaseEntity {
         this.holdExpiresAt = null;
         this.updatedBy = actorId;
     }
+
+    public void markReplacement(String reason) {
+        this.status = ShiftStatus.REPLACED;
+        this.caregiverId = null;
+        this.caregiverAccountId = null;
+        this.backupCaregiverId = null;
+        this.backupCaregiverAccountId = null;
+        this.incentiveVnd = 0L;
+        this.cancelledBy = "SYSTEM";
+        this.cancelReason = reason;
+        this.holdExpiresAt = null;
+    }
 }

@@ -237,6 +237,23 @@ public class NotificationServiceImpl implements NotificationService {
                     conversations.closeAfter(shiftId, event.occurredAt());
                 }
             }
+            case "shift.caregiver-cancelled" -> {
+                Instant cancelledStart = EventFields.instant(p, "startAt");
+                if (cancelledStart != null) vars.put("shiftTime", SHIFT_TIME.format(cancelledStart));
+                send(customer, NotificationType.REPLACEMENT_SEARCH_STARTED, vars, bookingLink, eventId);
+            }
+            case "shift.replacement-started" ->
+                send(customer, NotificationType.REPLACEMENT_SEARCH_STARTED, vars, bookingLink, eventId);
+            case "booking.replacement-unfilled" ->
+                send(customer, NotificationType.REPLACEMENT_UNFILLED, vars, bookingLink, eventId);
+            case "catalog.compensation-voucher-issued" -> {
+                vars.put("voucherCode", text(p, "code", ""));
+                vars.put(
+                        "voucherAmount",
+                        NumberFormat.getNumberInstance(Locale.forLanguageTag("vi-VN"))
+                                .format(p.path("amountVnd").asLong()));
+                send(customer, NotificationType.COMPENSATION_VOUCHER, vars, "/customer/bookings", eventId);
+            }
             case "dispatch.assigned" -> {
                 if (shiftId != null && customer != null && caregiver != null) {
                     conversations.open(

@@ -28,6 +28,30 @@ public class DispatchEventConfiguration {
     }
 
     @Bean
+    Queue dispatchCaregiverLicenseExpiringQueue() {
+        return QueueBuilder.durable("dispatch.caregiver.license-expiring").build();
+    }
+
+    @Bean
+    Queue dispatchCaregiverMedicalLicenseExpiredQueue() {
+        return QueueBuilder.durable("dispatch.caregiver.medical-license-expired")
+                .build();
+    }
+
+    @Bean
+    Binding dispatchCaregiverLicenseExpiringBinding(
+            @Qualifier("dispatchCaregiverLicenseExpiringQueue") Queue queue, TopicExchange homecareEventsExchange) {
+        return BindingBuilder.bind(queue).to(homecareEventsExchange).with("caregiver.license-expiring");
+    }
+
+    @Bean
+    Binding dispatchCaregiverMedicalLicenseExpiredBinding(
+            @Qualifier("dispatchCaregiverMedicalLicenseExpiredQueue") Queue queue,
+            TopicExchange homecareEventsExchange) {
+        return BindingBuilder.bind(queue).to(homecareEventsExchange).with("caregiver.medical-license-expired");
+    }
+
+    @Bean
     Queue dispatchBookingCancelledQueue() {
         return QueueBuilder.durable("dispatch.booking.cancelled").build();
     }
@@ -35,6 +59,11 @@ public class DispatchEventConfiguration {
     @Bean
     Queue dispatchCareNoShowQueue() {
         return QueueBuilder.durable("dispatch.care.no-show-detected").build();
+    }
+
+    @Bean
+    Queue dispatchShiftCaregiverCancelledQueue() {
+        return QueueBuilder.durable("dispatch.shift.caregiver-cancelled").build();
     }
 
     @Bean
@@ -66,6 +95,12 @@ public class DispatchEventConfiguration {
         return BindingBuilder.bind(dispatchCareNoShowQueue)
                 .to(homecareEventsExchange)
                 .with("care.no-show-detected");
+    }
+
+    @Bean
+    Binding dispatchShiftCaregiverCancelledBinding(
+            @Qualifier("dispatchShiftCaregiverCancelledQueue") Queue queue, TopicExchange homecareEventsExchange) {
+        return BindingBuilder.bind(queue).to(homecareEventsExchange).with("shift.caregiver-cancelled");
     }
 
     @Bean

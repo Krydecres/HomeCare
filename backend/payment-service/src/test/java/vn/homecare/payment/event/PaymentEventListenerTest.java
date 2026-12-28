@@ -27,10 +27,11 @@ class PaymentEventListenerTest {
     private final JsonMapper mapper = JsonMapper.builder().build();
     private final IdempotentConsumer idempotent = mock(IdempotentConsumer.class);
     private final EarningService earnings = mock(EarningService.class);
+    private final RefundService refunds = mock(RefundService.class);
     private final PaymentEventListener listener = new PaymentEventListener(
             idempotent,
             mock(RevenueSplitService.class),
-            mock(RefundService.class),
+            refunds,
             earnings,
             mock(PenaltyService.class),
             mock(PaymentService.class),
@@ -66,6 +67,30 @@ class PaymentEventListenerTest {
         verifyNoInteractions(earnings);
     }
 
+    @Test
+    void replacementNoMatchRefundsOnlyTheAffectedShift() {
+        UUID bookingId = UUID.randomUUID();
+        doAnswer(invocation -> {
+                    ((Runnable) invocation.getArgument(2)).run();
+                    return true;
+                })
+                .when(idempotent)
+                .runOnce(any(), eq(PaymentMessagingConfig.QUEUE_DISPATCH_NO_MATCH), any());
+        doAnswer(invocation -> {
+                    ((Runnable) invocation.getArgument(2)).run();
+                    return true;
+                })
+                .when(idempotent)
+                .runOnce(any(), eq(PaymentMessagingConfig.QUEUE_REPLACEMENT_UNFILLED), any());
+
+        listener.onDispatchNoMatch(
+                message("dispatch.no-match", Map.of("bookingId", bookingId, "replacementRequested", true)));
+        verifyNoInteractions(refunds);
+        listener.onReplacementUnfilled(
+                message("booking.replacement-unfilled", Map.of("bookingId", bookingId, "shiftPriceVnd", 250_000L)));
+        verify(refunds).processAutoRefundForBooking(eq(bookingId), eq(250_000L), any());
+    }
+
     private Message message(UUID caregiverId, boolean paymentDispute) {
         var event = new EventEnvelope<>(
                 UUID.randomUUID(),
@@ -75,6 +100,11 @@ class PaymentEventListenerTest {
                 "test",
                 1,
                 Map.of("caregiverId", caregiverId, "paymentDispute", paymentDispute));
+        return new Message(mapper.writeValueAsBytes(event), new MessageProperties());
+    }
+
+    private Message message(String type, Map<String, Object> payload) {
+        var event = new EventEnvelope<>(UUID.randomUUID(), type, Instant.now(), "booking-service", "test", 1, payload);
         return new Message(mapper.writeValueAsBytes(event), new MessageProperties());
     }
 }

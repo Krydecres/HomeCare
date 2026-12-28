@@ -98,9 +98,23 @@ public class PaymentEventListener {
     public void onDispatchNoMatch(Message message) {
         EventEnvelope<JsonNode> env = read(message);
         idempotentConsumer.runOnce(env.eventId(), PaymentMessagingConfig.QUEUE_DISPATCH_NO_MATCH, () -> {
+            if (env.payload().path("replacementRequested").asBoolean(false)) return;
             UUID bookingId = uuidField(env.payload(), "bookingId");
             if (bookingId != null) {
                 refundService.processAutoRefundForBooking(bookingId, Long.MAX_VALUE, "No caregiver match found");
+            }
+        });
+    }
+
+    @RabbitListener(queues = PaymentMessagingConfig.QUEUE_REPLACEMENT_UNFILLED)
+    public void onReplacementUnfilled(Message message) {
+        EventEnvelope<JsonNode> env = read(message);
+        idempotentConsumer.runOnce(env.eventId(), PaymentMessagingConfig.QUEUE_REPLACEMENT_UNFILLED, () -> {
+            UUID bookingId = uuidField(env.payload(), "bookingId");
+            long shiftPriceVnd = env.payload().path("shiftPriceVnd").asLong(0L);
+            if (bookingId != null && shiftPriceVnd > 0) {
+                refundService.processAutoRefundForBooking(
+                        bookingId, shiftPriceVnd, "No replacement caregiver for shift");
             }
         });
     }

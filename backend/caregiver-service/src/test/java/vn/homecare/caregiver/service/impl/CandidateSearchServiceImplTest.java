@@ -1,5 +1,6 @@
 package vn.homecare.caregiver.service.impl;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -18,6 +19,8 @@ import vn.homecare.caregiver.entity.CaregiverType;
 import vn.homecare.caregiver.entity.DocumentStatus;
 import vn.homecare.caregiver.entity.DocumentType;
 import vn.homecare.caregiver.entity.ExceptionType;
+import vn.homecare.caregiver.entity.LeaveRequest;
+import vn.homecare.caregiver.entity.LeaveStatus;
 import vn.homecare.caregiver.entity.VerificationDocument;
 import vn.homecare.caregiver.entity.WorkArea;
 import vn.homecare.caregiver.repository.AvailabilityExceptionRepository;
@@ -153,6 +156,22 @@ class CandidateSearchServiceImplTest {
 
         assertTrue(service.isAvailableFor(
                 caregiverId, Instant.parse("2026-12-24T02:00:00Z"), Instant.parse("2026-12-24T04:00:00Z")));
+    }
+
+    @Test
+    void pendingLeavePreventsNewOffersDuringTheRequestedInterval() {
+        UUID caregiverId = UUID.randomUUID();
+        LeaveRequest leave = new LeaveRequest();
+        leave.setCaregiverId(caregiverId);
+        leave.setStatus(LeaveStatus.PENDING);
+        leave.setFromAt(Instant.parse("2030-01-10T02:00:00Z"));
+        leave.setToAt(Instant.parse("2030-01-10T06:00:00Z"));
+        when(leaves.findByCaregiverIdOrderByFromAtDesc(caregiverId)).thenReturn(List.of(leave));
+
+        assertTrue(service.isOnLeaveFor(
+                caregiverId, Instant.parse("2030-01-10T03:00:00Z"), Instant.parse("2030-01-10T05:00:00Z")));
+        assertFalse(service.isOnLeaveFor(
+                caregiverId, Instant.parse("2030-01-10T06:00:00Z"), Instant.parse("2030-01-10T07:00:00Z")));
     }
 
     @Test

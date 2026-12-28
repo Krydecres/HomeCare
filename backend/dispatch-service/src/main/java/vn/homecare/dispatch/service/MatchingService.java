@@ -18,7 +18,11 @@ public interface MatchingService {
 
     void retry(UUID dispatchRequestId);
 
-    void replace(UUID shiftId, String reasonCode);
+    default void replace(UUID shiftId, String reasonCode) {
+        replace(shiftId, reasonCode, null);
+    }
+
+    void replace(UUID shiftId, String reasonCode, UUID backupCaregiverId);
 
     void cancelBooking(UUID bookingId);
 
