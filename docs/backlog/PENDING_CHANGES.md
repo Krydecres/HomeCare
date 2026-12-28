@@ -13,10 +13,10 @@
 
 - `15_Change_Log!G80:H80` (CL-0084): ghi thêm thời gian tìm kiếm đã cấu hình được và trang khách tự cập nhật trạng thái. Cột H: `In progress; chờ CI của commit cuối và đối chiếu đủ AC trước khi Done.` Bản CSV đã cập nhật; Google Sheets connector trả `INVALID_ARGUMENT` khi ghi/đọc tiếp.
 
-## Chờ đồng bộ 2026-12-28 (US-06-007 / US-07-003, PR #32)
+## Đã đồng bộ 2026-12-28 (US-06-007 / US-07-003, PR #32)
 
-- `06_Open_Questions`: thêm OQ-054, chủ gói TV4 chốt voucher bằng 10% giá ca không tìm được người thay, tối đa 100.000đ, hạn 30 ngày; Admin đổi các mức qua phiên bản chính sách catalog.
+- `06_Open_Questions!A55:J55`: thêm OQ-054, chủ gói TV4 chốt voucher bằng 10% giá ca không tìm được người thay, tối đa 100.000đ, hạn 30 ngày; Admin đổi các mức qua phiên bản chính sách catalog.
 - `09_Service_Catalog`: cập nhật SV07, SV08, SV09, SV11, SV12 theo các event `booking.replacement-unfilled`, `catalog.compensation-voucher-issued`, `shift.replacement-started` và listener giấy phép.
-- `11_Naming_Registry`: thêm NM-0454..0458 cho event, class, enum, cột mới và key chính sách.
-- `12_Data_Dictionary`: thêm DD-0239 cho hai cột mới của `dispatch_requests` và DD-0240 cho key chính sách voucher trong `policy_versions.operational_params`.
-- `15_Change_Log`: thêm CL-0085. Chưa đổi US-06-007 / US-07-003 sang Done; chỉ cập nhật khi PR đủ AC, CI xanh và đã gộp.
+- `11_Naming_Registry!A420:M424`: thêm NM-0454..0458 cho event, class, enum, cột mới và key chính sách.
+- `12_Data_Dictionary!A188:L189`: thêm DD-0239 cho các cột mới của `dispatch_requests` và DD-0240 cho key chính sách voucher trong `policy_versions.operational_params`.
+- `15_Change_Log!A81:I81`: thêm CL-0085. Chưa đổi US-06-007 / US-07-003 sang Done; chỉ cập nhật khi PR đủ AC, CI xanh và đã gộp.
