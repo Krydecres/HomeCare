@@ -19,6 +19,42 @@ afterEach(() => server.resetHandlers());
 afterAll(() => server.close());
 
 describe('CaregiverReviewPage (WF-A-02)', () => {
+  it('records medical license lookup evidence and labels quarterly recheck', async () => {
+    server.use(
+      http.get('*/api/v1/admin/interviews', () => HttpResponse.json([])),
+      http.get('*/api/v1/admin/verifications', () =>
+        HttpResponse.json([
+          {
+            caregiverId: 'cg-medical',
+            displayName: 'Nguyễn Thị C',
+            caregiverType: 'NURSE_MEDICAL',
+            status: 'LICENSE_RECHECK_DUE',
+            waitingBusinessDays: 1,
+          },
+        ]),
+      ),
+      http.get('*/api/v1/admin/verifications/cg-medical', () =>
+        HttpResponse.json({
+          profile: {},
+          documents: [{ docType: 'PRACTICE_LICENSE', status: 'VERIFIED' }],
+          checks: [],
+          checklist: ['LICENSE_RECHECK_DUE'],
+          workHistory: [],
+        }),
+      ),
+    );
+    const user = userEvent.setup();
+    renderRoute('/admin/caregiver-review');
+    await user.click(await screen.findByRole('button', { name: /Nguyễn Thị C/ }, { timeout: 10000 }));
+    expect(screen.getAllByText('Đến hạn kiểm tra lại giấy phép hành nghề')).toHaveLength(2);
+    await user.type(screen.getByLabelText('URL nguồn tra cứu của Sở/Bộ Y tế'), 'https://so-y-te.example/lookup');
+    await user.upload(
+      screen.getByLabelText('Ảnh chụp màn hình tra cứu (PNG/JPEG, tối đa 10 MB)'),
+      new File(['image'], 'lookup.png', { type: 'image/png' }),
+    );
+    expect(screen.getByRole('button', { name: 'Lưu kết quả đối chiếu' })).toBeEnabled();
+  });
+
   it('does not let admin verify work experience without private evidence', async () => {
     server.use(
       http.get('*/api/v1/admin/interviews', () => HttpResponse.json([])),

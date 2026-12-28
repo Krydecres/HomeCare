@@ -449,6 +449,12 @@ public class CaregiverProfileServiceImpl implements vn.homecare.caregiver.servic
                     "CAREGIVER_REVOKED",
                     "Hồ sơ đã bị thu hồi; chỉ quyết định kháng nghị mới có thể mở lại hồ sơ.");
         }
+        if (caregiver.isSuspectedLicenseFraud()) {
+            throw new BusinessException(
+                    HttpStatus.CONFLICT,
+                    "LICENSE_FRAUD_REVIEW_REQUIRED",
+                    "Hồ sơ đang chờ Admin xử lý nghi vấn giấy phép; không thể đổi CCCD.");
+        }
         String identityHash = lookupHasher.hash(request.identityNumber());
         if (caregiverRepository.existsByIdentityNumberHash(identityHash)
                 && !identityHash.equals(caregiver.getIdentityNumberHash())) {

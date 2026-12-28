@@ -11,6 +11,9 @@ import org.springframework.web.service.annotation.PostExchange;
 
 @HttpExchange("/internal/v1/accounts")
 public interface IdentityRoleClient {
+    @PostExchange("/{id}/fraud-registration-block")
+    void blockFraudRegistration(@PathVariable UUID id);
+
     @PostExchange("/{id}/roles")
     void grantRole(@PathVariable UUID id, @RequestBody Map<String, Object> request);
 

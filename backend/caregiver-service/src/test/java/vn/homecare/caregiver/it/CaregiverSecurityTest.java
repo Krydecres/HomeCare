@@ -86,6 +86,7 @@ class CaregiverSecurityTest extends CaregiverIntegrationTest {
                 arguments("GET", "/api/v1/admin/verifications"),
                 arguments("GET", "/api/v1/admin/verifications/{caregiverId}"),
                 arguments("POST", "/api/v1/admin/verifications/{caregiverId}/checks"),
+                arguments("POST", "/api/v1/admin/verifications/{caregiverId}/license-checks"),
                 arguments("POST", "/api/v1/admin/verifications/{caregiverId}/work-histories/{workHistoryId}/review"),
                 arguments("POST", "/api/v1/admin/verifications/{caregiverId}/forward"),
                 arguments("POST", "/api/v1/admin/verifications/{caregiverId}/reject"),
@@ -141,11 +142,14 @@ class CaregiverSecurityTest extends CaregiverIntegrationTest {
     @MethodSource("restrictedEndpoints")
     void wrongRoleGets403(String method, String path) throws Exception {
         String uri = path.replaceAll("\\{[^/]+\\}", UUID.randomUUID().toString());
-        if (path.endsWith("/me/documents") || path.endsWith("/evidence")) {
+        if (path.endsWith("/me/documents") || path.endsWith("/evidence") || path.endsWith("/license-checks")) {
             mvc.perform(multipart(uri)
                             .file(new MockMultipartFile("file", "test.pdf", "application/pdf", new byte[] {1}))
+                            .file(new MockMultipartFile("evidence", "lookup.png", "image/png", new byte[] {1}))
                             .file(new MockMultipartFile("docType", "", "text/plain", "PRACTICE_LICENSE".getBytes()))
                             .file(new MockMultipartFile("evidenceType", "", "text/plain", "LABOR_CONTRACT".getBytes()))
+                            .file(new MockMultipartFile("source", "", "text/plain", "https://example.org".getBytes()))
+                            .file(new MockMultipartFile("result", "", "text/plain", "MATCHED".getBytes()))
                             .with(jwt().authorities(new SimpleGrantedAuthority("ROLE_ELDER"))))
                     .andExpect(status().isForbidden());
             return;

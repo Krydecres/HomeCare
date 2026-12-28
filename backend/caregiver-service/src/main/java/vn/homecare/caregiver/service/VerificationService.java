@@ -2,6 +2,7 @@ package vn.homecare.caregiver.service;
 
 import java.util.List;
 import java.util.UUID;
+import org.springframework.web.multipart.MultipartFile;
 import vn.homecare.caregiver.dto.request.RecordCheckRequest;
 import vn.homecare.caregiver.dto.request.RejectVerificationRequest;
 import vn.homecare.caregiver.dto.request.ReviewWorkHistoryRequest;
@@ -18,6 +19,9 @@ public interface VerificationService {
     VerificationDetailResponse detail(UUID caregiverId);
 
     VerificationCheckResponse recordCheck(UUID caregiverId, UUID adminId, RecordCheckRequest request);
+
+    VerificationCheckResponse recordLicenseCheck(
+            UUID caregiverId, UUID adminId, String source, String result, MultipartFile evidence);
 
     WorkHistoryReviewResponse reviewWorkHistory(
             UUID caregiverId, UUID workHistoryId, UUID adminId, ReviewWorkHistoryRequest request);

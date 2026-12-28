@@ -37,7 +37,14 @@ type VerificationDetail = {
     degreeMajor?: string;
     graduationYear?: number;
   }>;
-  checks: Array<{ checkType: string; result: string; checkedBy: string }>;
+  checks: Array<{
+    checkType: string;
+    result: string;
+    checkedBy: string;
+    checkedAt: string;
+    lookupSource?: string;
+    lookupEvidenceUrl?: string;
+  }>;
   checklist: string[];
   workHistory: WorkHistoryReview[];
 };
@@ -67,6 +74,9 @@ export function CaregiverReviewPage() {
   const qc = useQueryClient();
   const [selected, setSelected] = useState<QueueItem | null>(null);
   const [reason, setReason] = useState('');
+  const [licenseLookupSource, setLicenseLookupSource] = useState('');
+  const [licenseLookupResult, setLicenseLookupResult] = useState('MATCHED');
+  const [licenseLookupEvidence, setLicenseLookupEvidence] = useState<File | null>(null);
   const [itemReasons, setItemReasons] = useState<Record<string, string>>({});
   const [suspendedCaregiverId, setSuspendedCaregiverId] = useState('');
   const [suspensionReasonCode, setSuspensionReasonCode] = useState('SERIOUS_INCIDENT');
@@ -144,6 +154,20 @@ export function CaregiverReviewPage() {
           type === 'CRIMINAL_RECORD' || type === 'HEALTH_CERTIFICATE' ? undefined : t('caregiver.adminCheckRecorded'),
       }),
     onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: ['admin', 'caregiver-verification', selected?.caregiverId] });
+    },
+  });
+  const recordLicenseCheck = useMutation({
+    mutationFn: () => {
+      const body = new FormData();
+      body.append('source', licenseLookupSource.trim());
+      body.append('result', licenseLookupResult);
+      body.append('evidence', licenseLookupEvidence!);
+      return caregiverApi.upload(`/api/v1/admin/verifications/${selected!.caregiverId}/license-checks`, body);
+    },
+    onSuccess: async () => {
+      setLicenseLookupSource('');
+      setLicenseLookupEvidence(null);
       await qc.invalidateQueries({ queryKey: ['admin', 'caregiver-verification', selected?.caregiverId] });
     },
   });
@@ -346,7 +370,13 @@ export function CaregiverReviewPage() {
                 {item.caregiverType} · {t('caregiver.waitingBusinessDays', { count: item.waitingBusinessDays })}
               </span>
               <HcStatusBadge
-                label={item.waitingBusinessDays > 3 ? t('caregiver.reviewOverdue') : item.status}
+                label={
+                  item.waitingBusinessDays > 3
+                    ? t('caregiver.reviewOverdue')
+                    : item.status === 'LICENSE_RECHECK_DUE'
+                      ? t('caregiver.licenseRecheckDue')
+                      : item.status
+                }
                 tone={item.waitingBusinessDays > 3 ? 'danger' : 'warning'}
               />
             </button>
@@ -384,6 +414,13 @@ export function CaregiverReviewPage() {
                         {t('caregiver.openSecureDocument')}
                       </a>
                     )}
+                    {document.docType === 'PRACTICE_LICENSE' && document.fileKey && (
+                      <img
+                        src={document.fileKey}
+                        alt={t('caregiver.licenseFrontImage')}
+                        className="max-w-full rounded-hc-sm"
+                      />
+                    )}
                     {document.backFileUrl && (
                       <a
                         href={document.backFileUrl}
@@ -393,6 +430,13 @@ export function CaregiverReviewPage() {
                       >
                         {t('caregiver.licenseBackFile')}
                       </a>
+                    )}
+                    {document.docType === 'PRACTICE_LICENSE' && document.backFileUrl && (
+                      <img
+                        src={document.backFileUrl}
+                        alt={t('caregiver.licenseBackImage')}
+                        className="max-w-full rounded-hc-sm"
+                      />
                     )}
                     {document.issuingAuthority && (
                       <p className="text-hc-body">
@@ -424,11 +468,78 @@ export function CaregiverReviewPage() {
               </section>
               <div className="flex flex-wrap gap-hc-xs">
                 {detail.data.checklist.map((item) => (
-                  <HcStatusBadge key={item} label={item} tone="warning" />
+                  <HcStatusBadge
+                    key={item}
+                    label={item === 'LICENSE_RECHECK_DUE' ? t('caregiver.licenseRecheckDue') : item}
+                    tone="warning"
+                  />
                 ))}
               </div>
               <section className="flex flex-col gap-hc-sm" aria-label={t('caregiver.adminChecksTitle')}>
                 <h3 className="m-0 text-hc-subtitle text-hc-text-primary">{t('caregiver.adminChecksTitle')}</h3>
+                {detail.data.documents.some((document) => document.docType === 'PRACTICE_LICENSE') && (
+                  <div className="flex flex-col gap-hc-sm rounded-hc-sm border border-hc-border p-hc-md">
+                    <h4 className="m-0 text-hc-subtitle">{t('caregiver.licenseLookupTitle')}</h4>
+                    <HcTextField
+                      label={t('caregiver.licenseLookupSource')}
+                      type="url"
+                      value={licenseLookupSource}
+                      onChange={(event) => setLicenseLookupSource(event.target.value)}
+                    />
+                    <HcDropdown
+                      label={t('caregiver.licenseLookupResult')}
+                      value={licenseLookupResult}
+                      onValueChange={setLicenseLookupResult}
+                      options={['MATCHED', 'NOT_FOUND', 'MISMATCH', 'EXPIRED'].map((value) => ({
+                        value,
+                        label: t(`caregiver.licenseLookupResults.${value}`),
+                      }))}
+                    />
+                    <label className="text-hc-body">
+                      {t('caregiver.licenseLookupEvidence')}
+                      <input
+                        type="file"
+                        accept="image/png,image/jpeg"
+                        onChange={(event) => setLicenseLookupEvidence(event.target.files?.[0] ?? null)}
+                        className="block text-hc-body"
+                      />
+                    </label>
+                    <HcPrimaryButton
+                      disabled={
+                        !licenseLookupSource.startsWith('https://') ||
+                        !licenseLookupEvidence ||
+                        recordLicenseCheck.isPending
+                      }
+                      onClick={() => recordLicenseCheck.mutate()}
+                    >
+                      {t('caregiver.licenseLookupSave')}
+                    </HcPrimaryButton>
+                    {recordLicenseCheck.isError && (
+                      <p role="alert" className="text-hc-danger">
+                        {t('caregiver.adminCheckError')}
+                      </p>
+                    )}
+                    {detail.data.checks
+                      .filter((check) => check.checkType === 'PRACTICE_LICENSE')
+                      .map((check) => (
+                        <div key={`${check.checkedBy}-${check.checkedAt}`} className="text-hc-body">
+                          <span>
+                            {check.result} · {check.lookupSource} · {check.checkedAt} · {check.checkedBy}
+                          </span>
+                          {check.lookupEvidenceUrl && (
+                            <a
+                              href={check.lookupEvidenceUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="text-hc-primary"
+                            >
+                              {t('caregiver.openSecureDocument')}
+                            </a>
+                          )}
+                        </div>
+                      ))}
+                  </div>
+                )}
                 {REQUIRED_CHECKS.filter((type) => {
                   const passing = detail.data.checks.filter(
                     (check) =>
@@ -436,7 +547,7 @@ export function CaregiverReviewPage() {
                       ['PASS', 'MATCHED', 'CLEAR', 'VERIFIED', 'APPROVED'].includes(check.result),
                   );
                   return type === 'PRACTICE_LICENSE'
-                    ? new Set(passing.map((check) => check.checkedBy)).size < 2
+                    ? false
                     : type === 'CRIMINAL_RECORD' || type === 'HEALTH_CERTIFICATE' || passing.length === 0;
                 }).map((type) => (
                   <div

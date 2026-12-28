@@ -34,6 +34,10 @@ public class Account extends BaseEntity {
     @Column(name = "phone_hash", length = 64)
     private String phoneHash;
 
+    @JdbcTypeCode(SqlTypes.CHAR)
+    @Column(name = "fraud_block_phone_hash", length = 64)
+    private String fraudBlockPhoneHash;
+
     @Convert(converter = EncryptedStringConverter.class)
     @Column(name = "email_enc")
     private String email;
@@ -91,6 +95,10 @@ public class Account extends BaseEntity {
         this.status = AccountStatus.LOCKED;
         this.lockedReason = reason;
         this.updatedBy = by;
+    }
+
+    public void blockFraudRegistration() {
+        this.fraudBlockPhoneHash = this.phoneHash;
     }
 
     public void unlock(UUID by) {

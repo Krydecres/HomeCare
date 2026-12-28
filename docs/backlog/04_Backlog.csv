@@ -113,7 +113,7 @@ US-03-004,EP03,Tuyển chọn & xác minh nhân viên,Admin đối chiếu GPHN 
 • Admin ghi: nguồn tra cứu, kết quả (Khớp / Không tìm thấy / Lệch thông tin / Hết hiệu lực), ảnh chụp màn hình tra cứu, thời điểm, người tra
 • Không khớp → từ chối + cờ nghi giả mạo, khóa SĐT/CCCD đăng ký lại
 • Phạm vi hành nghề được map sang danh sách dịch vụ được phép","• Bắt buộc 2 người: 1 người tra cứu, 1 người duyệt (4-eyes) với dịch vụ y tế
-• Tái đối chiếu ngẫu nhiên 10% hồ sơ mỗi quý","SC-010, SC-011",OQ-012,,Must,,US-03-003,caregiver-service,WF-A-02,Đã duyệt,,,,Chờ duyệt,TV4,,TV5,TV1 + AI: Claude Code (phân công 26/11),2026-11-26,Trả lời câu: 'Làm sao xác nhận nhân viên y tế đủ điều kiện?'
+• Tái đối chiếu ngẫu nhiên 10% hồ sơ mỗi quý","SC-010, SC-011",OQ-012,,Must,,US-03-003,caregiver-service,WF-A-02,Đã duyệt,API-SV06-009/010/062,NM-0175/0230/0448,,In progress,TV4,2026-12-28,TV5,AI: Codex (TV4),2026-12-28,Còn khóa đăng ký lại khi nghi giả mạo và tái đối chiếu ngẫu nhiên mỗi quý.
 US-03-005,EP03,Tuyển chọn & xác minh nhân viên,Xác minh kinh nghiệm làm việc,R06 Quản trị viên (Admin),xác minh số năm kinh nghiệm qua giấy xác nhận công tác/hợp đồng lao động và gọi 2 người tham chiếu,"khách hàng thấy 'số năm kinh nghiệm đã xác minh' đáng tin, không phải tự khai","• Nhân viên tải: giấy xác nhận công tác / HĐLĐ / sổ BHXH (ảnh) cho từng nơi đã làm
 • Khai 2 người tham chiếu (tên, SĐT, chức vụ, quan hệ)
 • Admin ghi kết quả gọi tham chiếu theo mẫu câu hỏi cố định

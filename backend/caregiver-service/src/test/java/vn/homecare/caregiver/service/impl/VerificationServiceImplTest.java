@@ -12,11 +12,13 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.springframework.mock.web.MockMultipartFile;
 import vn.homecare.caregiver.client.IdentityRoleClient;
 import vn.homecare.caregiver.dto.request.RecordCheckRequest;
 import vn.homecare.caregiver.dto.request.RejectVerificationRequest;
@@ -76,6 +78,87 @@ class VerificationServiceImplTest {
             affiliations,
             courses,
             progress);
+
+    @Test
+    void licenseLookupStoresPrivateEvidenceAndRejectsMismatch() {
+        UUID caregiverId = UUID.randomUUID();
+        UUID adminId = UUID.randomUUID();
+        Caregiver caregiver = new Caregiver();
+        caregiver.setId(caregiverId);
+        caregiver.setAccountId(UUID.randomUUID());
+        caregiver.setStatus(CaregiverStatus.PENDING_VERIFICATION);
+        VerificationDocument license = new VerificationDocument();
+        license.setDocumentType(DocumentType.PRACTICE_LICENSE);
+        when(caregivers.findById(caregiverId)).thenReturn(Optional.of(caregiver));
+        when(documents.findByCaregiverIdAndDocumentType(caregiverId, DocumentType.PRACTICE_LICENSE))
+                .thenReturn(List.of(license));
+        when(checks.save(any(VerificationCheck.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        MockMultipartFile evidence = new MockMultipartFile("evidence", "lookup.png", "image/png", new byte[] {1, 2});
+
+        var response = service.recordLicenseCheck(
+                caregiverId, adminId, "https://so-y-te.example/lookup", "MISMATCH", evidence);
+
+        assertEquals("MISMATCH", response.result());
+        assertEquals("https://so-y-te.example/lookup", response.lookupSource());
+        assertEquals(DocumentStatus.REJECTED, license.getStatus());
+        assertEquals(CaregiverStatus.NEEDS_MORE_INFORMATION, caregiver.getStatus());
+        assertTrue(caregiver.isSuspectedLicenseFraud());
+        verify(identityRoles).blockFraudRegistration(caregiver.getAccountId());
+        verify(documents).save(license);
+        verify(caregivers).save(caregiver);
+    }
+
+    @Test
+    void medicalLicenseIsVerifiedOnlyAfterTwoIndependentLookups() {
+        UUID caregiverId = UUID.randomUUID();
+        Caregiver caregiver = new Caregiver();
+        caregiver.setId(caregiverId);
+        caregiver.setAccountId(UUID.randomUUID());
+        VerificationDocument license = new VerificationDocument();
+        license.setDocumentType(DocumentType.PRACTICE_LICENSE);
+        license.setFileKey("private/front.png");
+        license.setBackFileKey("private/back.png");
+        license.setDocumentNumber("GPHN-123");
+        license.setIssuingAuthority("Sở Y tế");
+        license.setIssuedAt(java.time.LocalDate.of(2025, 1, 1));
+        license.setExpiresAt(java.time.LocalDate.of(2028, 1, 1));
+        license.setScopeServiceCodes("MED_001");
+        when(caregivers.findById(caregiverId)).thenReturn(Optional.of(caregiver));
+        when(documents.findByCaregiverIdAndDocumentType(caregiverId, DocumentType.PRACTICE_LICENSE))
+                .thenReturn(List.of(license));
+        List<VerificationCheck> recorded = new ArrayList<>();
+        when(checks.save(any(VerificationCheck.class))).thenAnswer(invocation -> {
+            VerificationCheck check = invocation.getArgument(0);
+            recorded.add(check);
+            return check;
+        });
+        when(checks.findByCaregiverId(caregiverId)).thenAnswer(invocation -> recorded);
+        MockMultipartFile evidence = new MockMultipartFile("evidence", "lookup.png", "image/png", new byte[] {1, 2});
+
+        service.recordLicenseCheck(
+                caregiverId, UUID.randomUUID(), "https://so-y-te.example/lookup", "MATCHED", evidence);
+        assertFalse(license.getStatus() == DocumentStatus.VERIFIED);
+
+        service.recordLicenseCheck(
+                caregiverId, UUID.randomUUID(), "https://so-y-te.example/lookup", "MATCHED", evidence);
+        assertEquals(DocumentStatus.VERIFIED, license.getStatus());
+    }
+
+    @Test
+    void licenseLookupRequiresEvidenceBeforeRecording() {
+        UUID caregiverId = UUID.randomUUID();
+        Caregiver caregiver = new Caregiver();
+        caregiver.setAccountId(UUID.randomUUID());
+        when(caregivers.findById(caregiverId)).thenReturn(Optional.of(caregiver));
+
+        BusinessException error = assertThrows(
+                BusinessException.class,
+                () -> service.recordLicenseCheck(
+                        caregiverId, UUID.randomUUID(), "https://so-y-te.example", "MATCHED", null));
+
+        assertEquals("LICENSE_LOOKUP_EVIDENCE_INVALID", error.getErrorCode());
+        verifyNoInteractions(checks);
+    }
 
     @Test
     void adminCannotApproveLicenseWithoutBothSidesAndMedicalScope() {
