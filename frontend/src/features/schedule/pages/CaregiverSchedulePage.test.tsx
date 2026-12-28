@@ -42,7 +42,7 @@ describe('CaregiverSchedulePage (WF-N-07)', () => {
     renderRoute('/caregiver/schedule');
     expect(await screen.findByText('Giờ rảnh hằng tuần')).toBeInTheDocument();
     expect(screen.getByDisplayValue('08:00')).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText(/Ngày/), { target: { value: '2026-12-24' } });
+    fireEvent.change(screen.getAllByLabelText(/Ngày/)[0], { target: { value: '2026-12-24' } });
     await user.click(screen.getByRole('button', { name: 'Thêm ngày ngoại lệ' }));
     await waitFor(() =>
       expect(createException).toHaveBeenCalledWith(expect.objectContaining({ date: '2026-12-24', type: 'BUSY' })),
@@ -65,5 +65,92 @@ describe('CaregiverSchedulePage (WF-N-07)', () => {
     );
     renderRoute('/caregiver/schedule');
     expect(await screen.findByText(/Giờ rảnh mới có thể xung đột/)).toBeInTheDocument();
+  });
+
+  it('opens an assigned shift with care warnings and directions', async () => {
+    server.use(
+      http.get('*/api/v1/shifts/me', () =>
+        HttpResponse.json([
+          {
+            id: 'shift-1',
+            careServiceId: 'service-1',
+            careRecipientId: 'recipient-1',
+            startAt: '2026-12-22T02:00:00Z',
+            endAt: '2026-12-22T04:00:00Z',
+            status: 'ASSIGNED',
+          },
+        ]),
+      ),
+      http.get('*/api/v1/shifts/shift-1', () =>
+        HttpResponse.json({
+          id: 'shift-1',
+          careServiceId: 'service-1',
+          careRecipientId: 'recipient-1',
+          startAt: '2026-12-22T02:00:00Z',
+          endAt: '2026-12-22T04:00:00Z',
+          status: 'ASSIGNED',
+          locationSnapshot: '12 Đường Hoa',
+        }),
+      ),
+      http.get('*/api/v1/care-recipients/recipient-1', () =>
+        HttpResponse.json({
+          healthProfile: { allergies: 'Hải sản', riskFlags: ['Dễ té ngã'] },
+          addresses: [{ addressLine: '12 Đường Hoa', entranceNotes: 'Cổng sau' }],
+        }),
+      ),
+      http.get('*/api/v1/care-recipients/recipient-1/care-plan', () =>
+        HttpResponse.json({ planVersion: 2, status: 'ACTIVE' }),
+      ),
+    );
+    const user = userEvent.setup();
+    renderRoute('/caregiver/schedule');
+    await user.click(await screen.findByRole('combobox', { name: 'Chế độ xem lịch' }));
+    await user.click(screen.getByRole('option', { name: 'Danh sách' }));
+    await user.click(screen.getByRole('button', { name: 'Chi tiết ca' }));
+    expect(await screen.findByText(/Hải sản/)).toBeInTheDocument();
+    expect(screen.getByText(/Cổng sau/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Mở chỉ đường Google Maps' })).toHaveAttribute(
+      'href',
+      expect.stringContaining('12%20%C4%90%C6%B0%E1%BB%9Dng%20Hoa'),
+    );
+  });
+
+  it('shows only today and tomorrow when offline', async () => {
+    const online = vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(false);
+    const today = new Date();
+    today.setHours(10, 0, 0, 0);
+    const later = new Date(today);
+    later.setDate(today.getDate() + 3);
+    server.use(
+      http.get('*/api/v1/shifts/me', () =>
+        HttpResponse.json([
+          {
+            id: 'today-shift',
+            serviceCode: 'TODAY',
+            startAt: today.toISOString(),
+            endAt: today.toISOString(),
+            status: 'ASSIGNED',
+          },
+          {
+            id: 'later-shift',
+            serviceCode: 'LATER',
+            startAt: later.toISOString(),
+            endAt: later.toISOString(),
+            status: 'ASSIGNED',
+          },
+        ]),
+      ),
+    );
+    try {
+      const user = userEvent.setup();
+      renderRoute('/caregiver/schedule');
+      await user.click(await screen.findByRole('combobox', { name: 'Chế độ xem lịch' }));
+      await user.click(screen.getByRole('option', { name: 'Danh sách' }));
+      expect(await screen.findByText('TODAY')).toBeInTheDocument();
+      expect(screen.queryByText('LATER')).not.toBeInTheDocument();
+      expect(screen.getByRole('status')).toBeInTheDocument();
+    } finally {
+      online.mockRestore();
+    }
   });
 });

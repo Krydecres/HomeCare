@@ -1,6 +1,6 @@
 // WF-N-07 Lịch làm việc và giờ rảnh
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Controller, useFieldArray, useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useTranslation } from 'react-i18next';
@@ -16,8 +16,25 @@ import { HcDropdown } from '@/shared/ui/inputs/HcDropdown';
 import { HcTextField } from '@/shared/ui/inputs/HcTextField';
 import { HcPrimaryButton } from '@/shared/ui/buttons/HcPrimaryButton';
 import { HcSecondaryButton } from '@/shared/ui/buttons/HcSecondaryButton';
+import { HcOfflineBanner } from '@/shared/ui/states/HcOfflineBanner';
 
-type Shift = { id: string; serviceCode: string; startAt: string; endAt: string; status: string; wardName?: string };
+type Shift = {
+  id: string;
+  careServiceId?: string;
+  serviceCode?: string;
+  careRecipientId?: string;
+  startAt: string;
+  endAt: string;
+  status: string;
+  wardCode?: string;
+  wardName?: string;
+};
+type ShiftDetail = Shift & { locationSnapshot?: string; notes?: string };
+type Recipient = {
+  healthProfile?: { allergies?: string; riskFlags?: string[] };
+  addresses?: Array<{ addressLine: string; entranceNotes?: string }>;
+};
+type CarePlan = { planVersion?: number; status?: string };
 type Window = { day: string; start: string; end: string };
 type Exception = { id: string; date: string; start: string | null; end: string | null; type: string };
 const days = ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY'];
@@ -46,9 +63,48 @@ function conflictsWithShift(shift: Shift, windows: Window[]) {
 export function CaregiverSchedulePage() {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
+  const [view, setView] = useState<'day' | 'week' | 'list'>('week');
+  const [selectedDate, setSelectedDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [selectedShiftId, setSelectedShiftId] = useState<string | null>(null);
+  const [offline, setOffline] = useState(() => typeof navigator !== 'undefined' && !navigator.onLine);
+  const snapshotQuery = useQuery({
+    queryKey: ['caregiver', 'schedule-snapshot'],
+    queryFn: async () => {
+      if (typeof caches === 'undefined') return null;
+      const response = await caches.match('/hc-schedule-snapshot-at');
+      return response ? response.text() : null;
+    },
+    enabled: offline,
+  });
   const shiftsQuery = useQuery({
     queryKey: ['caregiver', 'shifts'],
-    queryFn: () => caregiverApi.get<Shift[]>('/api/v1/shifts/me'),
+    queryFn: async () => {
+      const shifts = await caregiverApi.get<Shift[]>('/api/v1/shifts/me');
+      if (navigator.onLine && typeof caches !== 'undefined') {
+        const cache = await caches.open('hc-schedule-v1');
+        await cache.put('/hc-schedule-snapshot-at', new Response(new Date().toISOString()));
+      }
+      return shifts;
+    },
+  });
+  const selectedShift = shiftsQuery.data?.find((shift) => shift.id === selectedShiftId);
+  const detailQuery = useQuery({
+    queryKey: ['caregiver', 'shift-detail', selectedShiftId],
+    queryFn: () => caregiverApi.get<ShiftDetail>(`/api/v1/shifts/${selectedShiftId}`),
+    enabled: !!selectedShiftId,
+  });
+  const recipientId = detailQuery.data?.careRecipientId ?? selectedShift?.careRecipientId;
+  const recipientQuery = useQuery({
+    queryKey: ['caregiver', 'schedule-recipient', recipientId],
+    queryFn: () => caregiverApi.get<Recipient>(`/api/v1/care-recipients/${recipientId}`),
+    enabled: !!selectedShiftId && !!recipientId,
+    retry: false,
+  });
+  const carePlanQuery = useQuery({
+    queryKey: ['caregiver', 'schedule-care-plan', recipientId],
+    queryFn: () => caregiverApi.get<CarePlan>(`/api/v1/care-recipients/${recipientId}/care-plan`),
+    enabled: !!selectedShiftId && !!recipientId,
+    retry: false,
   });
   const weeklyQuery = useQuery({
     queryKey: ['caregiver', 'availability'],
@@ -90,8 +146,20 @@ export function CaregiverSchedulePage() {
     if (weeklyQuery.data?.windows.length) weeklyForm.reset({ windows: weeklyQuery.data.windows });
   }, [weeklyQuery.data, weeklyForm]);
 
-  if (shiftsQuery.isPending || weeklyQuery.isPending || exceptionsQuery.isPending) return <HcLoading lines={6} />;
-  if (shiftsQuery.isError || weeklyQuery.isError || exceptionsQuery.isError) {
+  useEffect(() => {
+    const onOnline = () => setOffline(false);
+    const onOffline = () => setOffline(true);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
+  }, []);
+
+  if (shiftsQuery.isPending || (!offline && (weeklyQuery.isPending || exceptionsQuery.isPending)))
+    return <HcLoading lines={6} />;
+  if (shiftsQuery.isError || (!offline && (weeklyQuery.isError || exceptionsQuery.isError))) {
     return (
       <HcErrorState
         onRetry={() => {
@@ -102,7 +170,26 @@ export function CaregiverSchedulePage() {
       />
     );
   }
+  if (!shiftsQuery.data) return <HcLoading lines={6} />;
   const shifts = [...shiftsQuery.data].sort((a, b) => a.startAt.localeCompare(b.startAt));
+  const viewDate = new Date(`${selectedDate}T00:00:00`);
+  const weekStart = new Date(viewDate);
+  weekStart.setDate(viewDate.getDate() - ((viewDate.getDay() + 6) % 7));
+  const weekEnd = new Date(weekStart);
+  weekEnd.setDate(weekStart.getDate() + 7);
+  const visibleShifts = shifts.filter((shift) => {
+    if (offline) {
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      const dayAfterTomorrow = new Date(today);
+      dayAfterTomorrow.setDate(today.getDate() + 2);
+      const start = new Date(shift.startAt);
+      if (start < today || start >= dayAfterTomorrow) return false;
+    }
+    if (view === 'list') return true;
+    const start = new Date(shift.startAt);
+    return view === 'day' ? start.toDateString() === viewDate.toDateString() : start >= weekStart && start < weekEnd;
+  });
   const invalidWindow = windows.some((window) => window.end <= window.start);
   const invalidExceptionTime =
     Boolean(exceptionTimes.start) !== Boolean(exceptionTimes.end) ||
@@ -111,6 +198,7 @@ export function CaregiverSchedulePage() {
 
   return (
     <CaregiverPageFrame title={t('caregiver.scheduleTitle')} subtitle={t('caregiver.scheduleHint')}>
+      {offline && <HcOfflineBanner snapshotAt={snapshotQuery.data} />}
       <CaregiverPanel title={t('caregiver.weeklyAvailability')}>
         <form
           className="flex flex-col gap-hc-md"
@@ -209,7 +297,7 @@ export function CaregiverSchedulePage() {
           </HcPrimaryButton>
         </form>
         <div className="mt-hc-md flex flex-col gap-hc-sm">
-          {exceptionsQuery.data.map((exception) => (
+          {exceptionsQuery.data?.map((exception) => (
             <p key={exception.id} className="text-hc-body text-hc-text-primary">
               {AppFormatters.date(exception.date)} ·{' '}
               {t(exception.type === 'BUSY' ? 'caregiver.exceptionBusy' : 'caregiver.exceptionExtra')} ·{' '}
@@ -220,25 +308,98 @@ export function CaregiverSchedulePage() {
         </div>
       </CaregiverPanel>
       <CaregiverPanel title={t('caregiver.scheduleTitle')}>
-        {shifts.length === 0 ? (
+        <div className="mb-hc-md flex flex-wrap items-end gap-hc-sm">
+          <HcDropdown
+            label={t('caregiver.scheduleView')}
+            options={[
+              { value: 'day', label: t('caregiver.scheduleDay') },
+              { value: 'week', label: t('caregiver.scheduleWeek') },
+              { value: 'list', label: t('caregiver.scheduleList') },
+            ]}
+            value={view}
+            onValueChange={(value) => setView(value as 'day' | 'week' | 'list')}
+          />
+          {view !== 'list' && (
+            <HcTextField
+              label={t('caregiver.scheduleDate')}
+              type="date"
+              value={selectedDate}
+              onChange={(event) => setSelectedDate(event.target.value)}
+            />
+          )}
+        </div>
+        {visibleShifts.length === 0 ? (
           <HcEmptyState title={t('caregiver.empty')} />
         ) : (
-          shifts.map((shift) => (
+          visibleShifts.map((shift) => (
             <article
               key={shift.id}
               className="flex flex-wrap items-center justify-between gap-hc-sm border-b border-hc-border py-hc-sm"
             >
               <div className="flex min-w-0 flex-col gap-hc-xs">
-                <span className="text-hc-subtitle text-hc-text-primary">{shift.serviceCode}</span>
+                <span className="text-hc-subtitle text-hc-text-primary">
+                  {shift.serviceCode ?? shift.careServiceId}
+                </span>
                 <span className="text-hc-caption text-hc-text-secondary">
-                  {AppFormatters.dateTime(shift.startAt)} – {AppFormatters.time(shift.endAt)} · {shift.wardName ?? ''}
+                  {AppFormatters.dateTime(shift.startAt)} – {AppFormatters.time(shift.endAt)} ·{' '}
+                  {shift.wardName ?? shift.wardCode ?? ''}
                 </span>
               </div>
               <HcStatusBadge label={shift.status} tone={shift.status === 'ASSIGNED' ? 'success' : 'warning'} />
+              <HcSecondaryButton type="button" onClick={() => setSelectedShiftId(shift.id)}>
+                {t('caregiver.scheduleDetails')}
+              </HcSecondaryButton>
             </article>
           ))
         )}
       </CaregiverPanel>
+      {selectedShiftId && (
+        <CaregiverPanel title={t('caregiver.scheduleDetails')}>
+          {detailQuery.isPending && <HcLoading lines={2} />}
+          {detailQuery.isError && <HcErrorState onRetry={() => void detailQuery.refetch()} />}
+          {detailQuery.data && (
+            <div className="flex flex-col gap-hc-sm text-hc-body">
+              <p>
+                {detailQuery.data.serviceCode ?? detailQuery.data.careServiceId} ·{' '}
+                {AppFormatters.dateTime(detailQuery.data.startAt)}
+              </p>
+              <p>{detailQuery.data.locationSnapshot}</p>
+              <p>{detailQuery.data.notes}</p>
+              {recipientQuery.data && (
+                <>
+                  <p>
+                    {t('caregiver.allergies')}: {recipientQuery.data.healthProfile?.allergies || '—'}
+                  </p>
+                  <p>
+                    {t('caregiver.risks')}: {recipientQuery.data.healthProfile?.riskFlags?.join(', ') || '—'}
+                  </p>
+                  <p>
+                    {t('caregiver.entranceNotes')}: {recipientQuery.data.addresses?.[0]?.entranceNotes || '—'}
+                  </p>
+                </>
+              )}
+              {carePlanQuery.data && (
+                <p>
+                  {t('caregiver.carePlan')}: {carePlanQuery.data.status} ·{' '}
+                  {t('caregiver.carePlanVersion', { version: carePlanQuery.data.planVersion })}
+                </p>
+              )}
+              {(recipientQuery.isError || carePlanQuery.isError) && (
+                <p role="status">{t('caregiver.schedulePrivateUnavailable')}</p>
+              )}
+              {detailQuery.data.locationSnapshot && (
+                <a
+                  href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(detailQuery.data.locationSnapshot)}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  {t('caregiver.openDirections')}
+                </a>
+              )}
+            </div>
+          )}
+        </CaregiverPanel>
+      )}
     </CaregiverPageFrame>
   );
 }
