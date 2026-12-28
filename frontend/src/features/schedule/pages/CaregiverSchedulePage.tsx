@@ -84,6 +84,20 @@ export function CaregiverSchedulePage() {
     queryKey: ['caregiver', 'shifts'],
     queryFn: () => caregiverApi.get<Shift[]>('/api/v1/shifts/me'),
   });
+  const serviceIds = [
+    ...new Set(shiftsQuery.data?.map((shift) => shift.careServiceId).filter((id): id is string => !!id) ?? []),
+  ];
+  const serviceNamesQuery = useQuery({
+    queryKey: ['caregiver', 'schedule-service-names', serviceIds],
+    queryFn: async () => {
+      const services = await Promise.all(
+        serviceIds.map((id) => caregiverApi.get<{ id: string; name: string }>(`/api/v1/services/${id}`)),
+      );
+      return new Map(services.map((service) => [service.id, service.name]));
+    },
+    enabled: serviceIds.length > 0,
+    retry: false,
+  });
   const selectedShift = shiftsQuery.data?.find((shift) => shift.id === selectedShiftId);
   const detailQuery = useQuery({
     queryKey: ['caregiver', 'shift-detail', selectedShiftId],
@@ -336,7 +350,9 @@ export function CaregiverSchedulePage() {
             >
               <div className="flex min-w-0 flex-col gap-hc-xs">
                 <span className="text-hc-subtitle text-hc-text-primary">
-                  {shift.serviceCode ?? shift.careServiceId}
+                  {serviceNamesQuery.data?.get(shift.careServiceId ?? '') ??
+                    shift.serviceCode ??
+                    t('caregiver.unknownService')}
                 </span>
                 <span className="text-hc-caption text-hc-text-secondary">
                   {AppFormatters.dateTime(shift.startAt)} – {AppFormatters.time(shift.endAt)} ·{' '}
@@ -358,8 +374,10 @@ export function CaregiverSchedulePage() {
           {detailQuery.data && (
             <div className="flex flex-col gap-hc-sm text-hc-body">
               <p>
-                {detailQuery.data.serviceCode ?? detailQuery.data.careServiceId} ·{' '}
-                {AppFormatters.dateTime(detailQuery.data.startAt)}
+                {serviceNamesQuery.data?.get(detailQuery.data.careServiceId ?? '') ??
+                  detailQuery.data.serviceCode ??
+                  t('caregiver.unknownService')}{' '}
+                · {AppFormatters.dateTime(detailQuery.data.startAt)}
               </p>
               <p>{detailQuery.data.locationSnapshot}</p>
               <p>{detailQuery.data.notes}</p>

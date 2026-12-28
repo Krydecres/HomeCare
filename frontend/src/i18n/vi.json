@@ -321,6 +321,7 @@
     "schedulePrivateUnavailable": "Thông tin chăm sóc chưa xem được trong thời gian này.",
     "carePlan": "Kế hoạch chăm sóc",
     "carePlanVersion": "Phiên bản {{version}}",
+    "unknownService": "Dịch vụ chăm sóc",
     "openDirections": "Mở chỉ đường Google Maps",
     "weeklyAvailability": "Giờ rảnh hằng tuần",
     "weekday": "Thứ",

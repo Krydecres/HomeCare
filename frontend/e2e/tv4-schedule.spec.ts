@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 
 test('US-07-002: schedule is usable offline at desktop and phone size', async ({ page, context }, testInfo) => {
   test.skip(process.env.SCHEDULE_OFFLINE_E2E !== '1', 'Offline reload requires the production app shell');
+  const serviceId = '00000000-0000-4000-8000-000000000001';
   const today = new Date();
   today.setHours(10, 0, 0, 0);
   const tomorrow = new Date(today);
@@ -20,14 +21,14 @@ test('US-07-002: schedule is usable offline at desktop and phone size', async ({
       json: [
         {
           id: 'today',
-          serviceCode: 'TODAY',
+          careServiceId: serviceId,
           startAt: today.toISOString(),
           endAt: today.toISOString(),
           status: 'ASSIGNED',
         },
         {
           id: 'tomorrow',
-          serviceCode: 'TOMORROW',
+          careServiceId: serviceId,
           startAt: tomorrow.toISOString(),
           endAt: tomorrow.toISOString(),
           status: 'ASSIGNED',
@@ -42,6 +43,9 @@ test('US-07-002: schedule is usable offline at desktop and phone size', async ({
       ],
     }),
   );
+  await context.route('**/api/v1/services/*', (route) =>
+    route.fulfill({ json: { id: serviceId, name: 'Chăm sóc tại nhà' } }),
+  );
 
   await page.goto('/caregiver/schedule');
   await expect(page.getByText('Lịch làm việc').first()).toBeVisible();
@@ -49,7 +53,7 @@ test('US-07-002: schedule is usable offline at desktop and phone size', async ({
   await page.reload();
   await page.getByRole('combobox', { name: 'Chế độ xem lịch' }).click();
   await page.getByRole('option', { name: 'Danh sách' }).click();
-  await expect(page.getByText('TODAY')).toBeVisible();
+  await expect(page.getByText('Chăm sóc tại nhà')).toHaveCount(2);
   await expect
     .poll(async () =>
       page.evaluate(async () => {
@@ -58,15 +62,14 @@ test('US-07-002: schedule is usable offline at desktop and phone size', async ({
       }),
     )
     .toBe(2);
-
   await context.unroute('**/api/v1/shifts/me');
+  await context.unroute('**/api/v1/services/*');
   await context.setOffline(true);
   await page.evaluate(() => window.dispatchEvent(new Event('offline')));
   await page.reload();
   await page.getByRole('combobox', { name: 'Chế độ xem lịch' }).click();
   await page.getByRole('option', { name: 'Danh sách' }).click();
-  await expect(page.getByText('TODAY')).toBeVisible();
-  await expect(page.getByText('TOMORROW')).toBeVisible();
+  await expect(page.getByText('Dịch vụ chăm sóc')).toHaveCount(2);
   await expect(page.getByText('LATER')).toHaveCount(0);
   await expect(page.getByText(/Dữ liệu lúc/)).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
