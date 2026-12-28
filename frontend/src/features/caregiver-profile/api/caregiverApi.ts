@@ -70,6 +70,22 @@ export type ShiftOffer = {
   status: string;
   expiresAt: string;
   locationSummary?: string;
+  preview?: {
+    wardCode: string;
+    distanceKm: number | null;
+    age: number | null;
+    gender: string;
+    mobilityLevel: string;
+    infectiousPpeRequired: boolean;
+    hasIndoorCamera: boolean;
+    hasPets: boolean;
+    livesAlone: boolean;
+    grossVnd: number;
+    commissionVnd: number;
+    taxVnd: number;
+    netVnd: number;
+  } | null;
+  careRecipientId?: string | null;
 };
 
 export type Reputation = {

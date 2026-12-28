@@ -36,4 +36,10 @@ public class ShiftOffer extends DispatchBaseEntity {
 
     @Column(name = "expires_at", nullable = false)
     private Instant expiresAt;
+
+    @Column(name = "decline_reason", length = 40)
+    private String declineReason;
+
+    @Column(name = "counts_towards_acceptance_rate", nullable = false)
+    private boolean countsTowardsAcceptanceRate = true;
 }

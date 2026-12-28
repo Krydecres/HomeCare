@@ -1,5 +1,6 @@
 package vn.homecare.dispatch.service.impl;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -8,6 +9,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -16,6 +18,13 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import vn.homecare.common.audit.AuditEventRecorder;
 import vn.homecare.common.outbox.OutboxEventRecorder;
+import vn.homecare.dispatch.client.BookingShiftClient;
+import vn.homecare.dispatch.client.BookingShiftView;
+import vn.homecare.dispatch.client.CareContextClient;
+import vn.homecare.dispatch.client.CareContextView;
+import vn.homecare.dispatch.client.EarningEstimateClient;
+import vn.homecare.dispatch.client.EarningEstimateView;
+import vn.homecare.dispatch.dto.request.DeclineOfferRequest;
 import vn.homecare.dispatch.entity.CaregiverSnapshot;
 import vn.homecare.dispatch.entity.DispatchRequest;
 import vn.homecare.dispatch.entity.ShiftOffer;
@@ -29,8 +38,70 @@ class OfferServiceImplTest {
     private final DispatchRequestRepository dispatches = mock(DispatchRequestRepository.class);
     private final CaregiverSnapshotRepository snapshots = mock(CaregiverSnapshotRepository.class);
     private final OutboxEventRecorder outbox = mock(OutboxEventRecorder.class);
+    private final BookingShiftClient bookingShiftClient = mock(BookingShiftClient.class);
+    private final CareContextClient careContextClient = mock(CareContextClient.class);
+    private final EarningEstimateClient earningEstimateClient = mock(EarningEstimateClient.class);
     private final OfferServiceImpl service = new OfferServiceImpl(
-            offers, dispatches, snapshots, mock(WorkLimitService.class), outbox, mock(AuditEventRecorder.class));
+            offers,
+            dispatches,
+            snapshots,
+            mock(WorkLimitService.class),
+            outbox,
+            mock(AuditEventRecorder.class),
+            bookingShiftClient,
+            careContextClient,
+            earningEstimateClient);
+
+    @Test
+    void offeredShiftShowsOnlyMinimumPreviewAndEstimatedNetIncome() {
+        UUID caregiverId = UUID.randomUUID();
+        UUID requestId = UUID.randomUUID();
+        UUID shiftId = UUID.randomUUID();
+        UUID recipientId = UUID.randomUUID();
+        ShiftOffer offer = new ShiftOffer();
+        offer.setId(UUID.randomUUID());
+        offer.setDispatchRequestId(requestId);
+        offer.setCaregiverId(caregiverId);
+        offer.setStatus(vn.homecare.dispatch.entity.OfferStatus.SENT);
+        DispatchRequest request = new DispatchRequest();
+        request.setId(requestId);
+        request.setShiftId(shiftId);
+        request.setBookingId(UUID.randomUUID());
+        CaregiverSnapshot snapshot = new CaregiverSnapshot();
+        snapshot.setLatitude(10.1);
+        snapshot.setLongitude(106.1);
+        when(offers.findByCaregiverIdOrderBySentAtDesc(caregiverId)).thenReturn(List.of(offer));
+        when(dispatches.findById(requestId)).thenReturn(Optional.of(request));
+        when(bookingShiftClient.getShift(shiftId)).thenReturn(new BookingShiftView(recipientId, 200_000, "P01"));
+        when(careContextClient.getCareContext(recipientId))
+                .thenReturn(new CareContextView(
+                        10.0,
+                        106.0,
+                        true,
+                        "HIGH",
+                        LocalDate.now(java.time.ZoneOffset.UTC).minusYears(76),
+                        "FEMALE",
+                        "LIMITED",
+                        true,
+                        true,
+                        true,
+                        "P01"));
+        when(earningEstimateClient.estimate(200_000, caregiverId))
+                .thenReturn(new EarningEstimateView(200_000, 40_000, 8_000, 152_000));
+        when(snapshots.findByDispatchRequestIdAndCaregiverId(requestId, caregiverId))
+                .thenReturn(Optional.of(snapshot));
+
+        var response = service.mine(caregiverId).getFirst();
+
+        assertEquals("Phường/Xã P01", response.locationSummary());
+        assertEquals(76, response.preview().age());
+        assertEquals("FEMALE", response.preview().gender());
+        assertTrue(response.preview().infectiousPpeRequired());
+        assertTrue(response.preview().hasIndoorCamera());
+        assertTrue(response.preview().hasPets());
+        assertTrue(response.preview().livesAlone());
+        assertEquals(152_000, response.preview().netVnd());
+    }
 
     @Test
     void returnsEmptyOfferListForCaregiverWithoutOffers() {
@@ -38,6 +109,30 @@ class OfferServiceImplTest {
         when(offers.findByCaregiverIdOrderBySentAtDesc(caregiverId)).thenReturn(List.of());
 
         assertTrue(service.mine(caregiverId).isEmpty());
+    }
+
+    @Test
+    void safetyDeclineDoesNotCountAgainstAcceptanceRate() {
+        UUID caregiverId = UUID.randomUUID();
+        UUID offerId = UUID.randomUUID();
+        UUID requestId = UUID.randomUUID();
+        ShiftOffer offer = new ShiftOffer();
+        offer.setId(offerId);
+        offer.setCaregiverId(caregiverId);
+        offer.setDispatchRequestId(requestId);
+        offer.setExpiresAt(Instant.now().plusSeconds(600));
+        DispatchRequest request = new DispatchRequest();
+        request.setId(requestId);
+        request.setShiftId(UUID.randomUUID());
+        when(offers.findByIdAndCaregiverId(offerId, caregiverId)).thenReturn(Optional.of(offer));
+        when(dispatches.findById(requestId)).thenReturn(Optional.of(request));
+        when(offers.findByDispatchRequestIdOrderByScoreDesc(requestId)).thenReturn(List.of(offer));
+
+        service.decline(offerId, caregiverId, new DeclineOfferRequest("SAFETY"));
+
+        assertEquals("SAFETY", offer.getDeclineReason());
+        assertTrue(!offer.isCountsTowardsAcceptanceRate());
+        verify(offers).save(offer);
     }
 
     @Test
@@ -79,6 +174,8 @@ class OfferServiceImplTest {
         when(snapshots.findByDispatchRequestIdAndCaregiverId(requestId, caregiverId))
                 .thenReturn(Optional.of(snapshot));
         when(offers.findByDispatchRequestIdOrderByScoreDesc(any())).thenReturn(List.of());
+        when(bookingShiftClient.getShift(request.getShiftId()))
+                .thenReturn(new BookingShiftView(UUID.randomUUID(), 200_000, "P01"));
 
         service.accept(offerId, caregiverId);
 

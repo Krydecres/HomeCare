@@ -1,6 +1,9 @@
 package vn.homecare.dispatch.service.impl;
 
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -10,8 +13,15 @@ import org.springframework.transaction.annotation.Transactional;
 import vn.homecare.common.audit.AuditEventRecorder;
 import vn.homecare.common.exception.BusinessException;
 import vn.homecare.common.outbox.OutboxEventRecorder;
+import vn.homecare.dispatch.client.BookingShiftClient;
+import vn.homecare.dispatch.client.BookingShiftView;
+import vn.homecare.dispatch.client.CareContextClient;
+import vn.homecare.dispatch.client.CareContextView;
+import vn.homecare.dispatch.client.EarningEstimateClient;
+import vn.homecare.dispatch.client.EarningEstimateView;
 import vn.homecare.dispatch.dto.request.DeclineOfferRequest;
 import vn.homecare.dispatch.dto.response.CandidateResponse;
+import vn.homecare.dispatch.dto.response.OfferPreviewResponse;
 import vn.homecare.dispatch.dto.response.ShiftOfferResponse;
 import vn.homecare.dispatch.entity.DispatchRequest;
 import vn.homecare.dispatch.entity.DispatchStatus;
@@ -31,6 +41,9 @@ public class OfferServiceImpl implements OfferService {
     private final WorkLimitService workLimitService;
     private final OutboxEventRecorder outbox;
     private final AuditEventRecorder audit;
+    private final BookingShiftClient bookingShiftClient;
+    private final CareContextClient careContextClient;
+    private final EarningEstimateClient earningEstimateClient;
 
     public OfferServiceImpl(
             ShiftOfferRepository offerRepository,
@@ -38,13 +51,19 @@ public class OfferServiceImpl implements OfferService {
             CaregiverSnapshotRepository snapshotRepository,
             WorkLimitService workLimitService,
             OutboxEventRecorder outbox,
-            AuditEventRecorder audit) {
+            AuditEventRecorder audit,
+            BookingShiftClient bookingShiftClient,
+            CareContextClient careContextClient,
+            EarningEstimateClient earningEstimateClient) {
         this.offerRepository = offerRepository;
         this.dispatchRepository = dispatchRepository;
         this.snapshotRepository = snapshotRepository;
         this.workLimitService = workLimitService;
         this.outbox = outbox;
         this.audit = audit;
+        this.bookingShiftClient = bookingShiftClient;
+        this.careContextClient = careContextClient;
+        this.earningEstimateClient = earningEstimateClient;
     }
 
     @Override
@@ -55,7 +74,9 @@ public class OfferServiceImpl implements OfferService {
                     DispatchRequest request = dispatchRepository
                             .findById(o.getDispatchRequestId())
                             .orElse(null);
-                    return response(o, request);
+                    return o.getStatus() == OfferStatus.SENT && request != null
+                            ? response(o, request, preview(o, request))
+                            : response(o, request);
                 })
                 .toList();
     }
@@ -79,6 +100,13 @@ public class OfferServiceImpl implements OfferService {
         }
         if (request.getStatus() == DispatchStatus.ASSIGNED || request.getStatus() == DispatchStatus.CANCELLED)
             throw new BusinessException(HttpStatus.CONFLICT, "SHIFT_ALREADY_ASSIGNED", "Ca đã được gán hoặc đã hủy.");
+        BookingShiftView shift = bookingShiftClient.getShift(request.getShiftId());
+        if (shift.careRecipientId() == null) {
+            throw new BusinessException(
+                    HttpStatus.SERVICE_UNAVAILABLE,
+                    "CARE_RECIPIENT_MISSING",
+                    "Thiếu hồ sơ người được chăm sóc của ca.");
+        }
         workLimitService.reserve(caregiverId, request.getShiftId(), request.getStartAt(), request.getEndAt());
         offer.setStatus(OfferStatus.ACCEPTED);
         offer.setRespondedAt(Instant.now());
@@ -116,7 +144,7 @@ public class OfferServiceImpl implements OfferService {
                         "caregiverAccountId",
                         caregiverAccountId));
         audit.record("DISPATCH_OFFER_ACCEPTED", "DispatchRequest", request.getId(), "Caregiver accepted offer");
-        return response(offer, request);
+        return response(offer, request, null, shift.careRecipientId());
     }
 
     @Override
@@ -130,6 +158,9 @@ public class OfferServiceImpl implements OfferService {
                     HttpStatus.CONFLICT, "OFFER_NOT_ACTIVE", "Lời mời đã hết hạn hoặc không còn hiệu lực.");
         offer.setStatus(OfferStatus.DECLINED);
         offer.setRespondedAt(Instant.now());
+        offer.setDeclineReason(declineRequest.reason());
+        offer.setCountsTowardsAcceptanceRate(
+                !"SAFETY".equals(declineRequest.reason()) && !"INFECTIOUS_RISK".equals(declineRequest.reason()));
         offerRepository.save(offer);
         DispatchRequest request = dispatchRepository
                 .findById(offer.getDispatchRequestId())
@@ -158,6 +189,8 @@ public class OfferServiceImpl implements OfferService {
         offer.setStatus(OfferStatus.SENT);
         offer.setSentAt(Instant.now());
         offer.setRespondedAt(null);
+        offer.setDeclineReason(null);
+        offer.setCountsTowardsAcceptanceRate(true);
         offer.setExpiresAt(expiresAt);
         ShiftOffer saved = offerRepository.save(offer);
         outbox.record(
@@ -216,6 +249,16 @@ public class OfferServiceImpl implements OfferService {
     }
 
     private static ShiftOfferResponse response(ShiftOffer offer, DispatchRequest request) {
+        return response(offer, request, null, null);
+    }
+
+    private static ShiftOfferResponse response(
+            ShiftOffer offer, DispatchRequest request, OfferPreviewResponse preview) {
+        return response(offer, request, preview, null);
+    }
+
+    private static ShiftOfferResponse response(
+            ShiftOffer offer, DispatchRequest request, OfferPreviewResponse preview, UUID careRecipientId) {
         return new ShiftOfferResponse(
                 offer.getId(),
                 request == null ? null : request.getShiftId(),
@@ -226,7 +269,47 @@ public class OfferServiceImpl implements OfferService {
                 offer.getStatus().name(),
                 offer.getSentAt(),
                 offer.getExpiresAt(),
-                null);
+                preview == null || preview.wardCode() == null ? null : "Phường/Xã " + preview.wardCode(),
+                preview,
+                careRecipientId);
+    }
+
+    private OfferPreviewResponse preview(ShiftOffer offer, DispatchRequest request) {
+        BookingShiftView shift = bookingShiftClient.getShift(request.getShiftId());
+        CareContextView context = careContextClient.getCareContext(shift.careRecipientId());
+        EarningEstimateView earning = earningEstimateClient.estimate(shift.priceVnd(), offer.getCaregiverId());
+        Integer age = context.dateOfBirth() == null
+                ? null
+                : Math.toIntExact(ChronoUnit.YEARS.between(context.dateOfBirth(), LocalDate.now(ZoneOffset.UTC)));
+        Double distanceKm = snapshotRepository
+                .findByDispatchRequestIdAndCaregiverId(request.getId(), offer.getCaregiverId())
+                .map(snapshot -> distanceKm(
+                        request.getLatitude(), request.getLongitude(), snapshot.getLatitude(), snapshot.getLongitude()))
+                .orElse(null);
+        return new OfferPreviewResponse(
+                shift.wardCode(),
+                distanceKm,
+                age,
+                context.gender(),
+                context.mobilityLevel(),
+                context.infectiousPpeRequired(),
+                context.hasIndoorCamera(),
+                context.hasPets(),
+                context.livesAlone(),
+                earning.grossVnd(),
+                earning.commissionVnd(),
+                earning.taxVnd(),
+                earning.netVnd());
+    }
+
+    private static double distanceKm(double lat1, double lon1, double lat2, double lon2) {
+        double latitude = Math.toRadians(lat2 - lat1);
+        double longitude = Math.toRadians(lon2 - lon1);
+        double a = Math.pow(Math.sin(latitude / 2), 2)
+                + Math.cos(Math.toRadians(lat1))
+                        * Math.cos(Math.toRadians(lat2))
+                        * Math.pow(Math.sin(longitude / 2), 2);
+        return Math.round(6371.0 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)) * 10.0) / 10.0;
     }
 
     private static BusinessException notFound(String code) {

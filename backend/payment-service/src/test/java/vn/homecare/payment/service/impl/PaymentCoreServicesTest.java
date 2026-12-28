@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -250,6 +251,22 @@ class PaymentCoreServicesTest {
                 outbox,
                 audit,
                 fixedClock);
+    }
+
+    @Test
+    void caregiverOfferEstimateSubtractsCommissionAndWithholdingWithoutCreatingEarnings() {
+        UUID caregiverId = UUID.randomUUID();
+        PolicyVersionView policy = mock(PolicyVersionView.class);
+        when(policy.commissionBpsByLevel()).thenReturn(Map.of("C3", 2000));
+        when(catalogPolicyClient.getActivePolicy()).thenReturn(policy);
+
+        var estimate = revenueSplitService.estimate(200_000L, caregiverId);
+
+        assertThat(estimate.grossVnd()).isEqualTo(200_000L);
+        assertThat(estimate.commissionVnd()).isEqualTo(40_000L);
+        assertThat(estimate.taxVnd()).isEqualTo(2_400L);
+        assertThat(estimate.netVnd()).isEqualTo(157_600L);
+        verify(earningLineRepository, never()).save(any());
     }
 
     @Test

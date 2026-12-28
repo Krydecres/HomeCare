@@ -39,6 +39,7 @@ import vn.homecare.payment.service.PayoutService;
 import vn.homecare.payment.service.ReconciliationService;
 import vn.homecare.payment.service.RefundService;
 import vn.homecare.payment.service.RevenueReportService;
+import vn.homecare.payment.service.RevenueSplitService;
 import vn.homecare.payment.service.WalletService;
 
 /**
@@ -56,7 +57,8 @@ import vn.homecare.payment.service.WalletService;
     AdminRefundController.class,
     ReconciliationController.class,
     RevenueReportController.class,
-    PartnerSettlementController.class
+    PartnerSettlementController.class,
+    InternalEarningEstimateController.class
 })
 @ImportAutoConfiguration({CommonSecurityAutoConfiguration.class, CommonWebAutoConfiguration.class})
 class PaymentSecurityTest {
@@ -102,6 +104,26 @@ class PaymentSecurityTest {
 
     @MockitoBean
     PartnerSettlementService partnerSettlementService;
+
+    @MockitoBean
+    RevenueSplitService revenueSplitService;
+
+    @Test
+    void earningEstimateAllowsOnlyServiceAccounts() throws Exception {
+        String path = "/internal/v1/earnings/estimate";
+        for (String role : new String[] {"CUSTOMER", "CAREGIVER", "DISPATCHER", "ADMIN"}) {
+            mvc.perform(get(path)
+                            .param("grossVnd", "200000")
+                            .param("caregiverId", UUID.randomUUID().toString())
+                            .with(as(role)))
+                    .andExpect(status().isForbidden());
+        }
+        mvc.perform(get(path)
+                        .param("grossVnd", "200000")
+                        .param("caregiverId", UUID.randomUUID().toString())
+                        .with(as("SYSTEM")))
+                .andExpect(status().isOk());
+    }
 
     private static MockHttpServletRequestBuilder json(MockHttpServletRequestBuilder builder, String body) {
         return builder.contentType(MediaType.APPLICATION_JSON).content(body);
