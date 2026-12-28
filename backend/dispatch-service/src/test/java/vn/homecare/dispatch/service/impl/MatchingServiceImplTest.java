@@ -182,9 +182,11 @@ class MatchingServiceImplTest {
         service.retry(request.getId());
 
         assertEquals(DispatchStatus.NO_MATCH, request.getStatus());
-        verify(outbox).record(org.mockito.ArgumentMatchers.eq("DispatchRequest"),
-                org.mockito.ArgumentMatchers.eq(request.getId()),
-                org.mockito.ArgumentMatchers.eq("dispatch.no-match"),
-                org.mockito.ArgumentMatchers.any());
+        verify(outbox)
+                .record(
+                        org.mockito.ArgumentMatchers.eq("DispatchRequest"),
+                        org.mockito.ArgumentMatchers.eq(request.getId()),
+                        org.mockito.ArgumentMatchers.eq("dispatch.no-match"),
+                        org.mockito.ArgumentMatchers.any());
     }
 }
