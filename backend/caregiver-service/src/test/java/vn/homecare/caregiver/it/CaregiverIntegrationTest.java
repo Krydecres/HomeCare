@@ -83,6 +83,7 @@ class CaregiverIntegrationTest {
     @org.springframework.test.context.bean.override.mockito.MockitoBean
     vn.homecare.caregiver.client.BookingLeaveClient bookingLeaveClient;
 
+    @Autowired
     WorkHistoryRepository workHistories;
 
     @Autowired
