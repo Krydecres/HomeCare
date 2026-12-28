@@ -484,7 +484,10 @@ public class CareRecipientServiceImpl implements CareRecipientService {
                 addr != null ? addr.getRoom() : null,
                 addr != null ? addr.getBed() : null,
                 recipient.getMatchingPreferences() == null ? Map.of() : recipient.getMatchingPreferences(),
-                contacts);
+                contacts,
+                recipient.getDateOfBirth(),
+                recipient.getGender().name(),
+                addr != null && addr.isHasPets());
     }
 
     @Override

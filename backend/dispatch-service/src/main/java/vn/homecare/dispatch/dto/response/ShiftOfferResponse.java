@@ -13,4 +13,6 @@ public record ShiftOfferResponse(
         String status,
         Instant sentAt,
         Instant expiresAt,
-        String locationSummary) {}
+        String locationSummary,
+        OfferPreviewResponse preview,
+        UUID careRecipientId) {}
