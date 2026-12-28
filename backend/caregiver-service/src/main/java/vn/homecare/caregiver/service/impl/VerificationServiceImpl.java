@@ -1,5 +1,6 @@
 package vn.homecare.caregiver.service.impl;
 
+import java.io.IOException;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -11,6 +12,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 import vn.homecare.caregiver.client.IdentityRoleClient;
 import vn.homecare.caregiver.dto.request.RecordCheckRequest;
 import vn.homecare.caregiver.dto.request.RejectVerificationRequest;
@@ -46,6 +48,7 @@ import vn.homecare.caregiver.service.VerificationService;
 import vn.homecare.common.audit.AuditEventRecorder;
 import vn.homecare.common.exception.BusinessException;
 import vn.homecare.common.outbox.OutboxEventRecorder;
+import vn.homecare.common.outbox.UuidV7;
 import vn.homecare.common.storage.FileStorageService;
 
 @Service
@@ -106,8 +109,12 @@ public class VerificationServiceImpl implements VerificationService {
         int size = Math.min(Math.max(request.size(), 1), 100);
         return caregiverRepository.findAll().stream()
                 .filter(c -> c.getStatus() == CaregiverStatus.PENDING_VERIFICATION
-                        || c.getStatus() == CaregiverStatus.NEEDS_MORE_INFORMATION)
-                .filter(c -> request.status() == null || c.getStatus().name().equalsIgnoreCase(request.status()))
+                        || c.getStatus() == CaregiverStatus.NEEDS_MORE_INFORMATION
+                        || c.getLicenseRecheckDueAt() != null)
+                .filter(c -> request.status() == null
+                        || c.getStatus().name().equalsIgnoreCase(request.status())
+                        || (c.getLicenseRecheckDueAt() != null
+                                && "LICENSE_RECHECK_DUE".equalsIgnoreCase(request.status())))
                 .filter(c -> request.caregiverType() == null
                         || c.getCaregiverType().name().equalsIgnoreCase(request.caregiverType()))
                 .sorted(java.util.Comparator.comparing(Caregiver::getCreatedAt))
@@ -117,9 +124,11 @@ public class VerificationServiceImpl implements VerificationService {
                         c.getId(),
                         maskName(c.getFullName()),
                         c.getCaregiverType().name(),
-                        c.getStatus().name(),
-                        c.getCreatedAt(),
-                        waitingBusinessDays(c.getCreatedAt(), Instant.now())))
+                        c.getLicenseRecheckDueAt() == null ? c.getStatus().name() : "LICENSE_RECHECK_DUE",
+                        c.getLicenseRecheckDueAt() == null ? c.getCreatedAt() : c.getLicenseRecheckDueAt(),
+                        waitingBusinessDays(
+                                c.getLicenseRecheckDueAt() == null ? c.getCreatedAt() : c.getLicenseRecheckDueAt(),
+                                Instant.now())))
                 .toList();
     }
 
@@ -152,14 +161,7 @@ public class VerificationServiceImpl implements VerificationService {
                         d.getGraduationYear()))
                 .toList();
         List<VerificationCheckResponse> checks = checkRepository.findByCaregiverId(caregiverId).stream()
-                .map(c -> new VerificationCheckResponse(
-                        c.getId(),
-                        c.getCheckType().name(),
-                        c.getResult(),
-                        c.getScore(),
-                        c.getCheckedBy(),
-                        c.getCheckedAt(),
-                        c.getNote()))
+                .map(this::licenseCheckResponse)
                 .toList();
         audit.record(
                 "CAREGIVER_VERIFICATION_DOCUMENTS_VIEWED",
@@ -339,6 +341,12 @@ public class VerificationServiceImpl implements VerificationService {
                     "PRACTICE_LICENSE_INCOMPLETE",
                     "Cần đủ ảnh hai mặt và thông tin phạm vi trên GPHN trước khi duyệt.");
         }
+        if (type == CheckType.PRACTICE_LICENSE) {
+            throw new BusinessException(
+                    HttpStatus.BAD_REQUEST,
+                    "PRACTICE_LICENSE_EVIDENCE_REQUIRED",
+                    "Đối chiếu giấy phép cần nguồn tra cứu và ảnh chụp qua API license-checks.");
+        }
         if (type == CheckType.DIPLOMA
                 && isPositive(result)
                 && documentRepository.findByCaregiverIdAndDocumentType(caregiverId, DocumentType.DIPLOMA).stream()
@@ -375,6 +383,135 @@ public class VerificationServiceImpl implements VerificationService {
                 saved.getCheckedBy(),
                 saved.getCheckedAt(),
                 saved.getNote());
+    }
+
+    @Override
+    @Transactional
+    public VerificationCheckResponse recordLicenseCheck(
+            UUID caregiverId, UUID adminId, String source, String result, MultipartFile evidence) {
+        Caregiver caregiver = requireCaregiver(caregiverId);
+        if (caregiver.getAccountId().equals(adminId)) {
+            throw new BusinessException(HttpStatus.FORBIDDEN, "SELF_REVIEW_FORBIDDEN", "Không được tự đối chiếu GPHN.");
+        }
+        String normalizedResult = result == null ? "" : result.strip().toUpperCase(java.util.Locale.ROOT);
+        if (!java.util.Set.of("MATCHED", "NOT_FOUND", "MISMATCH", "EXPIRED").contains(normalizedResult)) {
+            throw new BusinessException(
+                    HttpStatus.BAD_REQUEST, "LICENSE_LOOKUP_RESULT_INVALID", "Kết quả tra cứu không hợp lệ.");
+        }
+        if (source == null
+                || source.isBlank()
+                || source.length() > 500
+                || !source.strip().startsWith("https://")) {
+            throw new BusinessException(
+                    HttpStatus.BAD_REQUEST, "LICENSE_LOOKUP_SOURCE_INVALID", "Cần URL HTTPS của nguồn tra cứu.");
+        }
+        if (evidence == null
+                || evidence.isEmpty()
+                || evidence.getSize() > 10L * 1024 * 1024
+                || !List.of("image/png", "image/jpeg").contains(evidence.getContentType())) {
+            throw new BusinessException(
+                    HttpStatus.BAD_REQUEST,
+                    "LICENSE_LOOKUP_EVIDENCE_INVALID",
+                    "Ảnh tra cứu phải là PNG/JPEG, tối đa 10 MB.");
+        }
+        List<VerificationDocument> licenses =
+                documentRepository.findByCaregiverIdAndDocumentType(caregiverId, DocumentType.PRACTICE_LICENSE);
+        if (licenses.isEmpty()) {
+            throw new BusinessException(HttpStatus.CONFLICT, "PRACTICE_LICENSE_REQUIRED", "Hồ sơ chưa có GPHN.");
+        }
+        if ("MATCHED".equals(normalizedResult)
+                && licenses.stream()
+                        .noneMatch(document -> document.getFileKey() != null
+                                && document.getBackFileKey() != null
+                                && document.getDocumentNumber() != null
+                                && document.getIssuingAuthority() != null
+                                && document.getIssuedAt() != null
+                                && document.getExpiresAt() != null
+                                && !document.getExpiresAt().isBefore(LocalDate.now())
+                                && document.getScopeServiceCodes() != null
+                                && !document.getScopeServiceCodes().isBlank())) {
+            throw new BusinessException(
+                    HttpStatus.UNPROCESSABLE_CONTENT,
+                    "PRACTICE_LICENSE_INCOMPLETE",
+                    "Thông tin GPHN chưa đầy đủ hoặc đã hết hạn.");
+        }
+        String key = "caregivers/" + caregiverId + "/license-lookups/" + UuidV7.next(Instant.now())
+                + ("image/png".equals(evidence.getContentType()) ? ".png" : ".jpg");
+        try {
+            fileStorage.put(privateBucket, key, evidence.getBytes(), evidence.getContentType());
+        } catch (IOException ex) {
+            throw new BusinessException(
+                    HttpStatus.BAD_GATEWAY, "LICENSE_LOOKUP_STORAGE_FAILED", "Chưa lưu được ảnh tra cứu.");
+        }
+        VerificationCheck check = new VerificationCheck();
+        check.setCaregiverId(caregiverId);
+        check.setCheckType(CheckType.PRACTICE_LICENSE);
+        check.setResult(normalizedResult);
+        check.setCheckedBy(adminId);
+        check.setCheckedAt(Instant.now());
+        check.setLookupSource(source.strip());
+        check.setLookupEvidenceKey(key);
+        VerificationCheck saved = checkRepository.save(check);
+        if ("MATCHED".equals(normalizedResult)) {
+            long independentReviewers = checkRepository.findByCaregiverId(caregiverId).stream()
+                    .filter(c -> c.getCheckType() == CheckType.PRACTICE_LICENSE
+                            && "MATCHED".equals(c.getResult())
+                            && c.getLookupEvidenceKey() != null)
+                    .map(VerificationCheck::getCheckedBy)
+                    .distinct()
+                    .count();
+            if (independentReviewers >= 2) {
+                verifyDocumentsFor(CheckType.PRACTICE_LICENSE, caregiverId, adminId);
+            }
+            if (caregiver.getLicenseRecheckDueAt() != null) {
+                Instant dueAt = caregiver.getLicenseRecheckDueAt();
+                long reviewers = checkRepository.findByCaregiverId(caregiverId).stream()
+                        .filter(c -> c.getCheckType() == CheckType.PRACTICE_LICENSE
+                                && "MATCHED".equals(c.getResult())
+                                && c.getLookupEvidenceKey() != null
+                                && !c.getCheckedAt().isBefore(dueAt))
+                        .map(VerificationCheck::getCheckedBy)
+                        .distinct()
+                        .count();
+                if (reviewers >= 2) {
+                    caregiver.setLicenseRecheckDueAt(null);
+                    caregiverRepository.save(caregiver);
+                }
+            }
+        } else {
+            for (VerificationDocument license : licenses) {
+                license.setStatus(DocumentStatus.REJECTED);
+                license.setReviewedBy(adminId);
+                license.setReviewedAt(Instant.now());
+                license.setRejectReason("LICENSE_LOOKUP_" + normalizedResult);
+                documentRepository.save(license);
+            }
+            caregiver.setStatus(CaregiverStatus.NEEDS_MORE_INFORMATION);
+            if ("MISMATCH".equals(normalizedResult) || "NOT_FOUND".equals(normalizedResult)) {
+                identityRoleClient.blockFraudRegistration(caregiver.getAccountId());
+                caregiver.setSuspectedLicenseFraud(true);
+            }
+            caregiverRepository.save(caregiver);
+            publishReviewUpdate(caregiver, "NEEDS_MORE_INFORMATION");
+        }
+        audit.record("CAREGIVER_LICENSE_LOOKUP_RECORDED", "Caregiver", caregiverId, normalizedResult);
+        return licenseCheckResponse(saved);
+    }
+
+    private VerificationCheckResponse licenseCheckResponse(VerificationCheck check) {
+        return new VerificationCheckResponse(
+                check.getId(),
+                check.getCheckType().name(),
+                check.getResult(),
+                check.getScore(),
+                check.getCheckedBy(),
+                check.getCheckedAt(),
+                check.getNote(),
+                check.getLookupSource(),
+                check.getLookupEvidenceKey() == null
+                        ? null
+                        : fileStorage.presignedGetUrl(
+                                privateBucket, check.getLookupEvidenceKey(), Duration.ofMinutes(10)));
     }
 
     @Override
@@ -425,13 +562,26 @@ public class VerificationServiceImpl implements VerificationService {
                     HttpStatus.CONFLICT,
                     "CAREGIVER_NOT_READY_FOR_PARTNER_REVIEW",
                     "Hồ sơ không ở trạng thái có thể chuyển cơ sở đối tác duyệt.");
+        if (caregiver.isSuspectedLicenseFraud()) {
+            throw new BusinessException(
+                    HttpStatus.CONFLICT,
+                    "LICENSE_FRAUD_REVIEW_REQUIRED",
+                    "Hồ sơ nghi giấy phép giả mạo không thể chuyển duyệt.");
+        }
         if (caregiver.getCaregiverType() == CaregiverType.NURSE_MEDICAL) {
-            long distinctReviewers = checks.stream()
-                    .filter(c -> c.getCheckType() == CheckType.PRACTICE_LICENSE && isPositive(c.getResult()))
+            List<VerificationCheck> licenseChecks = checks.stream()
+                    .filter(c -> c.getCheckType() == CheckType.PRACTICE_LICENSE)
+                    .toList();
+            boolean latestMatched = licenseChecks.stream()
+                    .max(java.util.Comparator.comparing(VerificationCheck::getCheckedAt))
+                    .filter(c -> "MATCHED".equals(c.getResult()) && c.getLookupEvidenceKey() != null)
+                    .isPresent();
+            long distinctReviewers = licenseChecks.stream()
+                    .filter(c -> "MATCHED".equals(c.getResult()) && c.getLookupEvidenceKey() != null)
                     .map(VerificationCheck::getCheckedBy)
                     .distinct()
                     .count();
-            if (distinctReviewers < 2)
+            if (!latestMatched || distinctReviewers < 2)
                 throw new BusinessException(
                         HttpStatus.CONFLICT,
                         "FOUR_EYES_REQUIRED",
@@ -645,6 +795,7 @@ public class VerificationServiceImpl implements VerificationService {
                     missing.add(required);
             }
         }
+        if (caregiver.getLicenseRecheckDueAt() != null) missing.add("LICENSE_RECHECK_DUE");
         for (CheckType required : List.of(
                 CheckType.EKYC,
                 CheckType.EXPERIENCE,

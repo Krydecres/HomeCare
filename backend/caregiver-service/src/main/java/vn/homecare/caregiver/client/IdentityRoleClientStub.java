@@ -9,6 +9,9 @@ import org.springframework.stereotype.Component;
 @Profile("stub")
 public class IdentityRoleClientStub implements IdentityRoleClient {
     @Override
+    public void blockFraudRegistration(UUID id) {}
+
+    @Override
     public void grantRole(UUID id, Map<String, Object> request) {}
 
     @Override

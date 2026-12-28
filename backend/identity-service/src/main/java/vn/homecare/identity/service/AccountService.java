@@ -61,6 +61,9 @@ public interface AccountService {
     /** US-01-008 / API-SV04-013. */
     AccountResponse lock(Jwt jwt, UUID accountId, LockAccountRequest request);
 
+    /** US-03-004: prevent the suspect phone from being reused after account anonymization. */
+    void blockFraudRegistration(UUID accountId);
+
     /** US-01-008 / API-SV04-014. */
     AccountResponse unlock(Jwt jwt, UUID accountId, UnlockAccountRequest request);
 

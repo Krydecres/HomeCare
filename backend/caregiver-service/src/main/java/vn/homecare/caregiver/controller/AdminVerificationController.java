@@ -12,7 +12,9 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 import vn.homecare.caregiver.dto.request.RecordCheckRequest;
 import vn.homecare.caregiver.dto.request.RejectVerificationRequest;
 import vn.homecare.caregiver.dto.request.ReviewWorkHistoryRequest;
@@ -53,6 +55,17 @@ public class AdminVerificationController {
             @AuthenticationPrincipal Jwt jwt,
             @Valid @RequestBody RecordCheckRequest request) {
         return verificationService.recordCheck(caregiverId, accountId(jwt), request);
+    }
+
+    @PostMapping(value = "/{caregiverId}/license-checks", consumes = "multipart/form-data")
+    @PreAuthorize("hasRole('ADMIN')")
+    public VerificationCheckResponse recordLicenseCheck(
+            @PathVariable UUID caregiverId,
+            @AuthenticationPrincipal Jwt jwt,
+            @RequestPart("source") String source,
+            @RequestPart("result") String result,
+            @RequestPart("evidence") MultipartFile evidence) {
+        return verificationService.recordLicenseCheck(caregiverId, accountId(jwt), source, result, evidence);
     }
 
     @PostMapping("/{caregiverId}/work-histories/{workHistoryId}/review")

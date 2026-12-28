@@ -23,6 +23,8 @@ public interface AccountRepository extends JpaRepository<Account, UUID> {
 
     boolean existsByPhoneHash(String phoneHash);
 
+    boolean existsByFraudBlockPhoneHash(String fraudBlockPhoneHash);
+
     boolean existsByEmailHash(String emailHash);
 
     @Query("""
