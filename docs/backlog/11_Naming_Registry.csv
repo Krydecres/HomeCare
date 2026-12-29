@@ -446,3 +446,4 @@ NM-0469,"CancellationEvidenceResponse, CancellationReviewResponse",Class-DTO,car
 NM-0470,caregiver.shift.cancellation,MQ-Queue,caregiver-service,,Consumer nhận shift.caregiver-cancelled để tính phạt và khóa nhận ca,US-06-010,"SV08, DD-0242",Approved,,AI: Codex (TV4),2026-12-29,
 NM-0471,receiving-eligibility,API path,caregiver-service,/internal/v1/caregivers/accounts/{accountId}/receiving-eligibility,Kiểm tra chặn nhận lời mời khi bị phạt hủy muộn,US-06-010,API-SV06-067,Approved,,AI: Codex (TV4),2026-12-29,
 NM-0472,IdentityImageCipher,Class,caregiver-service,vn.homecare.caregiver.security,Mã hóa AES-256-GCM ảnh CCCD/selfie và ký liên kết xem ảnh 10 phút,US-03-002,API-SV06-068,Approved,,AI: Codex (TV4),2026-12-29,
+NM-0473,IdentityImage,Record,caregiver-service,vn.homecare.caregiver.service.VerificationService,Ảnh đã giải mã và kiểu nội dung cho endpoint Admin,US-03-002,API-SV06-068,Approved,,AI: Codex (TV4),2026-12-29,
