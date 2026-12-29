@@ -1,8 +1,12 @@
 // WF-N-02 Giấy tờ xác minh
 import { useState } from 'react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { caregiverApi } from '@/features/caregiver-profile/api/caregiverApi';
+import {
+  caregiverApi,
+  type CaregiverProfile,
+  type VerificationStatus,
+} from '@/features/caregiver-profile/api/caregiverApi';
 import { useCareServices } from '@/features/catalog/api/useCatalog';
 import { CaregiverPageFrame, CaregiverPanel } from '@/features/caregiver-profile/components/CaregiverPageFrame';
 import { HcPrimaryButton } from '@/shared/ui/buttons/HcPrimaryButton';
@@ -37,7 +41,34 @@ export function CaregiverDocumentsPage() {
   const [degreeSchool, setDegreeSchool] = useState('');
   const [degreeMajor, setDegreeMajor] = useState('');
   const [graduationYear, setGraduationYear] = useState('');
+  const [identityNumber, setIdentityNumber] = useState('');
+  const profile = useQuery({
+    queryKey: ['caregiver', 'profile'],
+    queryFn: () => caregiverApi.get<CaregiverProfile>('/api/v1/caregivers/me/profile'),
+  });
+  const verification = useQuery({
+    queryKey: ['caregiver', 'verification'],
+    queryFn: () => caregiverApi.get<VerificationStatus>('/api/v1/caregivers/me/verification'),
+  });
   const services = useCareServices();
+  const ekycMutation = useMutation({
+    mutationFn: () => {
+      const documents = verification.data?.documents ?? [];
+      const latest = (type: string) =>
+        documents
+          .filter((document) => document.docType === type && !['REJECTED', 'EXPIRED'].includes(document.status))
+          .at(-1)?.id;
+      return caregiverApi.post<{ result: string; nextStep: string }>('/api/v1/caregivers/me/ekyc', {
+        frontDocumentId: latest('IDENTITY_FRONT'),
+        backDocumentId: latest('IDENTITY_BACK'),
+        selfieDocumentId: latest('SELFIE'),
+        identityNumber,
+        fullName: profile.data?.fullName,
+        dateOfBirth: profile.data?.dateOfBirth,
+      });
+    },
+    onSuccess: async () => queryClient.invalidateQueries({ queryKey: ['caregiver', 'verification'] }),
+  });
   const mutation = useMutation({
     mutationFn: async () => {
       const body = new FormData();
@@ -157,7 +188,11 @@ export function CaregiverDocumentsPage() {
           <div className="md:col-span-2">
             <HcFileUpload
               label={t('caregiver.documentFile')}
-              accept={docType === 'PRACTICE_LICENSE' ? '.jpg,.jpeg,.png' : '.pdf,.jpg,.jpeg,.png'}
+              accept={
+                ['PRACTICE_LICENSE', 'IDENTITY_FRONT', 'IDENTITY_BACK', 'SELFIE'].includes(docType)
+                  ? '.jpg,.jpeg,.png'
+                  : '.pdf,.jpg,.jpeg,.png'
+              }
               files={uploaded}
               maxSizeMb={10}
               onFilesAdd={(files) => setFile(files[0] ?? null)}
@@ -180,6 +215,7 @@ export function CaregiverDocumentsPage() {
               disabled={
                 !file ||
                 mutation.isPending ||
+                (['IDENTITY_FRONT', 'IDENTITY_BACK'].includes(docType) && !/^\d{12}$/.test(number)) ||
                 (docType === 'PRACTICE_LICENSE' &&
                   (!backFile ||
                     !number ||
@@ -196,6 +232,40 @@ export function CaregiverDocumentsPage() {
               {t('caregiver.documentUpload')}
             </HcPrimaryButton>
           </div>
+        </div>
+      </CaregiverPanel>
+      <CaregiverPanel title={t('caregiver.ekycTitle')}>
+        <div className="flex flex-col gap-hc-md">
+          <p className="m-0 text-hc-body">{t('caregiver.ekycHint')}</p>
+          <HcTextField
+            label={t('caregiver.ekycIdentityNumber')}
+            value={identityNumber}
+            onChange={(event) => setIdentityNumber(event.target.value.replace(/\D/g, '').slice(0, 12))}
+          />
+          <HcPrimaryButton
+            disabled={
+              identityNumber.length !== 12 ||
+              !profile.data ||
+              !['IDENTITY_FRONT', 'IDENTITY_BACK', 'SELFIE'].every((type) =>
+                verification.data?.documents.some(
+                  (document) => document.docType === type && !['REJECTED', 'EXPIRED'].includes(document.status),
+                ),
+              ) ||
+              ekycMutation.isPending
+            }
+            loading={ekycMutation.isPending}
+            onClick={() => ekycMutation.mutate()}
+          >
+            {t('caregiver.ekycSubmit')}
+          </HcPrimaryButton>
+          {ekycMutation.isSuccess && (
+            <p role="status" className="m-0 text-hc-body">
+              {ekycMutation.data.nextStep === 'CORRECT_PROFILE'
+                ? t('caregiver.ekycCorrectProfile')
+                : t('caregiver.ekycManualReview')}
+            </p>
+          )}
+          {ekycMutation.isError && <p role="alert">{t('caregiver.ekycError')}</p>}
         </div>
       </CaregiverPanel>
     </CaregiverPageFrame>

@@ -272,6 +272,13 @@
     "documentUpload": "Tải giấy tờ lên",
     "documentUploaded": "Đã gửi giấy tờ để xác minh.",
     "documentUploadError": "Không tải được giấy tờ. Kiểm tra định dạng, dung lượng và thử lại.",
+    "ekycTitle": "Xác minh danh tính",
+    "ekycHint": "Tải CCCD hai mặt và ảnh chân dung trước khi gửi. Bản kiểm tra thử sẽ chuyển hồ sơ cho Admin đối chiếu; chưa tự xác nhận khuôn mặt.",
+    "ekycIdentityNumber": "Số CCCD (12 chữ số)",
+    "ekycSubmit": "Gửi xác minh danh tính",
+    "ekycCorrectProfile": "Thông tin hồ sơ chưa khớp. Vui lòng sửa hồ sơ rồi gửi lại.",
+    "ekycManualReview": "Đã gửi hồ sơ để Admin đối chiếu danh tính và ảnh.",
+    "ekycError": "Chưa gửi được xác minh. Kiểm tra số CCCD trên hai ảnh và thử lại.",
     "openSecureDocument": "Mở giấy tờ bảo mật (liên kết hết hạn sau 10 phút)",
     "documentTypes": {
       "IDENTITY_FRONT": "CCCD mặt trước",

@@ -80,6 +80,61 @@ class VerificationServiceImplTest {
             progress);
 
     @Test
+    void adminCannotApproveEkycWithoutBothMatchingSidesAndSelfie() {
+        UUID caregiverId = UUID.randomUUID();
+        Caregiver caregiver = new Caregiver();
+        caregiver.setId(caregiverId);
+        caregiver.setAccountId(UUID.randomUUID());
+        caregiver.setIdentityNumber("012345678901");
+        when(caregivers.findById(caregiverId)).thenReturn(Optional.of(caregiver));
+        when(documents.findByCaregiverId(caregiverId))
+                .thenReturn(List.of(
+                        identityDocument(DocumentType.IDENTITY_FRONT, "012345678901"),
+                        identityDocument(DocumentType.IDENTITY_BACK, "999999999999"),
+                        identityDocument(DocumentType.SELFIE, null)));
+
+        BusinessException error = assertThrows(
+                BusinessException.class,
+                () -> service.recordCheck(
+                        caregiverId, UUID.randomUUID(), new RecordCheckRequest("EKYC", "PASS", null, "Manual review")));
+
+        assertEquals("EKYC_DOCUMENTS_INCOMPLETE", error.getErrorCode());
+        verifyNoInteractions(checks);
+    }
+
+    @Test
+    void adminApprovalMarksAllThreeIdentityDocumentsVerified() {
+        UUID caregiverId = UUID.randomUUID();
+        UUID adminId = UUID.randomUUID();
+        Caregiver caregiver = new Caregiver();
+        caregiver.setId(caregiverId);
+        caregiver.setAccountId(UUID.randomUUID());
+        caregiver.setIdentityNumber("012345678901");
+        var front = identityDocument(DocumentType.IDENTITY_FRONT, "012345678901");
+        var back = identityDocument(DocumentType.IDENTITY_BACK, "012345678901");
+        var selfie = identityDocument(DocumentType.SELFIE, null);
+        when(caregivers.findById(caregiverId)).thenReturn(Optional.of(caregiver));
+        when(documents.findByCaregiverId(caregiverId)).thenReturn(List.of(front, back, selfie));
+        when(checks.save(any(VerificationCheck.class))).thenAnswer(call -> call.getArgument(0));
+
+        service.recordCheck(caregiverId, adminId, new RecordCheckRequest("EKYC", "PASS", null, "Manual review"));
+
+        for (VerificationDocument document : List.of(front, back, selfie)) {
+            assertEquals(DocumentStatus.VERIFIED, document.getStatus());
+            assertEquals(adminId, document.getReviewedBy());
+            verify(documents).save(document);
+        }
+    }
+
+    private static VerificationDocument identityDocument(DocumentType type, String number) {
+        VerificationDocument document = new VerificationDocument();
+        document.setDocumentType(type);
+        document.setDocumentNumber(number);
+        document.setFileKey("private/identity.png");
+        return document;
+    }
+
+    @Test
     void licenseLookupStoresPrivateEvidenceAndRejectsMismatch() {
         UUID caregiverId = UUID.randomUUID();
         UUID adminId = UUID.randomUUID();

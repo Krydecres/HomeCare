@@ -56,6 +56,8 @@ class CaregiverProfileServiceImplTest {
     private final CaregiverMapper caregiverMapper = mock(CaregiverMapper.class);
     private final BookingProfileAccessClient bookingClient = mock(BookingProfileAccessClient.class);
     private final FileStorageService storage = mock(FileStorageService.class);
+    private final EkycProvider ekycProvider = mock(EkycProvider.class);
+    private final LookupHasher lookupHasher = mock(LookupHasher.class);
 
     private final CaregiverProfileServiceImpl service = new CaregiverProfileServiceImpl(
             caregiverRepository,
@@ -67,8 +69,8 @@ class CaregiverProfileServiceImplTest {
             testAttemptRepository,
             caregiverMapper,
             bookingClient,
-            mock(EkycProvider.class),
-            mock(LookupHasher.class),
+            ekycProvider,
+            lookupHasher,
             storage,
             "test-bucket");
 
@@ -165,6 +167,83 @@ class CaregiverProfileServiceImplTest {
         assertEquals("CAREGIVER_REVOKED", error.getErrorCode());
         assertEquals(CaregiverStatus.REVOKED, caregiver.getStatus());
         verifyNoInteractions(documentRepository);
+    }
+
+    @Test
+    void ekycRequiresMatchingNumbersOnBothOwnedDocuments() {
+        UUID accountId = UUID.randomUUID();
+        Caregiver caregiver = new Caregiver();
+        caregiver.setId(UUID.randomUUID());
+        caregiver.setAccountId(accountId);
+        when(caregiverRepository.findByAccountId(accountId)).thenReturn(Optional.of(caregiver));
+        when(lookupHasher.hash("012345678901")).thenReturn("identity-hash");
+        UUID frontId = UUID.randomUUID();
+        UUID backId = UUID.randomUUID();
+        UUID selfieId = UUID.randomUUID();
+        var front = ekycDocument(
+                caregiver.getId(), vn.homecare.caregiver.entity.DocumentType.IDENTITY_FRONT, "012345678901");
+        var back = ekycDocument(
+                caregiver.getId(), vn.homecare.caregiver.entity.DocumentType.IDENTITY_BACK, "999999999999");
+        var selfie = ekycDocument(caregiver.getId(), vn.homecare.caregiver.entity.DocumentType.SELFIE, null);
+        when(documentRepository.findById(frontId)).thenReturn(Optional.of(front));
+        when(documentRepository.findById(backId)).thenReturn(Optional.of(back));
+        when(documentRepository.findById(selfieId)).thenReturn(Optional.of(selfie));
+
+        BusinessException error = assertThrows(
+                BusinessException.class,
+                () -> service.runEkyc(
+                        accountId,
+                        new EkycRequest(
+                                frontId, backId, selfieId, "012345678901", "Nhân viên", LocalDate.of(1990, 1, 1))));
+
+        assertEquals("EKYC_DOCUMENT_NUMBER_MISMATCH", error.getErrorCode());
+        verifyNoInteractions(ekycProvider);
+    }
+
+    @Test
+    void identityDocumentUploadRequiresImageAndTwelveDigitNumber() {
+        UUID accountId = UUID.randomUUID();
+        Caregiver caregiver = new Caregiver();
+        caregiver.setId(UUID.randomUUID());
+        caregiver.setAccountId(accountId);
+        when(caregiverRepository.findByAccountId(accountId)).thenReturn(Optional.of(caregiver));
+        var pdf = new MockMultipartFile("file", "card.pdf", "application/pdf", new byte[] {1, 2});
+
+        BusinessException error = assertThrows(
+                BusinessException.class,
+                () -> service.uploadDocument(accountId, "IDENTITY_FRONT", "012345678901", null, null, pdf));
+
+        assertEquals("IDENTITY_DOCUMENT_INVALID", error.getErrorCode());
+        verifyNoInteractions(storage);
+    }
+
+    @Test
+    void mockEkycNeverClaimsBiometricMatch() {
+        var provider = new vn.homecare.caregiver.client.MockEkycProvider();
+        var request = new EkycRequest(
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                "012345678901",
+                "Nhân viên",
+                LocalDate.of(1990, 1, 1));
+
+        var matchedDetails = provider.verify(request, "Nhân viên", LocalDate.of(1990, 1, 1));
+        var mismatchedDetails = provider.verify(request, "Người khác", LocalDate.of(1990, 1, 1));
+
+        assertEquals("MANUAL_REVIEW", matchedDetails.result());
+        assertTrue(matchedDetails.manualReviewRequired());
+        assertEquals("DETAILS_MISMATCH", mismatchedDetails.result());
+        assertTrue(mismatchedDetails.manualReviewRequired());
+    }
+
+    private static VerificationDocument ekycDocument(
+            UUID caregiverId, vn.homecare.caregiver.entity.DocumentType type, String number) {
+        VerificationDocument document = new VerificationDocument();
+        document.setCaregiverId(caregiverId);
+        document.setDocumentType(type);
+        document.setDocumentNumber(number);
+        return document;
     }
 
     @Test

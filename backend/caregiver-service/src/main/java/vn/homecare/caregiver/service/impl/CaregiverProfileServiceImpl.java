@@ -313,6 +313,15 @@ public class CaregiverProfileServiceImpl implements vn.homecare.caregiver.servic
                     "DOCUMENT_FILE_TYPE_INVALID",
                     "Chỉ nhận tệp PDF, JPEG hoặc PNG.");
         }
+        if ((type == DocumentType.IDENTITY_FRONT || type == DocumentType.IDENTITY_BACK)
+                && (!List.of("image/jpeg", "image/png").contains(contentType)
+                        || documentNumber == null
+                        || !documentNumber.matches("[0-9]{12}"))) {
+            throw new BusinessException(
+                    HttpStatus.BAD_REQUEST,
+                    "IDENTITY_DOCUMENT_INVALID",
+                    "Cần ảnh JPEG/PNG và số CCCD 12 chữ số cho mỗi mặt giấy tờ.");
+        }
         if (type == DocumentType.SELFIE) {
             if (!List.of("image/jpeg", "image/png").contains(contentType)) {
                 throw new BusinessException(
@@ -467,6 +476,17 @@ public class CaregiverProfileServiceImpl implements vn.homecare.caregiver.servic
                 requireOwnedDocument(caregiver.getId(), request.backDocumentId(), DocumentType.IDENTITY_BACK);
         VerificationDocument selfie =
                 requireOwnedDocument(caregiver.getId(), request.selfieDocumentId(), DocumentType.SELFIE);
+        if (!request.identityNumber().matches("[0-9]{12}")) {
+            throw new BusinessException(
+                    HttpStatus.BAD_REQUEST, "IDENTITY_NUMBER_INVALID", "Số CCCD phải có 12 chữ số.");
+        }
+        if (!request.identityNumber().equals(front.getDocumentNumber())
+                || !request.identityNumber().equals(back.getDocumentNumber())) {
+            throw new BusinessException(
+                    HttpStatus.UNPROCESSABLE_CONTENT,
+                    "EKYC_DOCUMENT_NUMBER_MISMATCH",
+                    "Số CCCD trên hai mặt giấy tờ phải khớp với số đã nhập.");
+        }
         caregiver.setIdentityNumber(request.identityNumber());
         caregiver.setIdentityNumberHash(identityHash);
         EkycResultResponse result = ekycProvider.verify(request, caregiver.getFullName(), caregiver.getDateOfBirth());
@@ -478,7 +498,7 @@ public class CaregiverProfileServiceImpl implements vn.homecare.caregiver.servic
             }
         }
         caregiver.setStatus(
-                result.manualReviewRequired()
+                "DETAILS_MISMATCH".equals(result.result())
                         ? CaregiverStatus.NEEDS_MORE_INFORMATION
                         : CaregiverStatus.PENDING_VERIFICATION);
         caregiverRepository.save(caregiver);
@@ -535,7 +555,12 @@ public class CaregiverProfileServiceImpl implements vn.homecare.caregiver.servic
                 caregiver.getId(),
                 caregiver.getStatus().name(),
                 missing,
-                docs.stream().map(this::toDocumentResponse).toList(),
+                docs.stream()
+                        .sorted(java.util.Comparator.comparing(
+                                VerificationDocument::getCreatedAt,
+                                java.util.Comparator.nullsFirst(java.util.Comparator.naturalOrder())))
+                        .map(this::toDocumentResponse)
+                        .toList(),
                 true);
     }
 

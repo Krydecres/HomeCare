@@ -313,6 +313,40 @@ public class VerificationServiceImpl implements VerificationService {
             throw new BusinessException(
                     HttpStatus.BAD_REQUEST, "CHECK_RESULT_INVALID", "Kết quả kiểm tra phải là PASS hoặc FAIL.");
         }
+        if (type == CheckType.EKYC && isPositive(result)) {
+            if (request.note() == null || request.note().isBlank()) {
+                throw new BusinessException(
+                        HttpStatus.BAD_REQUEST,
+                        "EKYC_REVIEW_NOTE_REQUIRED",
+                        "Admin cần ghi kết quả đối chiếu CCCD và ảnh chân dung.");
+            }
+            List<VerificationDocument> identityDocuments = documentRepository.findByCaregiverId(caregiverId);
+            boolean hasFront = identityDocuments.stream()
+                    .anyMatch(document -> document.getDocumentType() == DocumentType.IDENTITY_FRONT
+                            && document.getStatus() != DocumentStatus.REJECTED
+                            && document.getStatus() != DocumentStatus.EXPIRED
+                            && document.getFileKey() != null
+                            && caregiver.getIdentityNumber() != null
+                            && caregiver.getIdentityNumber().equals(document.getDocumentNumber()));
+            boolean hasBack = identityDocuments.stream()
+                    .anyMatch(document -> document.getDocumentType() == DocumentType.IDENTITY_BACK
+                            && document.getStatus() != DocumentStatus.REJECTED
+                            && document.getStatus() != DocumentStatus.EXPIRED
+                            && document.getFileKey() != null
+                            && caregiver.getIdentityNumber() != null
+                            && caregiver.getIdentityNumber().equals(document.getDocumentNumber()));
+            boolean hasSelfie = identityDocuments.stream()
+                    .anyMatch(document -> document.getDocumentType() == DocumentType.SELFIE
+                            && document.getStatus() != DocumentStatus.REJECTED
+                            && document.getStatus() != DocumentStatus.EXPIRED
+                            && document.getFileKey() != null);
+            if (!hasFront || !hasBack || !hasSelfie) {
+                throw new BusinessException(
+                        HttpStatus.UNPROCESSABLE_CONTENT,
+                        "EKYC_DOCUMENTS_INCOMPLETE",
+                        "Cần CCCD hai mặt cùng số và ảnh chân dung trước khi Admin xác minh.");
+            }
+        }
         if (type == CheckType.EXPERIENCE
                 && isPositive(result)
                 && workHistoryRepository.findByCaregiverId(caregiverId).stream()
@@ -369,7 +403,7 @@ public class VerificationServiceImpl implements VerificationService {
         check.setNote(
                 type == CheckType.CRIMINAL_RECORD || type == CheckType.HEALTH_CERTIFICATE ? null : request.note());
         VerificationCheck saved = checkRepository.save(check);
-        if (isPositive(saved.getResult())) verifyDocumentsFor(type, caregiverId, adminId);
+        if (isPositive(saved.getResult())) verifyDocumentsFor(type, caregiverId, adminId, caregiver);
         audit.record(
                 "CAREGIVER_VERIFICATION_CHECK_RECORDED",
                 "Caregiver",
@@ -461,7 +495,7 @@ public class VerificationServiceImpl implements VerificationService {
                     .distinct()
                     .count();
             if (independentReviewers >= 2) {
-                verifyDocumentsFor(CheckType.PRACTICE_LICENSE, caregiverId, adminId);
+                verifyDocumentsFor(CheckType.PRACTICE_LICENSE, caregiverId, adminId, caregiver);
             }
             if (caregiver.getLicenseRecheckDueAt() != null) {
                 Instant dueAt = caregiver.getLicenseRecheckDueAt();
@@ -832,7 +866,7 @@ public class VerificationServiceImpl implements VerificationService {
                                 .isPresent());
     }
 
-    private void verifyDocumentsFor(CheckType type, UUID caregiverId, UUID adminId) {
+    private void verifyDocumentsFor(CheckType type, UUID caregiverId, UUID adminId, Caregiver caregiver) {
         DocumentType documentType = switch (type) {
             case EKYC -> null;
             case PRACTICE_LICENSE -> DocumentType.PRACTICE_LICENSE;
@@ -841,6 +875,23 @@ public class VerificationServiceImpl implements VerificationService {
             case HEALTH_CERTIFICATE -> DocumentType.HEALTH_CERTIFICATE;
             default -> null;
         };
+        if (type == CheckType.EKYC) {
+            for (VerificationDocument document : documentRepository.findByCaregiverId(caregiverId)) {
+                boolean identitySide = (document.getDocumentType() == DocumentType.IDENTITY_FRONT
+                                || document.getDocumentType() == DocumentType.IDENTITY_BACK)
+                        && caregiver.getIdentityNumber().equals(document.getDocumentNumber());
+                if ((identitySide || document.getDocumentType() == DocumentType.SELFIE)
+                        && document.getStatus() != DocumentStatus.REJECTED
+                        && document.getStatus() != DocumentStatus.EXPIRED) {
+                    document.setStatus(DocumentStatus.VERIFIED);
+                    document.setReviewedBy(adminId);
+                    document.setReviewedAt(Instant.now());
+                    document.setRejectReason(null);
+                    documentRepository.save(document);
+                }
+            }
+            return;
+        }
         if (documentType == null) return;
         for (VerificationDocument document :
                 documentRepository.findByCaregiverIdAndDocumentType(caregiverId, documentType)) {
