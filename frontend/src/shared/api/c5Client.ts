@@ -167,6 +167,7 @@ export type ShiftSummary = {
   endAt: string;
   status: string;
   caregiverId?: string | null;
+  backupCaregiverId?: string | null;
   priceVnd: number;
   wardCode: string;
   holdExpiresAt?: string | null;
