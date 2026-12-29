@@ -1,6 +1,7 @@
 package vn.homecare.dispatch.service.impl;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -22,6 +23,7 @@ import vn.homecare.dispatch.client.BookingShiftClient;
 import vn.homecare.dispatch.client.BookingShiftView;
 import vn.homecare.dispatch.client.CareContextClient;
 import vn.homecare.dispatch.client.CareContextView;
+import vn.homecare.dispatch.client.CaregiverAccountClient;
 import vn.homecare.dispatch.client.EarningEstimateClient;
 import vn.homecare.dispatch.client.EarningEstimateView;
 import vn.homecare.dispatch.dto.request.DeclineOfferRequest;
@@ -41,6 +43,7 @@ class OfferServiceImplTest {
     private final BookingShiftClient bookingShiftClient = mock(BookingShiftClient.class);
     private final CareContextClient careContextClient = mock(CareContextClient.class);
     private final EarningEstimateClient earningEstimateClient = mock(EarningEstimateClient.class);
+    private final CaregiverAccountClient caregiverAccountClient = mock(CaregiverAccountClient.class);
     private final OfferServiceImpl service = new OfferServiceImpl(
             offers,
             dispatches,
@@ -50,7 +53,8 @@ class OfferServiceImplTest {
             mock(AuditEventRecorder.class),
             bookingShiftClient,
             careContextClient,
-            earningEstimateClient);
+            earningEstimateClient,
+            caregiverAccountClient);
 
     @Test
     void offeredShiftShowsOnlyMinimumPreviewAndEstimatedNetIncome() {
@@ -176,6 +180,7 @@ class OfferServiceImplTest {
         when(offers.findByDispatchRequestIdOrderByScoreDesc(any())).thenReturn(List.of());
         when(bookingShiftClient.getShift(request.getShiftId()))
                 .thenReturn(new BookingShiftView(UUID.randomUUID(), 200_000, "P01"));
+        when(caregiverAccountClient.canReceive(accountId)).thenReturn(true);
 
         service.accept(offerId, caregiverId);
 
@@ -185,6 +190,13 @@ class OfferServiceImplTest {
                 caregiverId, payload.getValue().get("caregiverId"));
         org.junit.jupiter.api.Assertions.assertEquals(
                 accountId, payload.getValue().get("caregiverAccountId"));
+
+        when(caregiverAccountClient.canReceive(accountId)).thenReturn(false);
+        offer.setStatus(vn.homecare.dispatch.entity.OfferStatus.SENT);
+        request.setStatus(vn.homecare.dispatch.entity.DispatchStatus.OFFERED);
+        var blocked = assertThrows(
+                vn.homecare.common.exception.BusinessException.class, () -> service.accept(offerId, caregiverId));
+        assertEquals("CAREGIVER_RECEIVING_BLOCKED", blocked.getErrorCode());
     }
 
     @Test

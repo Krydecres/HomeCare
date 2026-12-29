@@ -44,6 +44,16 @@ class CaregiverSecurityTest extends CaregiverIntegrationTest {
     }
 
     @Test
+    void cancellationEligibilityRejectsOtherSystemClients() throws Exception {
+        mvc.perform(request(
+                                HttpMethod.GET,
+                                "/internal/v1/caregivers/accounts/" + UUID.randomUUID() + "/receiving-eligibility")
+                        .with(jwt().jwt(j -> j.claim("azp", "payment-service"))
+                                .authorities(new SimpleGrantedAuthority("ROLE_SYSTEM"))))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
     void candidateAssessmentRejectsOtherSystemClients() throws Exception {
         mvc.perform(request(HttpMethod.POST, "/internal/v1/caregivers/candidates/assess")
                         .with(jwt().jwt(j -> j.claim("azp", "booking-service"))
@@ -77,6 +87,10 @@ class CaregiverSecurityTest extends CaregiverIntegrationTest {
     static Stream<Arguments> restrictedEndpoints() {
         return Stream.of(
                 arguments("POST", "/api/v1/admin/caregivers/{caregiverId}/suspension"),
+                arguments("POST", "/api/v1/caregivers/me/cancellation-evidence"),
+                arguments("GET", "/api/v1/admin/caregivers/cancellations"),
+                arguments("POST", "/api/v1/admin/caregivers/cancellations/{shiftId}/waiver"),
+                arguments("GET", "/internal/v1/caregivers/accounts/{accountId}/receiving-eligibility"),
                 arguments("GET", "/api/v1/admin/partner-orgs"),
                 arguments("POST", "/api/v1/admin/partner-orgs"),
                 arguments("GET", "/api/v1/admin/partner-orgs/{id}"),
@@ -143,7 +157,10 @@ class CaregiverSecurityTest extends CaregiverIntegrationTest {
     @MethodSource("restrictedEndpoints")
     void wrongRoleGets403(String method, String path) throws Exception {
         String uri = path.replaceAll("\\{[^/]+\\}", UUID.randomUUID().toString());
-        if (path.endsWith("/me/documents") || path.endsWith("/evidence") || path.endsWith("/license-checks")) {
+        if (path.endsWith("/me/documents")
+                || path.endsWith("/evidence")
+                || path.endsWith("/cancellation-evidence")
+                || path.endsWith("/license-checks")) {
             mvc.perform(multipart(uri)
                             .file(new MockMultipartFile("file", "test.pdf", "application/pdf", new byte[] {1}))
                             .file(new MockMultipartFile("evidence", "lookup.png", "image/png", new byte[] {1}))

@@ -9,4 +9,7 @@ import org.springframework.web.service.annotation.HttpExchange;
 public interface CaregiverAccountClient {
     @GetExchange("/{accountId}/id")
     UUID getCaregiverId(@PathVariable UUID accountId);
+
+    @GetExchange("/{accountId}/receiving-eligibility")
+    boolean canReceive(@PathVariable UUID accountId);
 }

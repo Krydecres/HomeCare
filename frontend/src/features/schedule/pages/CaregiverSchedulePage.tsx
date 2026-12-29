@@ -16,7 +16,9 @@ import { HcDropdown } from '@/shared/ui/inputs/HcDropdown';
 import { HcTextField } from '@/shared/ui/inputs/HcTextField';
 import { HcPrimaryButton } from '@/shared/ui/buttons/HcPrimaryButton';
 import { HcSecondaryButton } from '@/shared/ui/buttons/HcSecondaryButton';
+import { HcCheckbox } from '@/shared/ui/inputs/HcCheckbox';
 import { HcOfflineBanner } from '@/shared/ui/states/HcOfflineBanner';
+import { uploadFile } from '@/shared/api/unwrap';
 
 type Shift = {
   id: string;
@@ -70,6 +72,14 @@ export function CaregiverSchedulePage() {
   const [view, setView] = useState<'day' | 'week' | 'list'>('week');
   const [selectedDate, setSelectedDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [selectedShiftId, setSelectedShiftId] = useState<string | null>(null);
+  const [cancellationReason, setCancellationReason] = useState('');
+  const [forceMajeure, setForceMajeure] = useState(false);
+  const [cancellationEvidence, setCancellationEvidence] = useState<File | null>(null);
+  const [currentTime, setCurrentTime] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setCurrentTime(Date.now()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
   const [offline, setOffline] = useState(() => typeof navigator !== 'undefined' && !navigator.onLine);
   const snapshotQuery = useQuery({
     queryKey: ['caregiver', 'schedule-snapshot'],
@@ -151,6 +161,30 @@ export function CaregiverSchedulePage() {
     onSuccess: () => {
       exceptionForm.reset();
       void queryClient.invalidateQueries({ queryKey: ['caregiver', 'availability-exceptions'] });
+    },
+  });
+  const cancellationMutation = useMutation({
+    mutationFn: async (shiftId: string) => {
+      let evidenceKey: string | undefined;
+      if (forceMajeure && cancellationEvidence) {
+        const uploaded = await uploadFile<{ evidenceKey: string }>(
+          '/api/v1/caregivers/me/cancellation-evidence',
+          cancellationEvidence,
+        );
+        evidenceKey = uploaded.evidenceKey;
+      }
+      return caregiverApi.post(`/api/v1/shifts/${shiftId}/caregiver-cancellation`, {
+        reason: cancellationReason.trim(),
+        emergency: forceMajeure,
+        evidenceKey,
+      });
+    },
+    onSuccess: () => {
+      setSelectedShiftId(null);
+      setCancellationReason('');
+      setForceMajeure(false);
+      setCancellationEvidence(null);
+      void queryClient.invalidateQueries({ queryKey: ['caregiver', 'shifts'] });
     },
   });
 
@@ -422,6 +456,56 @@ export function CaregiverSchedulePage() {
                   {t('caregiver.openDirections')}
                 </a>
               )}
+              {detailQuery.data.status === 'ASSIGNED' &&
+                (() => {
+                  const hoursBefore = (Date.parse(detailQuery.data.startAt) - currentTime) / 3_600_000;
+                  if (hoursBefore < 2) return <p role="status">{t('caregiver.cancellationCallDispatch')}</p>;
+                  return (
+                    <form
+                      className="flex flex-col gap-hc-sm"
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        if (cancellationReason.trim() && (!forceMajeure || cancellationEvidence)) {
+                          cancellationMutation.mutate(detailQuery.data.id);
+                        }
+                      }}
+                    >
+                      <p>{t(hoursBefore < 24 ? 'caregiver.cancellationPenalty' : 'caregiver.cancellationNoPenalty')}</p>
+                      <HcTextField
+                        label={t('caregiver.cancellationReason')}
+                        required
+                        multiline
+                        value={cancellationReason}
+                        onChange={(event) => setCancellationReason(event.target.value)}
+                      />
+                      <HcCheckbox
+                        label={t('caregiver.cancellationForceMajeure')}
+                        checked={forceMajeure}
+                        onCheckedChange={setForceMajeure}
+                      />
+                      {forceMajeure && (
+                        <HcTextField
+                          label={t('caregiver.cancellationEvidence')}
+                          type="file"
+                          required
+                          accept=".pdf,.png,.jpg,.jpeg"
+                          onChange={(event) => setCancellationEvidence(event.target.files?.[0] ?? null)}
+                        />
+                      )}
+                      {cancellationMutation.isError && <p role="alert">{t('caregiver.cancellationFailed')}</p>}
+                      <HcPrimaryButton
+                        type="submit"
+                        disabled={
+                          cancellationMutation.isPending ||
+                          !cancellationReason.trim() ||
+                          (forceMajeure && !cancellationEvidence)
+                        }
+                      >
+                        {t('caregiver.cancelAssignedShift')}
+                      </HcPrimaryButton>
+                    </form>
+                  );
+                })()}
             </div>
           )}
         </CaregiverPanel>

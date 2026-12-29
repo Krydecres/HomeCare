@@ -45,6 +45,46 @@ class CandidateSearchServiceImplTest {
             caregivers, workAreas, skills, documents, weekly, leaves, urgent, exceptions);
 
     @Test
+    void excludesCaregiverDuringSevenDayCancellationBlock() {
+        UUID caregiverId = UUID.randomUUID();
+        UUID serviceId = UUID.randomUUID();
+        Instant start = Instant.now().plusSeconds(3600);
+        Caregiver caregiver = new Caregiver();
+        caregiver.setId(caregiverId);
+        caregiver.setStatus(CaregiverStatus.ACTIVE);
+        caregiver.setCancellationBlockedUntil(Instant.now().plusSeconds(7 * 24 * 3600));
+        WorkArea area = new WorkArea();
+        area.setCaregiverId(caregiverId);
+        area.setLatitude(10.0);
+        area.setLongitude(106.0);
+        area.setMaxRadiusKm(5);
+        area.setServiceIds(new UUID[] {serviceId});
+        when(workAreas.findEligibleCaregiverIds(10.0, 106.0, 5, serviceId)).thenReturn(List.of(caregiverId));
+        when(workAreas.findNearbyCaregiverIds(10.0, 106.0)).thenReturn(List.of(caregiverId));
+        when(workAreas.findByCaregiverId(caregiverId)).thenReturn(java.util.Optional.of(area));
+        when(caregivers.findAllById(List.of(caregiverId))).thenReturn(List.of(caregiver));
+        var request = new CandidateSearchRequest(
+                UUID.randomUUID(),
+                serviceId,
+                "CARE",
+                start,
+                start.plusSeconds(3600),
+                10.0,
+                106.0,
+                5,
+                false,
+                List.of(),
+                false,
+                true,
+                null,
+                null,
+                20,
+                List.of());
+        assertTrue(service.search(request).isEmpty());
+        assertTrue(service.assess(request).getFirst().exclusionReasons().contains("RECEIVING_BLOCKED"));
+    }
+
+    @Test
     void medicalShiftRequiresItsCodeInsideVerifiedLicenseScope() {
         UUID caregiverId = UUID.randomUUID(), serviceId = UUID.randomUUID();
         Instant start = Instant.parse("2027-01-03T10:00:00Z");

@@ -32,6 +32,11 @@ public class CaregiverEventConfiguration {
     }
 
     @Bean
+    Queue caregiverShiftCancellationQueue() {
+        return QueueBuilder.durable("caregiver.shift.cancellation").build();
+    }
+
+    @Bean
     Binding caregiverShiftCompletedBinding(
             @Qualifier("caregiverShiftCompletedQueue") Queue queue, TopicExchange homecareEventsExchange) {
         return BindingBuilder.bind(queue).to(homecareEventsExchange).with("shift.completed");
@@ -53,5 +58,11 @@ public class CaregiverEventConfiguration {
     Binding caregiverShiftStartedBinding(
             @Qualifier("caregiverShiftStartedQueue") Queue queue, TopicExchange homecareEventsExchange) {
         return BindingBuilder.bind(queue).to(homecareEventsExchange).with("shift.started");
+    }
+
+    @Bean
+    Binding caregiverShiftCancellationBinding(
+            @Qualifier("caregiverShiftCancellationQueue") Queue queue, TopicExchange homecareEventsExchange) {
+        return BindingBuilder.bind(queue).to(homecareEventsExchange).with("shift.caregiver-cancelled");
     }
 }

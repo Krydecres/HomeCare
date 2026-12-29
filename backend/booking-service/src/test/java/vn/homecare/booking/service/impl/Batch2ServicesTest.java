@@ -375,8 +375,16 @@ class Batch2ServicesTest {
         when(shiftRepository.findById(shiftId)).thenReturn(Optional.of(normalShift));
         when(shiftRepository.findByBookingIdOrderByStartAtAsc(bookingId)).thenReturn(List.of(normalShift));
 
+        assertThatThrownBy(() -> shiftService.caregiverCancelShift(
+                        caregiverJwt, shiftId, new CaregiverCancelShiftRequest("Ốm đột xuất", true)))
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode")
+                .isEqualTo("CANCELLATION_EVIDENCE_REQUIRED");
+
         ShiftResponse cancelled = shiftService.caregiverCancelShift(
-                caregiverJwt, shiftId, new CaregiverCancelShiftRequest("Ốm đột xuất", true));
+                caregiverJwt,
+                shiftId,
+                new CaregiverCancelShiftRequest("Ốm đột xuất", true, "caregivers/cg/evidence.pdf"));
         assertThat(cancelled.status()).isEqualTo("REPLACED");
         assertThat(cancelled.caregiverId()).isNull();
         assertThat(normalShift.getBackupCaregiverId()).isNull();

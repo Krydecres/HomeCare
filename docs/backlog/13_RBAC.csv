@@ -4,7 +4,7 @@ Quản lý hồ sơ người được chăm sóc,Của mình / được mời,Xe
 Xem hồ sơ sức khỏe chi tiết,Của mình,Của mình,–,Khi có ca (24h trước → 24h sau),Khi xử lý đơn / sự cố,Có lý do + audit,–,–,–,US-14-005
 Đặt / hủy / dời lịch,Của mình,–,–,–,Đặt hộ,–,–,–,–,
 Thanh toán,Của mình,–,–,–,Gửi link,–,–,–,–,
-Nhận / từ chối / hủy ca,–,–,–,✔ (đủ điều kiện),–,–,–,–,–,
+Nhận / từ chối / hủy ca,–,–,–,✔ (đủ điều kiện),–,–,–,–,–,Hủy ca của mình; minh chứng bất khả kháng riêng tư; khóa nhận ca 7 ngày sau 3 lần hủy muộn/30 ngày
 Ghép thủ công,–,–,–,–,✔ (không override bộ lọc cứng),✔,–,Nhân viên của tổ chức,–,
 "Giờ rảnh, nghỉ, khu vực nhận việc",–,–,–,Của mình,Xem,Xem,–,Nhân viên của tổ chức,–,
 "Check-in/out, checklist, chỉ số, báo cáo ca",Xem (đơn của mình),Xem,–,Ca của mình,Xem,Xem + audit,–,–,–,

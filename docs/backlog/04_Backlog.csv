@@ -303,7 +303,7 @@ US-06-010,EP06,Ghép & điều phối nhân viên,Nhân viên hủy ca đã nh�
 • Hủy < 24h: trừ điểm uy tín; 3 lần trong 30 ngày → tạm khóa nhận ca 7 ngày
 • Lý do bất khả kháng (ốm có giấy, tang gia, tai nạn) → gửi minh chứng, admin miễn phạt
 • Hủy < 2h → bắt buộc gọi điều phối (không hủy được trên app)
-• Phát event → US-06-007",,SC-003,OQ-008,,Must,,US-06-003,dispatch-service,WF-N-07,Đã duyệt,,,,Chờ duyệt,TV4,,TV5,TV1 + AI: Claude Code (phân công 26/11),2026-11-26,
+• Phát event → US-06-007",,SC-003,"OQ-008, OQ-056",,Must,,US-06-003,dispatch-service,WF-N-07,Đã duyệt,"API-SV08-012, API-SV06-064..067","NM-0368, NM-0468..0471","DD-0242..0243",In progress,TV4,2026-12-29,TV5,TV4 + AI: Codex,2026-12-29,
 US-07-001,EP07,Lịch làm việc nhân viên,Đặt giờ rảnh hàng tuần,R11 Nhân viên (cả R03 và R04),khai báo khung giờ rảnh lặp lại hàng tuần và ngoại lệ theo ngày,chỉ nhận lời mời trong lúc mình thực sự rảnh,"• Mẫu tuần: mỗi ngày nhiều khung giờ
 • Ngoại lệ ngày: thêm giờ hoặc bận
 • Thay đổi giờ rảnh không ảnh hưởng ca đã nhận (cảnh báo nếu xung đột)
