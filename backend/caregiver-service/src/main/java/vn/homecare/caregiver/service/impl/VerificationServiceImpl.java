@@ -18,6 +18,7 @@ import vn.homecare.caregiver.dto.request.RecordCheckRequest;
 import vn.homecare.caregiver.dto.request.RejectVerificationRequest;
 import vn.homecare.caregiver.dto.request.ReviewWorkHistoryRequest;
 import vn.homecare.caregiver.dto.request.VerificationQueueRequest;
+import vn.homecare.caregiver.dto.response.IdentityImageResponse;
 import vn.homecare.caregiver.dto.response.VerificationCheckResponse;
 import vn.homecare.caregiver.dto.response.VerificationDetailResponse;
 import vn.homecare.caregiver.dto.response.VerificationDocumentResponse;
@@ -196,7 +197,7 @@ public class VerificationServiceImpl implements VerificationService {
 
     @Override
     @Transactional(readOnly = true)
-    public IdentityImage readIdentityImage(
+    public IdentityImageResponse readIdentityImage(
             UUID caregiverId, UUID documentId, String side, long expires, String signature) {
         if (!("front".equals(side) || "back".equals(side))
                 || expires > Instant.now().plus(Duration.ofMinutes(10)).getEpochSecond()
@@ -220,7 +221,7 @@ public class VerificationServiceImpl implements VerificationService {
         byte[] content = identityImageCipher.decrypt(fileStorage.get(privateBucket, key));
         audit.record(
                 "CAREGIVER_IDENTITY_IMAGE_VIEWED", "Caregiver", caregiverId, "Admin viewed encrypted identity image");
-        return new IdentityImage(content, key.endsWith(".png.enc") ? "image/png" : "image/jpeg");
+        return new IdentityImageResponse(content, key.endsWith(".png.enc") ? "image/png" : "image/jpeg");
     }
 
     @Override
