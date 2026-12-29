@@ -350,7 +350,7 @@ class Batch2ServicesTest {
     }
 
     @Test
-    @DisplayName("US-06-010: nhân viên hủy sát < 2h không khẩn cấp → TOO_LATE_TO_CANCEL; hủy hợp lệ → REPLACED")
+    @DisplayName("US-06-010: nhân viên không thể tự hủy sát < 2h kể cả khẩn cấp; hủy hợp lệ → REPLACED")
     void caregiverCancelShiftEnforcesWindow() {
         Booking booking = confirmedBooking(BookingType.ONE_TIME, 300_000L);
         Shift lateShift = assignedShift(NOW.plus(60, ChronoUnit.MINUTES), NOW.plus(180, ChronoUnit.MINUTES), 300_000L);
@@ -362,6 +362,11 @@ class Batch2ServicesTest {
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
                 .isEqualTo("TOO_LATE_TO_CANCEL");
+        assertThatThrownBy(() -> shiftService.caregiverCancelShift(
+                        caregiverJwt, shiftId, new CaregiverCancelShiftRequest("Ốm đột xuất", true)))
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode")
+                .isEqualTo("TOO_LATE_TO_CANCEL");
 
         Shift normalShift = assignedShift(NOW.plus(10, ChronoUnit.HOURS), NOW.plus(14, ChronoUnit.HOURS), 300_000L);
         UUID backup = UUID.randomUUID();
@@ -370,8 +375,16 @@ class Batch2ServicesTest {
         when(shiftRepository.findById(shiftId)).thenReturn(Optional.of(normalShift));
         when(shiftRepository.findByBookingIdOrderByStartAtAsc(bookingId)).thenReturn(List.of(normalShift));
 
+        assertThatThrownBy(() -> shiftService.caregiverCancelShift(
+                        caregiverJwt, shiftId, new CaregiverCancelShiftRequest("Ốm đột xuất", true)))
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode")
+                .isEqualTo("CANCELLATION_EVIDENCE_REQUIRED");
+
         ShiftResponse cancelled = shiftService.caregiverCancelShift(
-                caregiverJwt, shiftId, new CaregiverCancelShiftRequest("Ốm đột xuất", true));
+                caregiverJwt,
+                shiftId,
+                new CaregiverCancelShiftRequest("Ốm đột xuất", true, "caregivers/cg/evidence.pdf"));
         assertThat(cancelled.status()).isEqualTo("REPLACED");
         assertThat(cancelled.caregiverId()).isNull();
         assertThat(normalShift.getBackupCaregiverId()).isNull();

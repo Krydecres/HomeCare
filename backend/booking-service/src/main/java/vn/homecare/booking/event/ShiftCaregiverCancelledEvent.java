@@ -14,4 +14,5 @@ public record ShiftCaregiverCancelledEvent(
         boolean emergency,
         boolean lateCancellation,
         String reason,
-        UUID backupCaregiverId) {}
+        UUID backupCaregiverId,
+        String evidenceKey) {}

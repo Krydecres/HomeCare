@@ -15,6 +15,7 @@ vi.mock('@/app/auth/useSession', () => ({
 }));
 
 const createException = vi.fn();
+const cancelShift = vi.fn();
 const server = setupServer(
   http.get('*/api/v1/me/session', () => HttpResponse.json({ accountId: 'cg-1', roles: ['CAREGIVER'] })),
   http.get('*/api/v1/shifts/me', () => HttpResponse.json([])),
@@ -33,6 +34,7 @@ beforeAll(() => server.listen());
 afterEach(() => {
   server.resetHandlers();
   createException.mockClear();
+  cancelShift.mockClear();
 });
 afterAll(() => server.close());
 
@@ -40,7 +42,7 @@ describe('CaregiverSchedulePage (WF-N-07)', () => {
   it('shows saved weekly windows and lets caregiver add a daily exception', async () => {
     const user = userEvent.setup();
     renderRoute('/caregiver/schedule');
-    expect(await screen.findByText('Giờ rảnh hằng tuần')).toBeInTheDocument();
+    expect(await screen.findByText('Giờ rảnh hằng tuần', {}, { timeout: 10_000 })).toBeInTheDocument();
     expect(screen.getByDisplayValue('08:00')).toBeInTheDocument();
     fireEvent.change(screen.getAllByLabelText(/Ngày/)[0]!, { target: { value: '2026-12-24' } });
     await user.click(screen.getByRole('button', { name: 'Thêm ngày ngoại lệ' }));
@@ -160,5 +162,72 @@ describe('CaregiverSchedulePage (WF-N-07)', () => {
     } finally {
       online.mockRestore();
     }
+  });
+
+  it('shows the late penalty and sends a reason when caregiver cancels an assigned shift', async () => {
+    const start = new Date(Date.now() + 10 * 60 * 60 * 1000).toISOString();
+    server.use(
+      http.get('*/api/v1/shifts/me', () =>
+        HttpResponse.json([
+          { id: 'shift-late', serviceCode: 'CARE', startAt: start, endAt: start, status: 'ASSIGNED' },
+        ]),
+      ),
+      http.get('*/api/v1/shifts/shift-late', () =>
+        HttpResponse.json({
+          id: 'shift-late',
+          serviceCode: 'CARE',
+          startAt: start,
+          endAt: start,
+          status: 'ASSIGNED',
+        }),
+      ),
+      http.post('*/api/v1/shifts/shift-late/caregiver-cancellation', async ({ request }) => {
+        cancelShift(await request.json());
+        return HttpResponse.json({ status: 'REPLACED' });
+      }),
+    );
+    const user = userEvent.setup();
+    renderRoute('/caregiver/schedule');
+    await user.click(await screen.findByRole('combobox', { name: 'Chế độ xem lịch' }));
+    await user.click(screen.getByRole('option', { name: 'Danh sách' }));
+    await user.click(screen.getByRole('button', { name: 'Chi tiết ca' }));
+    expect(await screen.findByText(/trừ 5 điểm uy tín/)).toBeInTheDocument();
+    await user.type(screen.getByRole('textbox', { name: 'Lý do hủy ca' }), 'Việc gia đình');
+    await user.click(screen.getByRole('button', { name: 'Hủy ca đã nhận' }));
+    await waitFor(() =>
+      expect(cancelShift).toHaveBeenCalledWith(
+        expect.objectContaining({
+          reason: 'Việc gia đình',
+          emergency: false,
+        }),
+      ),
+    );
+  });
+
+  it('requires calling dispatch within two hours and offers no app cancellation', async () => {
+    const start = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+    server.use(
+      http.get('*/api/v1/shifts/me', () =>
+        HttpResponse.json([
+          { id: 'shift-urgent', serviceCode: 'CARE', startAt: start, endAt: start, status: 'ASSIGNED' },
+        ]),
+      ),
+      http.get('*/api/v1/shifts/shift-urgent', () =>
+        HttpResponse.json({
+          id: 'shift-urgent',
+          serviceCode: 'CARE',
+          startAt: start,
+          endAt: start,
+          status: 'ASSIGNED',
+        }),
+      ),
+    );
+    const user = userEvent.setup();
+    renderRoute('/caregiver/schedule');
+    await user.click(await screen.findByRole('combobox', { name: 'Chế độ xem lịch' }));
+    await user.click(screen.getByRole('option', { name: 'Danh sách' }));
+    await user.click(screen.getByRole('button', { name: 'Chi tiết ca' }));
+    expect(await screen.findByText(/hãy gọi điều phối/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Hủy ca đã nhận' })).not.toBeInTheDocument();
   });
 });

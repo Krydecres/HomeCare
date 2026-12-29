@@ -13,6 +13,7 @@ import vn.homecare.caregiver.dto.response.AffiliationContractResponse;
 import vn.homecare.caregiver.dto.response.CandidateAssessmentResponse;
 import vn.homecare.caregiver.dto.response.CandidateResponse;
 import vn.homecare.caregiver.service.CandidateSearchService;
+import vn.homecare.caregiver.service.CaregiverCancellationService;
 import vn.homecare.caregiver.service.CaregiverProfileService;
 import vn.homecare.caregiver.service.PartnerOrganizationService;
 
@@ -21,14 +22,17 @@ public class InternalCaregiverController {
     private final CandidateSearchService candidateSearchService;
     private final CaregiverProfileService caregiverProfileService;
     private final PartnerOrganizationService partnerOrganizationService;
+    private final CaregiverCancellationService cancellationService;
 
     public InternalCaregiverController(
             CandidateSearchService candidateSearchService,
             CaregiverProfileService caregiverProfileService,
-            PartnerOrganizationService partnerOrganizationService) {
+            PartnerOrganizationService partnerOrganizationService,
+            CaregiverCancellationService cancellationService) {
         this.candidateSearchService = candidateSearchService;
         this.caregiverProfileService = caregiverProfileService;
         this.partnerOrganizationService = partnerOrganizationService;
+        this.cancellationService = cancellationService;
     }
 
     @PostMapping("/internal/v1/caregivers/candidates/search")
@@ -48,6 +52,12 @@ public class InternalCaregiverController {
             "hasRole('SYSTEM') and {'dispatch-service', 'care-record-service', 'incident-service', 'payment-service'}.contains(authentication.token.getClaimAsString('azp'))")
     public UUID caregiverIdForAccount(@PathVariable UUID accountId) {
         return caregiverProfileService.idByAccountId(accountId);
+    }
+
+    @GetMapping("/internal/v1/caregivers/accounts/{accountId}/receiving-eligibility")
+    @PreAuthorize("hasRole('SYSTEM') and authentication.token.getClaimAsString('azp') == 'dispatch-service'")
+    public boolean receivingEligibility(@PathVariable UUID accountId) {
+        return cancellationService.canReceive(accountId);
     }
 
     @GetMapping("/internal/v1/caregivers/{id}/affiliation")

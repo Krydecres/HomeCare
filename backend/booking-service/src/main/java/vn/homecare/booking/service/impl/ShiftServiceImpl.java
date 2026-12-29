@@ -258,11 +258,18 @@ public class ShiftServiceImpl implements ShiftService {
 
         Instant now = Instant.now(clock);
         long minutesBefore = Duration.between(now, shift.getStartAt()).toMinutes();
-        if (minutesBefore < 120 && !request.isEmergency()) {
+        if (minutesBefore < 120) {
             throw new BusinessException(
                     HttpStatus.UNPROCESSABLE_CONTENT,
                     "TOO_LATE_TO_CANCEL",
-                    "Không thể tự hủy khi còn dưới 2 giờ trước ca nếu không có lý do khẩn cấp; hãy liên hệ điều phối.");
+                    "Không thể tự hủy khi còn dưới 2 giờ trước ca; hãy gọi điều phối để xử lý.");
+        }
+        if (request.isEmergency()
+                && (request.evidenceKey() == null || request.evidenceKey().isBlank())) {
+            throw new BusinessException(
+                    HttpStatus.BAD_REQUEST,
+                    "CANCELLATION_EVIDENCE_REQUIRED",
+                    "Cần tải minh chứng bất khả kháng trước khi hủy ca.");
         }
 
         String prevStatus = shift.getStatus().name();
@@ -285,7 +292,7 @@ public class ShiftServiceImpl implements ShiftService {
                 prevStatus,
                 ShiftStatus.REPLACED.name(),
                 actorId,
-                "Caregiver cancelled: " + request.reason()));
+                "Caregiver cancelled"));
 
         boolean lateCancellation = minutesBefore < 24 * 60L;
         outbox.record(
@@ -301,8 +308,9 @@ public class ShiftServiceImpl implements ShiftService {
                         shift.getStartAt(),
                         request.isEmergency(),
                         lateCancellation,
-                        request.reason(),
-                        backupCaregiverId));
+                        null,
+                        backupCaregiverId,
+                        request.isEmergency() ? request.evidenceKey() : null));
         audit.record("SHIFT_CAREGIVER_CANCELLED", "Shift", shiftId, null);
         return shiftMapper.toShiftResponse(shift);
     }

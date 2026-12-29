@@ -18,6 +18,7 @@ import vn.homecare.dispatch.client.BookingShiftClient;
 import vn.homecare.dispatch.client.BookingShiftView;
 import vn.homecare.dispatch.client.CareContextClient;
 import vn.homecare.dispatch.client.CareContextView;
+import vn.homecare.dispatch.client.CaregiverAccountClient;
 import vn.homecare.dispatch.client.EarningEstimateClient;
 import vn.homecare.dispatch.client.EarningEstimateView;
 import vn.homecare.dispatch.dto.request.DeclineOfferRequest;
@@ -45,6 +46,7 @@ public class OfferServiceImpl implements OfferService {
     private final BookingShiftClient bookingShiftClient;
     private final CareContextClient careContextClient;
     private final EarningEstimateClient earningEstimateClient;
+    private final CaregiverAccountClient caregiverAccountClient;
 
     @Value("${homecare.dispatch.hard-shift-incentive-bps:1000}")
     private int hardShiftIncentiveBps = 1000;
@@ -58,7 +60,8 @@ public class OfferServiceImpl implements OfferService {
             AuditEventRecorder audit,
             BookingShiftClient bookingShiftClient,
             CareContextClient careContextClient,
-            EarningEstimateClient earningEstimateClient) {
+            EarningEstimateClient earningEstimateClient,
+            CaregiverAccountClient caregiverAccountClient) {
         this.offerRepository = offerRepository;
         this.dispatchRepository = dispatchRepository;
         this.snapshotRepository = snapshotRepository;
@@ -68,6 +71,7 @@ public class OfferServiceImpl implements OfferService {
         this.bookingShiftClient = bookingShiftClient;
         this.careContextClient = careContextClient;
         this.earningEstimateClient = earningEstimateClient;
+        this.caregiverAccountClient = caregiverAccountClient;
     }
 
     @Override
@@ -111,13 +115,6 @@ public class OfferServiceImpl implements OfferService {
                     "CARE_RECIPIENT_MISSING",
                     "Thiếu hồ sơ người được chăm sóc của ca.");
         }
-        workLimitService.reserve(caregiverId, request.getShiftId(), request.getStartAt(), request.getEndAt());
-        offer.setStatus(OfferStatus.ACCEPTED);
-        offer.setRespondedAt(Instant.now());
-        offerRepository.save(offer);
-        request.setStatus(DispatchStatus.ASSIGNED);
-        request.setSelectedCaregiverId(caregiverId);
-        dispatchRepository.save(request);
         UUID caregiverAccountId = snapshotRepository
                 .findByDispatchRequestIdAndCaregiverId(request.getId(), caregiverId)
                 .map(snapshot -> snapshot.getCaregiverAccountId())
@@ -127,6 +124,17 @@ public class OfferServiceImpl implements OfferService {
             throw new BusinessException(
                     HttpStatus.CONFLICT, "CAREGIVER_ACCOUNT_MISSING", "Thiếu mã tài khoản nhân viên.");
         }
+        if (!caregiverAccountClient.canReceive(caregiverAccountId)) {
+            throw new BusinessException(
+                    HttpStatus.CONFLICT, "CAREGIVER_RECEIVING_BLOCKED", "Nhân viên đang tạm khóa nhận ca.");
+        }
+        workLimitService.reserve(caregiverId, request.getShiftId(), request.getStartAt(), request.getEndAt());
+        offer.setStatus(OfferStatus.ACCEPTED);
+        offer.setRespondedAt(Instant.now());
+        offerRepository.save(offer);
+        request.setStatus(DispatchStatus.ASSIGNED);
+        request.setSelectedCaregiverId(caregiverId);
+        dispatchRepository.save(request);
         offerRepository.findByDispatchRequestIdOrderByScoreDesc(request.getId()).stream()
                 .filter(o -> !o.getId().equals(offerId) && o.getStatus() == OfferStatus.SENT)
                 .forEach(o -> {

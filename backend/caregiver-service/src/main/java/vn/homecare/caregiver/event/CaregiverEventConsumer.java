@@ -7,6 +7,7 @@ import org.springframework.stereotype.Component;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 import vn.homecare.caregiver.service.AvailabilityService;
+import vn.homecare.caregiver.service.CaregiverCancellationService;
 import vn.homecare.caregiver.service.CaregiverLevelService;
 import vn.homecare.common.event.EventEnvelope;
 import vn.homecare.common.event.IdempotentConsumer;
@@ -17,16 +18,19 @@ public class CaregiverEventConsumer {
     private final IdempotentConsumer idempotentConsumer;
     private final CaregiverLevelService caregiverLevelService;
     private final AvailabilityService availabilityService;
+    private final CaregiverCancellationService cancellationService;
 
     public CaregiverEventConsumer(
             JsonMapper jsonMapper,
             IdempotentConsumer idempotentConsumer,
             CaregiverLevelService caregiverLevelService,
-            AvailabilityService availabilityService) {
+            AvailabilityService availabilityService,
+            CaregiverCancellationService cancellationService) {
         this.jsonMapper = jsonMapper;
         this.idempotentConsumer = idempotentConsumer;
         this.caregiverLevelService = caregiverLevelService;
         this.availabilityService = availabilityService;
+        this.cancellationService = cancellationService;
     }
 
     @RabbitListener(queues = "caregiver.shift.completed")
@@ -78,6 +82,19 @@ public class CaregiverEventConsumer {
                 "caregiver.shift.started",
                 () -> availabilityService.disableUrgentForShiftStart(
                         event.payload().caregiverId()));
+    }
+
+    @RabbitListener(queues = "caregiver.shift.cancellation")
+    public void shiftCaregiverCancelled(Message message) {
+        EventEnvelope<ShiftCaregiverCancelledEvent> event = read(message, new TypeReference<>() {});
+        require(event.occurredAt() != null
+                && event.payload() != null
+                && event.payload().shiftId() != null
+                && event.payload().caregiverAccountId() != null);
+        idempotentConsumer.runOnce(
+                event.eventId(),
+                "caregiver.shift.cancellation",
+                () -> cancellationService.record(event.payload(), event.occurredAt()));
     }
 
     private <T> EventEnvelope<T> read(Message message, TypeReference<EventEnvelope<T>> type) {

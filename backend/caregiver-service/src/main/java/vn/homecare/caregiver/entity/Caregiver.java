@@ -67,6 +67,9 @@ public class Caregiver extends CaregiverBaseEntity {
     @Column(name = "reputation_score", nullable = false)
     private int reputationScore = 100;
 
+    @Column(name = "cancellation_blocked_until")
+    private Instant cancellationBlockedUntil;
+
     @Column(name = "partner_org_id")
     private UUID partnerOrgId;
 

@@ -78,6 +78,8 @@ public class CandidateSearchServiceImpl implements vn.homecare.caregiver.service
         var localEnd = request.endAt().atZone(HOMECARE_ZONE).toLocalTime();
         return caregiverRepository.findAllById(eligible).stream()
                 .filter(c -> c.getStatus() == vn.homecare.caregiver.entity.CaregiverStatus.ACTIVE)
+                .filter(c -> c.getCancellationBlockedUntil() == null
+                        || !c.getCancellationBlockedUntil().isAfter(java.time.Instant.now()))
                 .filter(c -> request.blockedCaregiverIds() == null
                         || !request.blockedCaregiverIds().contains(c.getId()))
                 .filter(c -> !request.requiresMedicalLicense() || c.getCaregiverType() == CaregiverType.NURSE_MEDICAL)
@@ -147,6 +149,9 @@ public class CandidateSearchServiceImpl implements vn.homecare.caregiver.service
                     List<String> reasons = new java.util.ArrayList<>();
                     if (caregiver.getStatus() != vn.homecare.caregiver.entity.CaregiverStatus.ACTIVE)
                         reasons.add("CAREGIVER_NOT_ACTIVE");
+                    if (caregiver.getCancellationBlockedUntil() != null
+                            && caregiver.getCancellationBlockedUntil().isAfter(java.time.Instant.now()))
+                        reasons.add("RECEIVING_BLOCKED");
                     if (candidate.distanceKm() > Math.min(area.getMaxRadiusKm(), request.radiusKm())
                             || java.util.Arrays.stream(area.getServiceIds()).noneMatch(request.serviceId()::equals))
                         reasons.add("OUTSIDE_SERVICE_AREA");
