@@ -23,6 +23,7 @@ import org.springframework.web.client.support.RestClientAdapter;
 import org.springframework.web.service.invoker.HttpServiceProxyFactory;
 import vn.homecare.booking.client.CatalogPricingClient;
 import vn.homecare.booking.client.CustomerContextClient;
+import vn.homecare.booking.client.DispatchAvailabilityClient;
 
 /**
  * Synchronous HTTP Interface clients of booking-service (R-07): calls catalog-service and customer-service through
@@ -113,6 +114,24 @@ public class BookingClientConfig {
         return buildInternalClient(
                 "http://customer-service",
                 CustomerContextClient.class,
+                manager,
+                loadBalancerClient,
+                loadBalancerRequestFactory,
+                connectTimeout,
+                readTimeout);
+    }
+
+    @Bean
+    @Profile("!stub")
+    public DispatchAvailabilityClient dispatchAvailabilityClient(
+            AuthorizedClientServiceOAuth2AuthorizedClientManager manager,
+            ObjectProvider<LoadBalancerClient> loadBalancerClient,
+            ObjectProvider<LoadBalancerRequestFactory> loadBalancerRequestFactory,
+            @Value("${homecare.booking.client-connect-timeout:PT2S}") Duration connectTimeout,
+            @Value("${homecare.booking.client-read-timeout:PT5S}") Duration readTimeout) {
+        return buildInternalClient(
+                "http://dispatch-service",
+                DispatchAvailabilityClient.class,
                 manager,
                 loadBalancerClient,
                 loadBalancerRequestFactory,

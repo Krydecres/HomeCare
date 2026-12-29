@@ -249,6 +249,63 @@ class MatchingServiceImplTest {
     }
 
     @Test
+    void alternativeAvailabilityUsesRealCandidateSearchAndWorkLimits() {
+        DispatchRequest request = new DispatchRequest();
+        request.setId(UUID.randomUUID());
+        request.setShiftId(UUID.randomUUID());
+        request.setServiceId(UUID.randomUUID());
+        request.setServiceCode("CARE");
+        request.setStartAt(Instant.now().plusSeconds(3600));
+        request.setEndAt(Instant.now().plusSeconds(7200));
+        when(dispatchRepository.findByShiftId(request.getShiftId())).thenReturn(Optional.of(request));
+        when(catalogClient.getRequirements(request.getServiceId()))
+                .thenReturn(new ServiceRequirementResponse(
+                        request.getServiceId(), "CARE", false, "C1", List.of(), 12, false));
+        var eligible = candidate();
+        var overworked = candidate();
+        when(caregiverClient.search(org.mockito.ArgumentMatchers.any())).thenReturn(List.of(eligible, overworked));
+        Instant from = request.getStartAt().plusSeconds(7200);
+        Instant to = request.getEndAt().plusSeconds(7200);
+        when(workLimits.isEligible(eligible.caregiverId(), from, to)).thenReturn(true);
+
+        assertEquals(1, service.countAvailable(request.getShiftId(), from, to));
+        var query = org.mockito.ArgumentCaptor.forClass(CandidateSearchRequest.class);
+        verify(caregiverClient).search(query.capture());
+        assertEquals(from, query.getValue().startAt());
+        assertEquals(to, query.getValue().endAt());
+    }
+
+    @Test
+    void offeredShiftStopsAtDeadlineAndWithdrawsPendingOffer() {
+        DispatchRequest request = new DispatchRequest();
+        request.setId(UUID.randomUUID());
+        request.setShiftId(UUID.randomUUID());
+        request.setBookingId(UUID.randomUUID());
+        request.setServiceId(UUID.randomUUID());
+        request.setStartAt(Instant.now().plusSeconds(3600));
+        request.setSearchDeadlineAt(Instant.now().minusSeconds(1));
+        request.setStatus(DispatchStatus.OFFERED);
+        var offer = new vn.homecare.dispatch.entity.ShiftOffer();
+        offer.setStatus(vn.homecare.dispatch.entity.OfferStatus.SENT);
+        when(dispatchRepository.findByStatusInAndSearchDeadlineAtLessThanEqual(
+                        org.mockito.ArgumentMatchers.anyList(), org.mockito.ArgumentMatchers.any()))
+                .thenReturn(List.of(request));
+        when(offers.findByDispatchRequestIdOrderByScoreDesc(request.getId())).thenReturn(List.of(offer));
+
+        service.expireOffersAndRetrySearching();
+
+        assertEquals(DispatchStatus.NO_MATCH, request.getStatus());
+        assertEquals(vn.homecare.dispatch.entity.OfferStatus.CANCELLED, offer.getStatus());
+        verify(workLimits).release(request.getShiftId());
+        verify(outbox)
+                .record(
+                        org.mockito.ArgumentMatchers.eq("DispatchRequest"),
+                        org.mockito.ArgumentMatchers.eq(request.getId()),
+                        org.mockito.ArgumentMatchers.eq("dispatch.no-match"),
+                        org.mockito.ArgumentMatchers.any());
+    }
+
+    @Test
     void manualQueueReachesNoMatchAtDeadlineOnlyOnce() {
         DispatchRequest request = new DispatchRequest();
         request.setId(UUID.randomUUID());

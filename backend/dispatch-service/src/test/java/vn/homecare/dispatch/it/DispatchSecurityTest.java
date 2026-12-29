@@ -53,6 +53,7 @@ class DispatchSecurityTest extends DispatchIntegrationTest {
                 arguments("GET", "/api/v1/dispatch-queue/{shiftId}/candidates"),
                 arguments("POST", "/api/v1/dispatch-queue/{shiftId}/assignment"),
                 arguments("POST", "/internal/v1/dispatch-requests"),
+                arguments("GET", "/internal/v1/dispatch-requests/{shiftId}/availability-count"),
                 arguments("GET", "/api/v1/offers/me"),
                 arguments("POST", "/api/v1/offers/{id}/acceptance"),
                 arguments("POST", "/api/v1/offers/{id}/decline"));
@@ -71,7 +72,9 @@ class DispatchSecurityTest extends DispatchIntegrationTest {
                         .param("accountId", UUID.randomUUID().toString())
                         .param("bookingId", UUID.randomUUID().toString())
                         .param("caregiverId", UUID.randomUUID().toString())
-                        .param("sessionId", UUID.randomUUID().toString()))
+                        .param("sessionId", UUID.randomUUID().toString())
+                        .param("startAt", "2026-12-29T08:00:00Z")
+                        .param("endAt", "2026-12-29T10:00:00Z"))
                 .andExpect(status().isForbidden());
     }
 

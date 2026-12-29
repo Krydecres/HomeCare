@@ -18,7 +18,7 @@ public class PaymentMessagingConfig {
     public static final String QUEUE_BOOKING_CREATED = "payment.booking-created";
     public static final String QUEUE_BOOKING_CANCELLED = "payment.booking-cancelled";
     public static final String QUEUE_SHIFT_COMPLETED = "payment.shift-completed";
-    public static final String QUEUE_DISPATCH_NO_MATCH = "payment.dispatch-no-match";
+    public static final String QUEUE_BOOKING_NO_MATCH = "payment.booking-no-match";
     public static final String QUEUE_REPLACEMENT_UNFILLED = "payment.booking-replacement-unfilled";
     public static final String QUEUE_CARE_NO_SHOW = "payment.care-no-show";
     public static final String QUEUE_DISPUTE_RAISED = "payment.dispute-raised";
@@ -42,8 +42,8 @@ public class PaymentMessagingConfig {
     }
 
     @Bean
-    Queue paymentDispatchNoMatchQueue() {
-        return durableWithDlq(QUEUE_DISPATCH_NO_MATCH);
+    Queue paymentBookingNoMatchQueue() {
+        return durableWithDlq(QUEUE_BOOKING_NO_MATCH);
     }
 
     @Bean
@@ -98,10 +98,10 @@ public class PaymentMessagingConfig {
     }
 
     @Bean
-    Binding bindDispatchNoMatch(TopicExchange homecareEventsExchange) {
-        return BindingBuilder.bind(paymentDispatchNoMatchQueue())
+    Binding bindBookingNoMatch(TopicExchange homecareEventsExchange) {
+        return BindingBuilder.bind(paymentBookingNoMatchQueue())
                 .to(homecareEventsExchange)
-                .with("dispatch.no-match");
+                .with("booking.no-match");
     }
 
     @Bean

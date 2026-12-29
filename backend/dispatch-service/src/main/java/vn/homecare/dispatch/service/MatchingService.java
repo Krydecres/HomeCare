@@ -1,5 +1,6 @@
 package vn.homecare.dispatch.service;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import vn.homecare.dispatch.dto.request.CreateDispatchRequest;
@@ -11,6 +12,8 @@ public interface MatchingService {
     DispatchRequestResponse createAndMatch(CreateDispatchRequest request);
 
     List<CandidateResponse> candidates(UUID shiftId);
+
+    int countAvailable(UUID shiftId, Instant startAt, Instant endAt);
 
     List<CandidateAssessmentResponse> assessCandidates(UUID shiftId);
 
