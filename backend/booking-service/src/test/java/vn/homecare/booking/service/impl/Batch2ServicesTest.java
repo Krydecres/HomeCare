@@ -350,7 +350,7 @@ class Batch2ServicesTest {
     }
 
     @Test
-    @DisplayName("US-06-010: nhân viên hủy sát < 2h không khẩn cấp → TOO_LATE_TO_CANCEL; hủy hợp lệ → REPLACED")
+    @DisplayName("US-06-010: nhân viên không thể tự hủy sát < 2h kể cả khẩn cấp; hủy hợp lệ → REPLACED")
     void caregiverCancelShiftEnforcesWindow() {
         Booking booking = confirmedBooking(BookingType.ONE_TIME, 300_000L);
         Shift lateShift = assignedShift(NOW.plus(60, ChronoUnit.MINUTES), NOW.plus(180, ChronoUnit.MINUTES), 300_000L);
@@ -359,6 +359,11 @@ class Batch2ServicesTest {
 
         assertThatThrownBy(() -> shiftService.caregiverCancelShift(
                         caregiverJwt, shiftId, new CaregiverCancelShiftRequest("Có việc riêng", false)))
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode")
+                .isEqualTo("TOO_LATE_TO_CANCEL");
+        assertThatThrownBy(() -> shiftService.caregiverCancelShift(
+                        caregiverJwt, shiftId, new CaregiverCancelShiftRequest("Ốm đột xuất", true)))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
                 .isEqualTo("TOO_LATE_TO_CANCEL");
