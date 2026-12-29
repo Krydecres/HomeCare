@@ -99,11 +99,10 @@ US-03-001,EP03,Tuyển chọn & xác minh nhân viên,Hồ sơ nhân viên,R11 N
 • Lịch sử công tác: nơi làm, khoa, từ–đến, vị trí
 • Kỹ năng dạng tag từ danh mục (thay băng, cho ăn qua sonde, chăm sóc loét, phục hồi sau đột quỵ, sa sút trí tuệ, nhi...)
 • Ảnh chân dung rõ mặt (dùng so khớp eKYC và check-in)",• Mọi kỹ năng/kinh nghiệm tự khai có trạng thái 'Tự khai' cho tới khi được xác minh,,,,Must,,US-01-004,caregiver-service,WF-N-01,Đã duyệt,,,,Done,TV4,2026-12-27,TV5,AI: Codex (TV4),2026-12-27,PR #42 merged 5745ce5; CI 10/10
-US-03-002,EP03,Tuyển chọn & xác minh nhân viên,Xác minh danh tính (eKYC),R11 Nhân viên (cả R03 và R04),chụp CCCD gắn chip 2 mặt và selfie (kiểm tra người thật),"chứng minh tôi là người thật, đúng danh tính","• OCR đọc số CCCD, họ tên, ngày sinh → so với hồ sơ, lệch → yêu cầu sửa
-• So khớp khuôn mặt selfie ↔ ảnh CCCD, điểm dưới ngưỡng → chuyển admin duyệt tay
-• Ảnh lưu bucket private, mã hóa, chỉ admin xem qua presigned URL ngắn hạn
-• Code qua interface EkycProvider (MockEkycProvider mặc định)
-• 1 số CCCD chỉ gắn 1 tài khoản nhân viên",,SC-010,,"Số CCCD, ảnh khuôn mặt = dữ liệu cá nhân (sinh trắc học là nhạy cảm)",Must,,US-03-001,caregiver-service,WF-N-02,Đã duyệt,,,,Chờ duyệt,TV4,,TV5,TV1 + AI: Claude Code (phân công 26/11),2026-11-26,
+US-03-002,EP03,Tuyển chọn & xác minh nhân viên,Xác minh danh tính (eKYC),R11 Nhân viên (cả R03 và R04),chụp CCCD gắn chip 2 mặt và selfie (kiểm tra người thật),"chứng minh tôi là người thật, đúng danh tính","• Nhân viên tải ảnh CCCD hai mặt (JPEG/PNG), selfie và nhập số CCCD 12 chữ số; số trên hai bản ghi giấy tờ phải trùng nhau và trùng số gửi xác minh.
+• MockEkycProvider mặc định KHÔNG thực hiện OCR hay nhận diện sinh trắc học, luôn chuyển Admin đối chiếu ảnh gốc, tên, ngày sinh và số CCCD thủ công; thông tin lệch → yêu cầu nhân viên sửa/nộp lại. Chỉ quyết định Admin mới đánh dấu eKYC đạt (OQ-057).
+• Ảnh lưu bucket private, mã hóa; chỉ Admin xem qua presigned URL ngắn hạn. Khóa file và số CCCD cũng lưu mã hóa.
+• Một số CCCD chỉ liên kết một tài khoản nhân viên; không tự cấp role CAREGIVER từ eKYC.",,SC-010,OQ-057,"Số CCCD, ảnh khuôn mặt = dữ liệu cá nhân (sinh trắc học là nhạy cảm)",Must,,US-03-001,caregiver-service,WF-N-02,Đã duyệt,,,,In progress,TV4,2026-12-29,TV5,TV1 + AI: Claude Code (phân công 26/11),2026-11-26,
 US-03-003,EP03,Tuyển chọn & xác minh nhân viên,Nộp giấy phép hành nghề & văn bằng,R03 Nhân viên y tế (có giấy phép hành nghề),"tải giấy phép hành nghề (GPHN) và văn bằng chuyên môn, khai số GPHN, nơi cấp, ngày cấp, phạm vi hành nghề, thời hạn",được nhận các dịch vụ y tế tại nhà đúng pháp luật,"• Bắt buộc với loại NURSE_MEDICAL
 • Trường: số GPHN, cơ quan cấp (Sở Y tế/Bộ Y tế), ngày cấp, ngày hết hạn/gia hạn, phạm vi hoạt động chuyên môn, ảnh 2 mặt
 • Văn bằng: trường, ngành, năm tốt nghiệp, ảnh

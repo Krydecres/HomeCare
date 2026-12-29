@@ -99,6 +99,7 @@ class CaregiverSecurityTest extends CaregiverIntegrationTest {
                 arguments("POST", "/api/v1/admin/partner-orgs/{id}/status"),
                 arguments("GET", "/api/v1/admin/verifications"),
                 arguments("GET", "/api/v1/admin/verifications/{caregiverId}"),
+                arguments("GET", "/api/v1/admin/verifications/{caregiverId}/documents/{documentId}/image"),
                 arguments("POST", "/api/v1/admin/verifications/{caregiverId}/checks"),
                 arguments("POST", "/api/v1/admin/verifications/{caregiverId}/license-checks"),
                 arguments("POST", "/api/v1/admin/verifications/{caregiverId}/work-histories/{workHistoryId}/review"),
@@ -182,7 +183,10 @@ class CaregiverSecurityTest extends CaregiverIntegrationTest {
                         .param("accountId", UUID.randomUUID().toString())
                         .param("bookingId", UUID.randomUUID().toString())
                         .param("caregiverId", UUID.randomUUID().toString())
-                        .param("sessionId", UUID.randomUUID().toString()))
+                        .param("sessionId", UUID.randomUUID().toString())
+                        .param("side", "front")
+                        .param("expires", "4102444800")
+                        .param("signature", "invalid"))
                 .andExpect(status().isForbidden());
     }
 

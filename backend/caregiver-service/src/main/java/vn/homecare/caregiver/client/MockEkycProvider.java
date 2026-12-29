@@ -14,13 +14,13 @@ public class MockEkycProvider implements EkycProvider {
         boolean match = normalize(request.fullName()).equals(normalize(profileName))
                 && request.dateOfBirth() != null
                 && request.dateOfBirth().equals(profileDateOfBirth);
-        double score = match ? 0.97 : 0.42;
+        // A mock cannot read a chip or compare biometric images. Never auto-approve identity.
         return new EkycResultResponse(
                 null,
-                match ? "MATCHED" : "MANUAL_REVIEW",
-                score,
-                score < 0.85,
-                match ? "SUBMIT_REMAINING_DOCUMENTS" : "ADMIN_MANUAL_REVIEW");
+                match ? "MANUAL_REVIEW" : "DETAILS_MISMATCH",
+                0,
+                true,
+                match ? "ADMIN_MANUAL_REVIEW" : "CORRECT_PROFILE");
     }
 
     private static String normalize(String value) {

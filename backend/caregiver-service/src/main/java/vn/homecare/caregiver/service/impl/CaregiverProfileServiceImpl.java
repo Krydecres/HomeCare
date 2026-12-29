@@ -44,6 +44,7 @@ import vn.homecare.caregiver.repository.TestAttemptRepository;
 import vn.homecare.caregiver.repository.VerificationCheckRepository;
 import vn.homecare.caregiver.repository.VerificationDocumentRepository;
 import vn.homecare.caregiver.repository.WorkHistoryRepository;
+import vn.homecare.caregiver.security.IdentityImageCipher;
 import vn.homecare.common.exception.BusinessException;
 import vn.homecare.common.outbox.UuidV7;
 import vn.homecare.common.security.LookupHasher;
@@ -63,6 +64,7 @@ public class CaregiverProfileServiceImpl implements vn.homecare.caregiver.servic
     private final EkycProvider ekycProvider;
     private final LookupHasher lookupHasher;
     private final FileStorageService fileStorage;
+    private final IdentityImageCipher identityImageCipher;
     private final String privateBucket;
 
     public CaregiverProfileServiceImpl(
@@ -78,6 +80,7 @@ public class CaregiverProfileServiceImpl implements vn.homecare.caregiver.servic
             EkycProvider ekycProvider,
             LookupHasher lookupHasher,
             FileStorageService fileStorage,
+            IdentityImageCipher identityImageCipher,
             @Value("${homecare.storage.bucket:homecare-private}") String privateBucket) {
         this.caregiverRepository = caregiverRepository;
         this.partnerOrganizationRepository = partnerOrganizationRepository;
@@ -91,6 +94,7 @@ public class CaregiverProfileServiceImpl implements vn.homecare.caregiver.servic
         this.ekycProvider = ekycProvider;
         this.lookupHasher = lookupHasher;
         this.fileStorage = fileStorage;
+        this.identityImageCipher = identityImageCipher;
         this.privateBucket = privateBucket;
     }
 
@@ -313,6 +317,15 @@ public class CaregiverProfileServiceImpl implements vn.homecare.caregiver.servic
                     "DOCUMENT_FILE_TYPE_INVALID",
                     "Chỉ nhận tệp PDF, JPEG hoặc PNG.");
         }
+        if ((type == DocumentType.IDENTITY_FRONT || type == DocumentType.IDENTITY_BACK)
+                && (!List.of("image/jpeg", "image/png").contains(contentType)
+                        || documentNumber == null
+                        || !documentNumber.matches("[0-9]{12}"))) {
+            throw new BusinessException(
+                    HttpStatus.BAD_REQUEST,
+                    "IDENTITY_DOCUMENT_INVALID",
+                    "Cần ảnh JPEG/PNG và số CCCD 12 chữ số cho mỗi mặt giấy tờ.");
+        }
         if (type == DocumentType.SELFIE) {
             if (!List.of("image/jpeg", "image/png").contains(contentType)) {
                 throw new BusinessException(
@@ -395,10 +408,20 @@ public class CaregiverProfileServiceImpl implements vn.homecare.caregiver.servic
             case "image/png" -> ".png";
             default -> ".jpg";
         };
-        String fileKey =
-                "caregivers/" + caregiver.getId() + "/verification/" + UuidV7.next(java.time.Instant.now()) + extension;
+        String fileKey = "caregivers/" + caregiver.getId() + "/verification/"
+                + UuidV7.next(java.time.Instant.now()) + extension
+                + (type == DocumentType.IDENTITY_FRONT
+                                || type == DocumentType.IDENTITY_BACK
+                                || type == DocumentType.SELFIE
+                        ? ".enc"
+                        : "");
         try {
-            fileStorage.put(privateBucket, fileKey, file.getBytes(), contentType);
+            byte[] content = file.getBytes();
+            fileStorage.put(
+                    privateBucket,
+                    fileKey,
+                    fileKey.endsWith(".enc") ? identityImageCipher.encrypt(content) : content,
+                    fileKey.endsWith(".enc") ? "application/octet-stream" : contentType);
             if (type == DocumentType.PRACTICE_LICENSE) {
                 MultipartFile back = details.backFile();
                 String backExtension = "image/png".equals(back.getContentType()) ? ".png" : ".jpg";
@@ -467,6 +490,17 @@ public class CaregiverProfileServiceImpl implements vn.homecare.caregiver.servic
                 requireOwnedDocument(caregiver.getId(), request.backDocumentId(), DocumentType.IDENTITY_BACK);
         VerificationDocument selfie =
                 requireOwnedDocument(caregiver.getId(), request.selfieDocumentId(), DocumentType.SELFIE);
+        if (!request.identityNumber().matches("[0-9]{12}")) {
+            throw new BusinessException(
+                    HttpStatus.BAD_REQUEST, "IDENTITY_NUMBER_INVALID", "Số CCCD phải có 12 chữ số.");
+        }
+        if (!request.identityNumber().equals(front.getDocumentNumber())
+                || !request.identityNumber().equals(back.getDocumentNumber())) {
+            throw new BusinessException(
+                    HttpStatus.UNPROCESSABLE_CONTENT,
+                    "EKYC_DOCUMENT_NUMBER_MISMATCH",
+                    "Số CCCD trên hai mặt giấy tờ phải khớp với số đã nhập.");
+        }
         caregiver.setIdentityNumber(request.identityNumber());
         caregiver.setIdentityNumberHash(identityHash);
         EkycResultResponse result = ekycProvider.verify(request, caregiver.getFullName(), caregiver.getDateOfBirth());
@@ -478,7 +512,7 @@ public class CaregiverProfileServiceImpl implements vn.homecare.caregiver.servic
             }
         }
         caregiver.setStatus(
-                result.manualReviewRequired()
+                "DETAILS_MISMATCH".equals(result.result())
                         ? CaregiverStatus.NEEDS_MORE_INFORMATION
                         : CaregiverStatus.PENDING_VERIFICATION);
         caregiverRepository.save(caregiver);
@@ -535,7 +569,12 @@ public class CaregiverProfileServiceImpl implements vn.homecare.caregiver.servic
                 caregiver.getId(),
                 caregiver.getStatus().name(),
                 missing,
-                docs.stream().map(this::toDocumentResponse).toList(),
+                docs.stream()
+                        .sorted(java.util.Comparator.comparing(
+                                VerificationDocument::getCreatedAt,
+                                java.util.Comparator.nullsFirst(java.util.Comparator.naturalOrder())))
+                        .map(this::toDocumentResponse)
+                        .toList(),
                 true);
     }
 

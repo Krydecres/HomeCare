@@ -7,6 +7,7 @@ import vn.homecare.caregiver.dto.request.RecordCheckRequest;
 import vn.homecare.caregiver.dto.request.RejectVerificationRequest;
 import vn.homecare.caregiver.dto.request.ReviewWorkHistoryRequest;
 import vn.homecare.caregiver.dto.request.VerificationQueueRequest;
+import vn.homecare.caregiver.dto.response.IdentityImageResponse;
 import vn.homecare.caregiver.dto.response.VerificationCheckResponse;
 import vn.homecare.caregiver.dto.response.VerificationDetailResponse;
 import vn.homecare.caregiver.dto.response.VerificationQueueItemResponse;
@@ -17,6 +18,9 @@ public interface VerificationService {
     List<VerificationQueueItemResponse> queue(VerificationQueueRequest request);
 
     VerificationDetailResponse detail(UUID caregiverId);
+
+    IdentityImageResponse readIdentityImage(
+            UUID caregiverId, UUID documentId, String side, long expires, String signature);
 
     VerificationCheckResponse recordCheck(UUID caregiverId, UUID adminId, RecordCheckRequest request);
 
