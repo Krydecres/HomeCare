@@ -37,7 +37,9 @@ describe('RoleChangeRequestPage (WF-N-15)', () => {
     renderRoute('/caregiver/role-change');
     expect(await screen.findByText('PENDING')).toBeInTheDocument();
     const inputs = screen.getAllByRole('textbox');
-    await userEvent.type(inputs[inputs.length - 1], 'Cập nhật chức danh');
+    const reasonInput = inputs[inputs.length - 1];
+    if (!reasonInput) throw new Error('Reason textbox not found');
+    await userEvent.type(reasonInput, 'Cập nhật chức danh');
     await userEvent.click(screen.getByRole('button', { name: /Gửi/i }));
     expect(sent).toMatchObject({ changeType: 'CHANGE_ROLE', reason: 'Cập nhật chức danh' });
   });
