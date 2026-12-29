@@ -15,6 +15,7 @@ import vn.homecare.dispatch.dto.request.CreateDispatchRequest;
 import vn.homecare.dispatch.entity.DispatchStatus;
 import vn.homecare.dispatch.repository.DispatchRequestRepository;
 import vn.homecare.dispatch.service.MatchingService;
+import vn.homecare.dispatch.service.RecurringDispatchService;
 
 @Component
 public class DispatchEventConsumer {
@@ -24,6 +25,7 @@ public class DispatchEventConsumer {
     private final MatchingService matchingService;
     private final CareContextClient careContextClient;
     private final CatalogRequirementClient catalogRequirementClient;
+    private final RecurringDispatchService recurringDispatchService;
 
     public DispatchEventConsumer(
             JsonMapper jsonMapper,
@@ -31,13 +33,15 @@ public class DispatchEventConsumer {
             DispatchRequestRepository dispatchRepository,
             MatchingService matchingService,
             CareContextClient careContextClient,
-            CatalogRequirementClient catalogRequirementClient) {
+            CatalogRequirementClient catalogRequirementClient,
+            RecurringDispatchService recurringDispatchService) {
         this.jsonMapper = jsonMapper;
         this.idempotentConsumer = idempotentConsumer;
         this.dispatchRepository = dispatchRepository;
         this.matchingService = matchingService;
         this.careContextClient = careContextClient;
         this.catalogRequirementClient = catalogRequirementClient;
+        this.recurringDispatchService = recurringDispatchService;
     }
 
     @RabbitListener(queues = "dispatch.booking.confirmed")
@@ -50,15 +54,17 @@ public class DispatchEventConsumer {
                 && booking.careServiceId() != null
                 && booking.shifts() != null);
         idempotentConsumer.runOnce(event.eventId(), "dispatch.booking.confirmed", () -> {
+            recurringDispatchService.onBookingConfirmed(booking);
             var context = careContextClient.getCareContext(booking.careRecipientId());
             var requirements = catalogRequirementClient.getRequirements(booking.careServiceId());
             require(context != null
                     && context.latitude() != null
                     && context.longitude() != null
                     && requirements != null);
+            int index = 0;
             for (var shift : booking.shifts()) {
                 require(shift.shiftId() != null && shift.startAt() != null && shift.endAt() != null);
-                matchingService.createAndMatch(new CreateDispatchRequest(
+                CreateDispatchRequest dispatch = new CreateDispatchRequest(
                         shift.shiftId(),
                         booking.bookingId(),
                         booking.careServiceId(),
@@ -75,9 +81,43 @@ public class DispatchEventConsumer {
                         context.livesAlone(),
                         "HIGH".equals(context.dependencyLevel()),
                         List.of(),
-                        booking.wardCode() != null ? booking.wardCode() : context.wardCode()));
+                        booking.wardCode() != null ? booking.wardCode() : context.wardCode());
+                if ("RECURRING".equals(booking.bookingType()) && index++ > 0) {
+                    matchingService.createPending(dispatch);
+                } else {
+                    matchingService.createAndMatch(dispatch);
+                }
             }
         });
+    }
+
+    @RabbitListener(queues = "dispatch.dispatch.assigned")
+    public void recurringShiftAssigned(Message message) {
+        EventEnvelope<java.util.Map<String, Object>> event = read(message, new TypeReference<>() {});
+        require(event.payload() != null
+                && event.payload().get("bookingId") != null
+                && event.payload().get("shiftId") != null
+                && event.payload().get("caregiverId") != null);
+        idempotentConsumer.runOnce(
+                event.eventId(),
+                "dispatch.dispatch.assigned",
+                () -> recurringDispatchService.onAssigned(
+                        java.util.UUID.fromString(
+                                event.payload().get("bookingId").toString()),
+                        java.util.UUID.fromString(event.payload().get("shiftId").toString()),
+                        java.util.UUID.fromString(
+                                event.payload().get("caregiverId").toString())));
+    }
+
+    @RabbitListener(queues = "dispatch.dispatch.no-match")
+    public void recurringFirstNoMatch(Message message) {
+        EventEnvelope<java.util.Map<String, Object>> event = read(message, new TypeReference<>() {});
+        require(event.payload() != null && event.payload().get("bookingId") != null);
+        idempotentConsumer.runOnce(
+                event.eventId(),
+                "dispatch.dispatch.no-match",
+                () -> recurringDispatchService.onFirstNoMatch(java.util.UUID.fromString(
+                        event.payload().get("bookingId").toString())));
     }
 
     @RabbitListener(queues = "dispatch.caregiver.suspended")

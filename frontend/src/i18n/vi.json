@@ -1165,5 +1165,9 @@
     "promoValueLabel": "Giá trị giảm (% hoặc VND)",
     "createPromo": "Tạo mã khuyến mãi",
     "savedAdminToast": "Đã lưu cấu hình quản trị thành công."
+  },
+  "recurring": {
+    "acceptBackup": "Tôi đồng ý được giới thiệu nhân viên dự phòng từ ca đầu tiên.",
+    "viewBackup": "Xem hồ sơ nhân viên dự phòng"
   }
 }

@@ -21,6 +21,7 @@ public class BookingMessagingConfig {
     public static final String QUEUE_PAYMENT_SUCCEEDED = "booking-service.payment.succeeded";
     public static final String QUEUE_PAYMENT_FAILED = "booking-service.payment.failed";
     public static final String QUEUE_DISPATCH_ASSIGNED = "booking-service.dispatch.assigned";
+    public static final String QUEUE_RECURRING_BACKUP_PROPOSED = "booking-service.dispatch.recurring-backup-proposed";
     public static final String QUEUE_DISPATCH_NO_MATCH = "booking-service.dispatch.no-match";
     public static final String QUEUE_DISPATCH_REPLACEMENT_NEEDED = "booking-service.dispatch.replacement-needed";
     public static final String QUEUE_CARE_CHECKED_IN = "booking-service.care.checked-in";
@@ -33,6 +34,11 @@ public class BookingMessagingConfig {
         addQueueWithDlq(declarables, homecareEventsExchange, QUEUE_PAYMENT_SUCCEEDED, "payment.succeeded");
         addQueueWithDlq(declarables, homecareEventsExchange, QUEUE_PAYMENT_FAILED, "payment.failed");
         addQueueWithDlq(declarables, homecareEventsExchange, QUEUE_DISPATCH_ASSIGNED, "dispatch.assigned");
+        addQueueWithDlq(
+                declarables,
+                homecareEventsExchange,
+                QUEUE_RECURRING_BACKUP_PROPOSED,
+                "dispatch.recurring-backup-proposed");
         addQueueWithDlq(declarables, homecareEventsExchange, QUEUE_DISPATCH_NO_MATCH, "dispatch.no-match");
         addQueueWithDlq(
                 declarables, homecareEventsExchange, QUEUE_DISPATCH_REPLACEMENT_NEEDED, "dispatch.replacement-needed");

@@ -273,6 +273,8 @@ public class BookingServiceImpl implements BookingService {
                 actorId);
         booking.setNightRestAvailable(
                 Boolean.TRUE.equals(request.nightRestAvailable()) || quoteReq.isNightRestAvailable());
+        booking.setAcceptBackupCaregiver(quote.getBookingType() == BookingType.RECURRING
+                && Boolean.TRUE.equals(request.acceptBackupCaregiver()));
         bookingRepository.save(booking);
 
         if (quote.getBookingType() == BookingType.RECURRING && plan.rrule() != null && plan.untilDate() != null) {
@@ -542,6 +544,7 @@ public class BookingServiceImpl implements BookingService {
                         firstStart,
                         shifts.size(),
                         booking.getSelectedCaregiverId(),
+                        booking.isAcceptBackupCaregiver(),
                         shiftPayloads));
     }
 
@@ -593,6 +596,14 @@ public class BookingServiceImpl implements BookingService {
         }
         Instant now = Instant.now(clock);
         String prevShiftStatus = shift.getStatus().name();
+        if (booking.isAcceptBackupCaregiver() && backupCaregiverId == null) {
+            backupCaregiverId = shift.getBackupCaregiverId();
+            backupCaregiverAccountId = shift.getBackupCaregiverAccountId();
+        }
+        if (caregiverId.equals(backupCaregiverId)) {
+            backupCaregiverId = null;
+            backupCaregiverAccountId = null;
+        }
         shift.assignCaregiver(
                 caregiverId, caregiverAccountId, backupCaregiverId, backupCaregiverAccountId, incentiveVnd, null);
         shiftRepository.save(shift);
@@ -617,6 +628,21 @@ public class BookingServiceImpl implements BookingService {
                     BookingStatus.CONFIRMED.name(),
                     null,
                     "Shift assigned");
+        }
+    }
+
+    @Override
+    @Transactional
+    public void handleRecurringBackupProposed(UUID bookingId, UUID backupCaregiverId, UUID backupCaregiverAccountId) {
+        Booking booking = bookingRepository.findById(bookingId).orElse(null);
+        if (booking == null || booking.getBookingType() != BookingType.RECURRING || !booking.isAcceptBackupCaregiver())
+            return;
+        for (Shift shift : shiftRepository.findByBookingIdOrderByStartAtAsc(bookingId)) {
+            if (shift.getStatus() == ShiftStatus.CANCELLED
+                    || shift.getStatus() == ShiftStatus.COMPLETED
+                    || backupCaregiverId.equals(shift.getCaregiverId())) continue;
+            shift.proposeBackup(backupCaregiverId, backupCaregiverAccountId);
+            shiftRepository.save(shift);
         }
     }
 

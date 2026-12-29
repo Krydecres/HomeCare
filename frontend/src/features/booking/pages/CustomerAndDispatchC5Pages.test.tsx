@@ -43,6 +43,30 @@ describe('C5 Customer & Dispatcher Pages (WF-C-05..09, WF-C-15, WF-D-05)', () =>
     expect(await screen.findByText(/Đã tạo liên kết thanh toán \(VNPAY\)/)).toBeInTheDocument();
   });
 
+  it('asks for backup consent only for recurring bookings and sends that choice (US-06-009)', async () => {
+    server.use(sessionAs(['CUSTOMER']), ...createC5MswHandlers());
+    let consent: boolean | undefined;
+    server.use(
+      http.post('/api/v1/bookings', async ({ request }) => {
+        const body = (await request.json()) as { acceptBackupCaregiver?: boolean };
+        consent = body.acceptBackupCaregiver;
+        return HttpResponse.json({ id: 'bk-recurring' }, { status: 201 });
+      }),
+    );
+    const user = userEvent.setup();
+    const router = renderRoute('/customer/bookings/new');
+
+    await user.click(await screen.findByRole('button', { name: 'Tiếp tục chọn dịch vụ' }));
+    await user.click(screen.getByRole('radio', { name: /Lịch định kỳ theo tuần/i }));
+    await user.click(screen.getByRole('button', { name: 'Tiếp tục chọn nhân viên' }));
+    await user.click(screen.getByRole('button', { name: /Xem báo giá chi tiết/i }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/customer/bookings/quote'));
+    await user.click(await screen.findByRole('checkbox', { name: /nhân viên dự phòng/i }));
+    await user.click(screen.getByRole('checkbox', { name: /chính sách hủy ca/i }));
+    await user.click(screen.getByRole('button', { name: /Xác nhận đặt lịch & Thanh toán/i }));
+    await waitFor(() => expect(consent).toBe(true));
+  });
+
   it('shows payment callback success screen (WF-C-07 callback)', async () => {
     server.use(sessionAs(['CUSTOMER']), ...createC5MswHandlers());
     renderRoute('/customer/payments/callback?vnp_ResponseCode=00');

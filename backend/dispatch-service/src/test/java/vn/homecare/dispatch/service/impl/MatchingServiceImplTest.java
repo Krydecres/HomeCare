@@ -56,6 +56,34 @@ class MatchingServiceImplTest {
             mock(AuditEventRecorder.class),
             workLimits);
 
+    @Test
+    void leavingRecurringChainCancelsOnlyDepartingCaregiversOpenOffer() {
+        UUID bookingId = UUID.randomUUID();
+        UUID departed = UUID.randomUUID();
+        DispatchRequest request = new DispatchRequest();
+        request.setId(UUID.randomUUID());
+        request.setShiftId(UUID.randomUUID());
+        request.setBookingId(bookingId);
+        request.setStartAt(Instant.now().plusSeconds(8 * 86400L));
+        request.setStatus(DispatchStatus.OFFERED);
+        var departingOffer = new vn.homecare.dispatch.entity.ShiftOffer();
+        departingOffer.setCaregiverId(departed);
+        departingOffer.setStatus(vn.homecare.dispatch.entity.OfferStatus.SENT);
+        var otherOffer = new vn.homecare.dispatch.entity.ShiftOffer();
+        otherOffer.setCaregiverId(UUID.randomUUID());
+        otherOffer.setStatus(vn.homecare.dispatch.entity.OfferStatus.SENT);
+        when(dispatchRepository.findByBookingId(bookingId)).thenReturn(List.of(request));
+        when(offers.findByDispatchRequestIdOrderByScoreDesc(request.getId()))
+                .thenReturn(List.of(departingOffer, otherOffer));
+
+        service.blockCaregiverForBooking(bookingId, departed, null);
+
+        assertEquals(vn.homecare.dispatch.entity.OfferStatus.CANCELLED, departingOffer.getStatus());
+        assertEquals(vn.homecare.dispatch.entity.OfferStatus.SENT, otherOffer.getStatus());
+        assertEquals(departed, request.getBlockedCaregiverIds()[0]);
+        verify(offers).save(departingOffer);
+    }
+
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.CsvSource({"true,true", "true,false", "false,true", "false,false"})
     void prefersBackupOnlyWhenEligible(boolean available, boolean fromEvent) {

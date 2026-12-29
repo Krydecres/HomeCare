@@ -56,7 +56,8 @@ class DispatchEventConsumerTest {
                 repo,
                 matching,
                 mock(CareContextClient.class),
-                mock(CatalogRequirementClient.class));
+                mock(CatalogRequirementClient.class),
+                mock(vn.homecare.dispatch.service.RecurringDispatchService.class));
         var event = new EventEnvelope<>(
                 UUID.randomUUID(),
                 "caregiver.medical-license-expired",
@@ -99,7 +100,8 @@ class DispatchEventConsumerTest {
                 repo,
                 matching,
                 mock(CareContextClient.class),
-                mock(CatalogRequirementClient.class));
+                mock(CatalogRequirementClient.class),
+                mock(vn.homecare.dispatch.service.RecurringDispatchService.class));
         var event = new EventEnvelope<>(
                 UUID.randomUUID(),
                 "caregiver.suspended",
@@ -142,7 +144,8 @@ class DispatchEventConsumerTest {
                 repo,
                 matching,
                 mock(CareContextClient.class),
-                mock(CatalogRequirementClient.class));
+                mock(CatalogRequirementClient.class),
+                mock(vn.homecare.dispatch.service.RecurringDispatchService.class));
         var event = new EventEnvelope<>(
                 UUID.randomUUID(),
                 "caregiver.license-expiring",
@@ -186,7 +189,8 @@ class DispatchEventConsumerTest {
                 mock(DispatchRequestRepository.class),
                 matching,
                 mock(CareContextClient.class),
-                mock(CatalogRequirementClient.class));
+                mock(CatalogRequirementClient.class),
+                mock(vn.homecare.dispatch.service.RecurringDispatchService.class));
         var payload = new ShiftCaregiverCancelledEvent(
                 UUID.randomUUID(),
                 shiftId,
@@ -233,7 +237,13 @@ class DispatchEventConsumerTest {
                 .when(dedupe)
                 .runOnce(any(), eq("dispatch.booking.confirmed"), any());
         var consumer = new DispatchEventConsumer(
-                JsonMapper.builder().build(), dedupe, mock(DispatchRequestRepository.class), matching, client, catalog);
+                JsonMapper.builder().build(),
+                dedupe,
+                mock(DispatchRequestRepository.class),
+                matching,
+                client,
+                catalog,
+                mock(vn.homecare.dispatch.service.RecurringDispatchService.class));
         var payload = new BookingConfirmedEvent(
                 bookingId,
                 "B-001",
@@ -245,6 +255,7 @@ class DispatchEventConsumerTest {
                 Instant.parse("2026-12-23T10:00:00Z"),
                 1,
                 null,
+                false,
                 List.of(new BookingConfirmedEvent.ConfirmedShiftPayload(
                         shiftId,
                         "S-001",
@@ -260,5 +271,67 @@ class DispatchEventConsumerTest {
         org.junit.jupiter.api.Assertions.assertEquals(
                 shiftId, captured.getValue().shiftId());
         org.junit.jupiter.api.Assertions.assertTrue(captured.getValue().urgent());
+    }
+
+    @Test
+    void recurringBookingWaitsForPrimaryBeforeOfferingLaterShifts() throws Exception {
+        UUID bookingId = UUID.randomUUID();
+        UUID recipientId = UUID.randomUUID();
+        UUID serviceId = UUID.randomUUID();
+        var client = mock(CareContextClient.class);
+        var catalog = mock(CatalogRequirementClient.class);
+        var matching = mock(MatchingService.class);
+        var recurring = mock(vn.homecare.dispatch.service.RecurringDispatchService.class);
+        var dedupe = mock(IdempotentConsumer.class);
+        when(client.getCareContext(recipientId))
+                .thenReturn(
+                        new CareContextView(13.75, 109.21, true, "HIGH", null, null, null, false, false, false, null));
+        when(catalog.getRequirements(serviceId))
+                .thenReturn(new ServiceRequirementResponse(serviceId, "HOME_CARE", false, "C1", List.of(), 12, true));
+        doAnswer(invocation -> {
+                    ((Runnable) invocation.getArgument(2)).run();
+                    return true;
+                })
+                .when(dedupe)
+                .runOnce(any(), eq("dispatch.booking.confirmed"), any());
+        var consumer = new DispatchEventConsumer(
+                JsonMapper.builder().build(),
+                dedupe,
+                mock(DispatchRequestRepository.class),
+                matching,
+                client,
+                catalog,
+                recurring);
+        Instant start = Instant.parse("2030-01-10T10:00:00Z");
+        var payload = new BookingConfirmedEvent(
+                bookingId,
+                "B-002",
+                UUID.randomUUID(),
+                recipientId,
+                serviceId,
+                "RECURRING",
+                "21550",
+                start,
+                2,
+                null,
+                true,
+                List.of(
+                        new BookingConfirmedEvent.ConfirmedShiftPayload(
+                                UUID.randomUUID(), "S-001", start, start.plusSeconds(7200), 100_000L),
+                        new BookingConfirmedEvent.ConfirmedShiftPayload(
+                                UUID.randomUUID(),
+                                "S-002",
+                                start.plusSeconds(86400),
+                                start.plusSeconds(93600),
+                                100_000L)));
+        var event = new EventEnvelope<>(
+                UUID.randomUUID(), "booking.confirmed", Instant.now(), "booking-service", "test", 1, payload);
+
+        consumer.bookingConfirmed(
+                new Message(JsonMapper.builder().build().writeValueAsBytes(event), new MessageProperties()));
+
+        verify(recurring).onBookingConfirmed(any(BookingConfirmedEvent.class));
+        verify(matching).createAndMatch(any(CreateDispatchRequest.class));
+        verify(matching).createPending(any(CreateDispatchRequest.class));
     }
 }

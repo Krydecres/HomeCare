@@ -102,6 +102,12 @@ public class Shift extends BaseEntity {
         assignCaregiver(caregiverId, caregiverId, backupCaregiverId, backupCaregiverId, actorId);
     }
 
+    public void proposeBackup(UUID backupCaregiverId, UUID backupCaregiverAccountId) {
+        if (backupCaregiverId == null || backupCaregiverAccountId == null) return;
+        this.backupCaregiverId = backupCaregiverId;
+        this.backupCaregiverAccountId = backupCaregiverAccountId;
+    }
+
     public void assignCaregiver(
             UUID caregiverId,
             UUID caregiverAccountId,

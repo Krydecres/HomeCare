@@ -56,7 +56,8 @@ class DispatchSecurityTest extends DispatchIntegrationTest {
                 arguments("GET", "/internal/v1/dispatch-requests/{shiftId}/availability-count"),
                 arguments("GET", "/api/v1/offers/me"),
                 arguments("POST", "/api/v1/offers/{id}/acceptance"),
-                arguments("POST", "/api/v1/offers/{id}/decline"));
+                arguments("POST", "/api/v1/offers/{id}/decline"),
+                arguments("POST", "/api/v1/dispatch/recurring-bookings/{bookingId}/departure"));
     }
 
     @ParameterizedTest

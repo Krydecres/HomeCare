@@ -29,6 +29,8 @@ public class NotificationMessagingConfig {
             "booking.cancelled",
             "booking.no-match",
             "dispatch.assigned",
+            "dispatch.recurring-backup-proposed",
+            "dispatch.recurring-primary-left",
             "shift.caregiver-cancelled",
             "shift.replacement-started",
             "booking.replacement-unfilled",

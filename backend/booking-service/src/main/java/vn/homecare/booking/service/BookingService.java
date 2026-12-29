@@ -14,6 +14,7 @@ import vn.homecare.booking.dto.response.QuoteResponse;
 
 /** Core booking lifecycle, expiration cleanup, and cross-service event handling (EP05). */
 public interface BookingService {
+    void handleRecurringBackupProposed(UUID bookingId, UUID backupCaregiverId, UUID backupCaregiverAccountId);
 
     BookingResponse createBooking(Jwt jwt, CreateBookingRequest request);
 

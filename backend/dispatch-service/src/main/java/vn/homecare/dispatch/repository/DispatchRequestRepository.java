@@ -9,6 +9,11 @@ import vn.homecare.dispatch.entity.DispatchStatus;
 
 public interface DispatchRequestRepository extends JpaRepository<DispatchRequest, UUID> {
     @org.springframework.data.jpa.repository.Query(
+            value = "select primary_caregiver_id from dispatch_preferences where booking_id = ?1",
+            nativeQuery = true)
+    Optional<UUID> findPrimaryByBookingId(UUID bookingId);
+
+    @org.springframework.data.jpa.repository.Query(
             value = "select backup_caregiver_id from dispatch_preferences where booking_id = ?1",
             nativeQuery = true)
     Optional<UUID> findBackupByBookingId(UUID bookingId);

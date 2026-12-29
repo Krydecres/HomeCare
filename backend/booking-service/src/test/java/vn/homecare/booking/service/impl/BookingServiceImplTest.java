@@ -335,6 +335,52 @@ class BookingServiceImplTest {
     }
 
     @Test
+    void recurringBackupIsVisibleOnlyAfterCustomerConsent() {
+        UUID bookingId = UUID.randomUUID();
+        UUID backupId = UUID.randomUUID();
+        UUID backupAccountId = UUID.randomUUID();
+        Booking booking = new Booking(
+                bookingId,
+                "BK-000012",
+                customerId,
+                recipientId,
+                serviceId,
+                BookingType.RECURRING,
+                1,
+                quoteId,
+                "[]",
+                300_000L,
+                null,
+                "21550",
+                "Phường Quy Nhơn Nam",
+                null,
+                vn.homecare.booking.entity.BookingChannel.WEB,
+                null,
+                false,
+                NOW.plusSeconds(600),
+                customerId);
+        Shift shift = new Shift(
+                UUID.randomUUID(),
+                bookingId,
+                "SH-000012",
+                NOW.plus(5, ChronoUnit.HOURS),
+                NOW.plus(7, ChronoUnit.HOURS),
+                300_000L,
+                null,
+                customerId);
+        when(bookingRepository.findById(bookingId)).thenReturn(Optional.of(booking));
+        when(shiftRepository.findByBookingIdOrderByStartAtAsc(bookingId)).thenReturn(List.of(shift));
+
+        service.handleRecurringBackupProposed(bookingId, backupId, backupAccountId);
+        assertThat(shift.getBackupCaregiverId()).isNull();
+
+        booking.setAcceptBackupCaregiver(true);
+        service.handleRecurringBackupProposed(bookingId, backupId, backupAccountId);
+        assertThat(shift.getBackupCaregiverId()).isEqualTo(backupId);
+        assertThat(shift.getBackupCaregiverAccountId()).isEqualTo(backupAccountId);
+    }
+
+    @Test
     @DisplayName("US-05-001: DISPATCHER đặt hộ không truyền customerAccountId → lấy từ careContext")
     void dispatcherAssistedBookingUsesContextCustomerIdWhenOmitted() {
         UUID dispatcherId = UUID.randomUUID();
@@ -444,10 +490,14 @@ class BookingServiceImplTest {
 
         BookingResponse res = service.createBooking(
                 customerJwt,
-                new CreateBookingRequest(quoteId, null, "Lịch T2-T4-T6", true, false, null, null, null, null));
+                new CreateBookingRequest(
+                        quoteId, null, "Lịch T2-T4-T6", true, false, null, null, null, null, null, true));
 
         assertThat(res.shifts()).hasSize(3);
         assertThat(res.rrule()).isEqualTo("FREQ=WEEKLY;BYDAY=MO,WE,FR");
+        ArgumentCaptor<Booking> recurringBooking = ArgumentCaptor.forClass(Booking.class);
+        verify(bookingRepository).save(recurringBooking.capture());
+        assertThat(recurringBooking.getValue().isAcceptBackupCaregiver()).isTrue();
         assertThat(res.shifts().stream().mapToLong(s -> s.priceVnd()).sum()).isEqualTo(1_000_000L);
         verify(recurrenceRuleRepository).save(any(RecurrenceRule.class));
     }
