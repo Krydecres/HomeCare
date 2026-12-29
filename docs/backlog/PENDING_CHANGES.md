@@ -25,5 +25,5 @@
 
 - `10_API_Contract`: thêm API-SV06-068, GET `/api/v1/admin/verifications/{caregiverId}/documents/{documentId}/image`, role ADMIN, liên kết có chữ ký hết hạn 10 phút. Bản CSV đã cập nhật.
 - `11_Naming_Registry`: thêm NM-0472 `IdentityImageCipher`, NM-0473 `IdentityImageResponse`. Bản CSV đã cập nhật.
-- `15_Change_Log` CL-0090: ghi thêm ảnh CCCD/selfie được mã hóa AES-256-GCM trước khi lưu Garage, Admin xem qua API có chữ ký và phân quyền; đổi trạng thái sau khi test và CI. Google Sheets connector đang trả `InvalidActionArgumentsError`.
-- `04_Backlog` US-03-002 vẫn In progress cho đến khi PR đã gộp và CI xanh.
+- `15_Change_Log!G87:H87` CL-0090: ghi thêm ảnh CCCD/selfie được mã hóa AES-256-GCM trước khi lưu Garage, Admin xem qua API có chữ ký và phân quyền; trạng thái `Done; PR #58 merged 495304c; CI 10/10`. Google Sheets connector đang trả `InvalidActionArgumentsError`.
+- `04_Backlog!V23:AB23` US-03-002 chuyển `Done` (TV4, ngày cập nhật 2026-12-30), ghi PR #58 và CI 10/10. Bản CSV đã cập nhật; chờ đồng bộ lên Sheet.
