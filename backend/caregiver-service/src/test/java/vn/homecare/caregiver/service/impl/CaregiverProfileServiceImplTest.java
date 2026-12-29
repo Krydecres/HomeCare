@@ -39,6 +39,7 @@ import vn.homecare.caregiver.repository.TestAttemptRepository;
 import vn.homecare.caregiver.repository.VerificationCheckRepository;
 import vn.homecare.caregiver.repository.VerificationDocumentRepository;
 import vn.homecare.caregiver.repository.WorkHistoryRepository;
+import vn.homecare.caregiver.security.IdentityImageCipher;
 import vn.homecare.common.exception.BusinessException;
 import vn.homecare.common.security.LookupHasher;
 import vn.homecare.common.storage.FileStorageService;
@@ -72,6 +73,7 @@ class CaregiverProfileServiceImplTest {
             ekycProvider,
             lookupHasher,
             storage,
+            mock(IdentityImageCipher.class),
             "test-bucket");
 
     @Test

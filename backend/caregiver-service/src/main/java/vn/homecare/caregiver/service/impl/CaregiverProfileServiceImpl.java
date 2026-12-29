@@ -44,6 +44,7 @@ import vn.homecare.caregiver.repository.TestAttemptRepository;
 import vn.homecare.caregiver.repository.VerificationCheckRepository;
 import vn.homecare.caregiver.repository.VerificationDocumentRepository;
 import vn.homecare.caregiver.repository.WorkHistoryRepository;
+import vn.homecare.caregiver.security.IdentityImageCipher;
 import vn.homecare.common.exception.BusinessException;
 import vn.homecare.common.outbox.UuidV7;
 import vn.homecare.common.security.LookupHasher;
@@ -63,6 +64,7 @@ public class CaregiverProfileServiceImpl implements vn.homecare.caregiver.servic
     private final EkycProvider ekycProvider;
     private final LookupHasher lookupHasher;
     private final FileStorageService fileStorage;
+    private final IdentityImageCipher identityImageCipher;
     private final String privateBucket;
 
     public CaregiverProfileServiceImpl(
@@ -78,6 +80,7 @@ public class CaregiverProfileServiceImpl implements vn.homecare.caregiver.servic
             EkycProvider ekycProvider,
             LookupHasher lookupHasher,
             FileStorageService fileStorage,
+            IdentityImageCipher identityImageCipher,
             @Value("${homecare.storage.bucket:homecare-private}") String privateBucket) {
         this.caregiverRepository = caregiverRepository;
         this.partnerOrganizationRepository = partnerOrganizationRepository;
@@ -91,6 +94,7 @@ public class CaregiverProfileServiceImpl implements vn.homecare.caregiver.servic
         this.ekycProvider = ekycProvider;
         this.lookupHasher = lookupHasher;
         this.fileStorage = fileStorage;
+        this.identityImageCipher = identityImageCipher;
         this.privateBucket = privateBucket;
     }
 
@@ -404,10 +408,20 @@ public class CaregiverProfileServiceImpl implements vn.homecare.caregiver.servic
             case "image/png" -> ".png";
             default -> ".jpg";
         };
-        String fileKey =
-                "caregivers/" + caregiver.getId() + "/verification/" + UuidV7.next(java.time.Instant.now()) + extension;
+        String fileKey = "caregivers/" + caregiver.getId() + "/verification/"
+                + UuidV7.next(java.time.Instant.now()) + extension
+                + (type == DocumentType.IDENTITY_FRONT
+                                || type == DocumentType.IDENTITY_BACK
+                                || type == DocumentType.SELFIE
+                        ? ".enc"
+                        : "");
         try {
-            fileStorage.put(privateBucket, fileKey, file.getBytes(), contentType);
+            byte[] content = file.getBytes();
+            fileStorage.put(
+                    privateBucket,
+                    fileKey,
+                    fileKey.endsWith(".enc") ? identityImageCipher.encrypt(content) : content,
+                    fileKey.endsWith(".enc") ? "application/octet-stream" : contentType);
             if (type == DocumentType.PRACTICE_LICENSE) {
                 MultipartFile back = details.backFile();
                 String backExtension = "image/png".equals(back.getContentType()) ? ".png" : ".jpg";

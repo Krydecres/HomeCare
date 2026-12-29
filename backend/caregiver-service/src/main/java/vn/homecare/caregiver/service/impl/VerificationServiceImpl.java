@@ -44,6 +44,7 @@ import vn.homecare.caregiver.repository.TrainingProgressRepository;
 import vn.homecare.caregiver.repository.VerificationCheckRepository;
 import vn.homecare.caregiver.repository.VerificationDocumentRepository;
 import vn.homecare.caregiver.repository.WorkHistoryRepository;
+import vn.homecare.caregiver.security.IdentityImageCipher;
 import vn.homecare.caregiver.service.VerificationService;
 import vn.homecare.common.audit.AuditEventRecorder;
 import vn.homecare.common.exception.BusinessException;
@@ -63,6 +64,7 @@ public class VerificationServiceImpl implements VerificationService {
     private final IdentityRoleClient identityRoleClient;
     private final CaregiverSuspensionRepository suspensionRepository;
     private final FileStorageService fileStorage;
+    private final IdentityImageCipher identityImageCipher;
     private final String privateBucket;
     private final WorkHistoryRepository workHistoryRepository;
     private final StaffAffiliationRepository affiliationRepository;
@@ -80,6 +82,7 @@ public class VerificationServiceImpl implements VerificationService {
             IdentityRoleClient identityRoleClient,
             CaregiverSuspensionRepository suspensionRepository,
             FileStorageService fileStorage,
+            IdentityImageCipher identityImageCipher,
             @Value("${homecare.storage.bucket:homecare-private}") String privateBucket,
             WorkHistoryRepository workHistoryRepository,
             StaffAffiliationRepository affiliationRepository,
@@ -95,6 +98,7 @@ public class VerificationServiceImpl implements VerificationService {
         this.identityRoleClient = identityRoleClient;
         this.suspensionRepository = suspensionRepository;
         this.fileStorage = fileStorage;
+        this.identityImageCipher = identityImageCipher;
         this.privateBucket = privateBucket;
         this.workHistoryRepository = workHistoryRepository;
         this.affiliationRepository = affiliationRepository;
@@ -141,17 +145,12 @@ public class VerificationServiceImpl implements VerificationService {
                         d.getId(),
                         d.getDocumentType().name(),
                         d.getStatus().name(),
-                        d.getFileKey() == null || d.getFileKey().startsWith("deleted/")
-                                ? null
-                                : fileStorage.presignedGetUrl(privateBucket, d.getFileKey(), Duration.ofMinutes(10)),
+                        documentLink(caregiverId, d, false),
                         maskDocumentNumber(d.getDocumentNumber()),
                         d.getIssuedAt(),
                         d.getExpiresAt(),
                         d.getRejectReason(),
-                        d.getBackFileKey() == null
-                                ? null
-                                : fileStorage.presignedGetUrl(
-                                        privateBucket, d.getBackFileKey(), Duration.ofMinutes(10)),
+                        documentLink(caregiverId, d, true),
                         d.getIssuingAuthority(),
                         d.getScopeServiceCodes() == null
                                 ? List.of()
@@ -180,6 +179,48 @@ public class VerificationServiceImpl implements VerificationService {
                 workHistoryRepository.findByCaregiverId(caregiverId).stream()
                         .map(this::workHistoryReviewResponse)
                         .toList());
+    }
+
+    private String documentLink(UUID caregiverId, VerificationDocument document, boolean back) {
+        String key = back ? document.getBackFileKey() : document.getFileKey();
+        if (key == null || key.startsWith("deleted/")) return null;
+        if (key.endsWith(".enc")) {
+            return identityImageCipher.signedUrl(
+                    caregiverId,
+                    document.getId(),
+                    back ? "back" : "front",
+                    Instant.now().plus(Duration.ofMinutes(10)));
+        }
+        return fileStorage.presignedGetUrl(privateBucket, key, Duration.ofMinutes(10));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public IdentityImage readIdentityImage(
+            UUID caregiverId, UUID documentId, String side, long expires, String signature) {
+        if (!("front".equals(side) || "back".equals(side))
+                || expires > Instant.now().plus(Duration.ofMinutes(10)).getEpochSecond()
+                || !identityImageCipher.validSignature(caregiverId, documentId, side, expires, signature)) {
+            throw new BusinessException(
+                    HttpStatus.FORBIDDEN, "IDENTITY_IMAGE_LINK_INVALID", "Liên kết ảnh không hợp lệ hoặc đã hết hạn.");
+        }
+        VerificationDocument document = documentRepository
+                .findById(documentId)
+                .filter(item -> item.getCaregiverId().equals(caregiverId))
+                .orElseThrow(() ->
+                        new BusinessException(HttpStatus.NOT_FOUND, "IDENTITY_IMAGE_NOT_FOUND", "Không tìm thấy ảnh."));
+        if (!List.of(DocumentType.IDENTITY_FRONT, DocumentType.IDENTITY_BACK, DocumentType.SELFIE)
+                .contains(document.getDocumentType())) {
+            throw new BusinessException(HttpStatus.NOT_FOUND, "IDENTITY_IMAGE_NOT_FOUND", "Không tìm thấy ảnh.");
+        }
+        String key = "back".equals(side) ? document.getBackFileKey() : document.getFileKey();
+        if (key == null || !key.endsWith(".enc")) {
+            throw new BusinessException(HttpStatus.NOT_FOUND, "IDENTITY_IMAGE_NOT_FOUND", "Không tìm thấy ảnh.");
+        }
+        byte[] content = identityImageCipher.decrypt(fileStorage.get(privateBucket, key));
+        audit.record(
+                "CAREGIVER_IDENTITY_IMAGE_VIEWED", "Caregiver", caregiverId, "Admin viewed encrypted identity image");
+        return new IdentityImage(content, key.endsWith(".png.enc") ? "image/png" : "image/jpeg");
     }
 
     @Override

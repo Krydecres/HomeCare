@@ -44,6 +44,7 @@ import vn.homecare.caregiver.repository.TrainingCourseRepository;
 import vn.homecare.caregiver.repository.TrainingProgressRepository;
 import vn.homecare.caregiver.repository.VerificationCheckRepository;
 import vn.homecare.caregiver.repository.VerificationDocumentRepository;
+import vn.homecare.caregiver.security.IdentityImageCipher;
 import vn.homecare.common.audit.AuditEventRecorder;
 import vn.homecare.common.exception.BusinessException;
 import vn.homecare.common.outbox.OutboxEventRecorder;
@@ -73,6 +74,7 @@ class VerificationServiceImplTest {
             identityRoles,
             suspensions,
             mock(FileStorageService.class),
+            mock(IdentityImageCipher.class),
             "private-bucket",
             workHistories,
             affiliations,

@@ -18,6 +18,10 @@ public interface VerificationService {
 
     VerificationDetailResponse detail(UUID caregiverId);
 
+    record IdentityImage(byte[] content, String contentType) {}
+
+    IdentityImage readIdentityImage(UUID caregiverId, UUID documentId, String side, long expires, String signature);
+
     VerificationCheckResponse recordCheck(UUID caregiverId, UUID adminId, RecordCheckRequest request);
 
     VerificationCheckResponse recordLicenseCheck(
