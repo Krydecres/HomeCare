@@ -142,6 +142,23 @@ class NotificationIntegrationTest {
                 .doesNotContain("private reason");
     }
 
+    @Test
+    void recurringBackupAndPrimaryDepartureNotifyOnlyBookingCustomer() {
+        UUID customer = UUID.randomUUID();
+        UUID booking = UUID.randomUUID();
+        event("dispatch.recurring-backup-proposed", """
+                {"customerAccountId":"%s","bookingId":"%s","backupCaregiverId":"%s"}
+                """.formatted(customer, booking, UUID.randomUUID()));
+        event("dispatch.recurring-primary-left", """
+                {"customerAccountId":"%s","bookingId":"%s","affectedShiftCount":2}
+                """.formatted(customer, booking));
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM notification.notifications WHERE account_id = ? AND notification_type IN ('RECURRING_BACKUP_PROPOSED', 'RECURRING_PRIMARY_LEFT')",
+                        Integer.class,
+                        customer))
+                .isEqualTo(2);
+    }
+
     private void event(String type, String payload) {
         String body = """
                 {"eventId":"%s","eventType":"%s","occurredAt":"%s","producer":"test","correlationId":null,

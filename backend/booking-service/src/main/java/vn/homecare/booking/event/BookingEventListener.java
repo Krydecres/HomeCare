@@ -88,6 +88,19 @@ public class BookingEventListener {
         });
     }
 
+    @RabbitListener(queues = BookingMessagingConfig.QUEUE_RECURRING_BACKUP_PROPOSED)
+    public void onRecurringBackupProposed(Message message) {
+        EventEnvelope<JsonNode> env = read(message);
+        idempotentConsumer.runOnce(env.eventId(), BookingMessagingConfig.QUEUE_RECURRING_BACKUP_PROPOSED, () -> {
+            UUID bookingId = uuidField(env.payload(), "bookingId");
+            UUID backupId = uuidField(env.payload(), "backupCaregiverId");
+            UUID backupAccountId = uuidField(env.payload(), "backupCaregiverAccountId");
+            if (bookingId != null && backupId != null && backupAccountId != null) {
+                bookingService.handleRecurringBackupProposed(bookingId, backupId, backupAccountId);
+            }
+        });
+    }
+
     @RabbitListener(queues = BookingMessagingConfig.QUEUE_DISPATCH_NO_MATCH)
     public void onDispatchNoMatch(Message message) {
         EventEnvelope<JsonNode> env = read(message);

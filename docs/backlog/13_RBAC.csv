@@ -25,3 +25,4 @@ Audit log,–,–,–,–,–,✔,–,–,–,Không ai xóa được
 "Broadcast, tạm ngưng khu vực",–,–,–,–,–,✔,–,–,–,
 Gọi API nội bộ giữa service,–,–,–,–,–,–,–,–,✔,Scope riêng theo service
 Chú thích,✔ = được phép; – = không; 'Của mình' = chỉ dữ liệu thuộc mình. Tên role = tên realm role trong Keycloak (Approved),,,,,,,,,
+Rời chuỗi ca định kỳ,–,–,–,Chỉ nhân viên chính báo trước ít nhất 7 ngày,–,–,–,–,–,API-SV09-014; test 403 cho vai trò khác

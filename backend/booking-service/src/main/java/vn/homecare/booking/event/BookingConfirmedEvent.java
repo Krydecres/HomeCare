@@ -16,6 +16,7 @@ public record BookingConfirmedEvent(
         Instant startTime,
         int shiftCount,
         UUID selectedCaregiverId,
+        boolean acceptBackupCaregiver,
         List<ConfirmedShiftPayload> shifts) {
 
     public record ConfirmedShiftPayload(

@@ -154,6 +154,7 @@ export type CreateBookingPayload = {
   prescriptionValidUntil?: string;
   customerAccountId?: string;
   nightRestAvailable?: boolean;
+  acceptBackupCaregiver?: boolean;
 };
 
 export type ShiftSummary = {

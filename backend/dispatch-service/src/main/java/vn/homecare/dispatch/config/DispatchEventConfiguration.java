@@ -12,6 +12,44 @@ import org.springframework.context.annotation.Configuration;
 @Configuration
 public class DispatchEventConfiguration {
     @Bean
+    Queue dispatchAssignedRecurringQueue() {
+        return QueueBuilder.durable("dispatch.dispatch.assigned")
+                .deadLetterExchange("")
+                .deadLetterRoutingKey("dispatch.dispatch.assigned.dlq")
+                .build();
+    }
+
+    @Bean
+    Queue dispatchAssignedRecurringDlq() {
+        return QueueBuilder.durable("dispatch.dispatch.assigned.dlq").build();
+    }
+
+    @Bean
+    Binding dispatchAssignedRecurringBinding(
+            @Qualifier("dispatchAssignedRecurringQueue") Queue queue, TopicExchange homecareEventsExchange) {
+        return BindingBuilder.bind(queue).to(homecareEventsExchange).with("dispatch.assigned");
+    }
+
+    @Bean
+    Queue dispatchNoMatchRecurringQueue() {
+        return QueueBuilder.durable("dispatch.dispatch.no-match")
+                .deadLetterExchange("")
+                .deadLetterRoutingKey("dispatch.dispatch.no-match.dlq")
+                .build();
+    }
+
+    @Bean
+    Queue dispatchNoMatchRecurringDlq() {
+        return QueueBuilder.durable("dispatch.dispatch.no-match.dlq").build();
+    }
+
+    @Bean
+    Binding dispatchNoMatchRecurringBinding(
+            @Qualifier("dispatchNoMatchRecurringQueue") Queue queue, TopicExchange homecareEventsExchange) {
+        return BindingBuilder.bind(queue).to(homecareEventsExchange).with("dispatch.no-match");
+    }
+
+    @Bean
     Queue dispatchBookingConfirmedQueue() {
         return QueueBuilder.durable("dispatch.booking.confirmed").build();
     }

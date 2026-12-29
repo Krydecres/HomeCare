@@ -275,6 +275,7 @@ public class NoMatchServiceImpl implements NoMatchService {
                 startTime,
                 shifts.size(),
                 booking.getSelectedCaregiverId(),
+                booking.isAcceptBackupCaregiver(),
                 payloads);
     }
 

@@ -7,6 +7,8 @@ package vn.homecare.notification.entity;
 public enum NotificationType {
     BOOKING_CREATED(false, false),
     BOOKING_MATCHED(false, false),
+    RECURRING_BACKUP_PROPOSED(false, false),
+    RECURRING_PRIMARY_LEFT(false, true),
     REPLACEMENT_SEARCH_STARTED(false, false),
     COMPENSATION_VOUCHER(false, false),
     REPLACEMENT_UNFILLED(false, true),

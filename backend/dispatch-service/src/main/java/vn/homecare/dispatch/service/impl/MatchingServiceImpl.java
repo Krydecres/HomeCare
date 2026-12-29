@@ -86,6 +86,16 @@ public class MatchingServiceImpl implements MatchingService {
     @Override
     @Transactional
     public DispatchRequestResponse createAndMatch(CreateDispatchRequest input) {
+        return create(input, true);
+    }
+
+    @Override
+    @Transactional
+    public DispatchRequestResponse createPending(CreateDispatchRequest input) {
+        return create(input, false);
+    }
+
+    private DispatchRequestResponse create(CreateDispatchRequest input, boolean startSearch) {
         var existing = dispatchRepository.findByShiftId(input.shiftId());
         if (existing.isPresent()) return toResponse(existing.get());
         if (!input.startAt().isBefore(input.endAt())
@@ -122,9 +132,22 @@ public class MatchingServiceImpl implements MatchingService {
         request.setRadiusKm(5);
         request.setSearchTier(1);
         request.setNextSearchAt(Instant.now());
+        if (!startSearch) request.setStatus(DispatchStatus.WAITING_PRIMARY);
         DispatchRequest saved = dispatchRepository.save(request);
-        runMatch(saved, input.requiredSkills(), input.requiresMedicalLicense());
+        if (startSearch) runMatch(saved, input.requiredSkills(), input.requiresMedicalLicense());
         return toResponse(dispatchRepository.findById(saved.getId()).orElse(saved));
+    }
+
+    @Override
+    @Transactional
+    public void activatePending(UUID bookingId) {
+        for (DispatchRequest request : dispatchRepository.findByBookingId(bookingId)) {
+            if (request.getStatus() != DispatchStatus.WAITING_PRIMARY) continue;
+            request.setStatus(DispatchStatus.SEARCHING);
+            request.setNextSearchAt(Instant.now());
+            dispatchRepository.save(request);
+            runMatch(request, List.of(request.getRequiredSkills()), request.isRequiresMedicalLicense());
+        }
     }
 
     private DispatchRequestResponse toResponse(DispatchRequest request) {
@@ -327,6 +350,48 @@ public class MatchingServiceImpl implements MatchingService {
 
     @Override
     @Transactional
+    public void blockCaregiverForBooking(UUID bookingId, UUID caregiverId, UUID backupCaregiverId) {
+        Instant now = Instant.now();
+        for (DispatchRequest request : dispatchRepository.findByBookingId(bookingId)) {
+            if (!request.getStartAt().isAfter(now)
+                    || request.getStatus() == DispatchStatus.CANCELLED
+                    || request.getStatus() == DispatchStatus.NO_MATCH
+                    || request.getStatus() == DispatchStatus.REPLACED) continue;
+            java.util.Set<UUID> blocked = new java.util.HashSet<>(List.of(request.getBlockedCaregiverIds()));
+            blocked.add(caregiverId);
+            request.setBlockedCaregiverIds(blocked.toArray(UUID[]::new));
+            dispatchRepository.save(request);
+            if (caregiverId.equals(request.getSelectedCaregiverId())) {
+                replace(request.getShiftId(), "PRIMARY_LEFT_RECURRING", backupCaregiverId);
+                continue;
+            }
+            boolean cancelledOffer = false;
+            for (var offer : offerRepository.findByDispatchRequestIdOrderByScoreDesc(request.getId())) {
+                if (!caregiverId.equals(offer.getCaregiverId())
+                        || offer.getStatus() != vn.homecare.dispatch.entity.OfferStatus.SENT) continue;
+                offer.setStatus(vn.homecare.dispatch.entity.OfferStatus.CANCELLED);
+                offer.setRespondedAt(now);
+                offerRepository.save(offer);
+                cancelledOffer = true;
+            }
+            if (cancelledOffer
+                    && request.getStatus() == DispatchStatus.OFFERED
+                    && offerRepository.findByDispatchRequestIdOrderByScoreDesc(request.getId()).stream()
+                            .noneMatch(offer -> offer.getStatus() == vn.homecare.dispatch.entity.OfferStatus.SENT)) {
+                request.setStatus(DispatchStatus.SEARCHING);
+                dispatchRepository.save(request);
+                runMatch(
+                        request,
+                        List.of(request.getRequiredSkills()),
+                        request.isRequiresMedicalLicense(),
+                        java.util.Set.of(caregiverId),
+                        backupCaregiverId);
+            }
+        }
+    }
+
+    @Override
+    @Transactional
     public void cancelBooking(UUID bookingId) {
         for (DispatchRequest request : dispatchRepository.findByBookingId(bookingId)) {
             request.setStatus(DispatchStatus.CANCELLED);
@@ -349,7 +414,12 @@ public class MatchingServiceImpl implements MatchingService {
         Instant now = Instant.now();
         dispatchRepository
                 .findByStatusInAndSearchDeadlineAtLessThanEqual(
-                        List.of(DispatchStatus.SEARCHING, DispatchStatus.OFFERED, DispatchStatus.MANUAL), now)
+                        List.of(
+                                DispatchStatus.SEARCHING,
+                                DispatchStatus.OFFERED,
+                                DispatchStatus.MANUAL,
+                                DispatchStatus.WAITING_PRIMARY),
+                        now)
                 .forEach(this::closeExpiredSearch);
         for (var offer :
                 offerRepository.findByStatusAndExpiresAtBefore(vn.homecare.dispatch.entity.OfferStatus.SENT, now)) {
@@ -387,7 +457,8 @@ public class MatchingServiceImpl implements MatchingService {
             UUID backupCaregiverId) {
         if (request.getStatus() == DispatchStatus.ASSIGNED
                 || request.getStatus() == DispatchStatus.CANCELLED
-                || request.getStatus() == DispatchStatus.MANUAL) return;
+                || request.getStatus() == DispatchStatus.MANUAL
+                || request.getStatus() == DispatchStatus.WAITING_PRIMARY) return;
         if (request.getSearchDeadlineAt() != null
                 && !request.getSearchDeadlineAt().isAfter(Instant.now())) {
             closeExpiredSearch(request);
@@ -427,8 +498,10 @@ public class MatchingServiceImpl implements MatchingService {
         String minimumLevel = requirement.minimumLevel();
         List<CandidateResponse> candidates = List.of();
         int radius = Math.min(request.getRadiusKm(), 20);
+        UUID primaryCaregiverId = dispatchRepository
+                .findPrimaryByBookingId(request.getBookingId())
+                .orElse(null);
         candidates = search(request, radius, skills, medicalRequired, probationAllowed, minimumLevel).stream()
-                .limit(request.getSearchTier() <= 3 ? 5 : 100)
                 .filter(c -> !excludedCaregivers.contains(c.caregiverId()))
                 .filter(c -> !offerRepository
                         .findByDispatchRequestIdAndCaregiverId(request.getId(), c.caregiverId())
@@ -437,7 +510,10 @@ public class MatchingServiceImpl implements MatchingService {
                                                 || o.getStatus() == vn.homecare.dispatch.entity.OfferStatus.EXPIRED)
                                         && (request.getSearchTier() < 5 || o.getIncentiveVnd() > 0))
                         .isPresent())
-                .sorted(java.util.Comparator.comparing(c -> !c.caregiverId().equals(backupCaregiverId)))
+                .sorted(java.util.Comparator.comparing(
+                                (CandidateResponse c) -> !c.caregiverId().equals(primaryCaregiverId))
+                        .thenComparing(c -> !c.caregiverId().equals(backupCaregiverId)))
+                .limit(request.getSearchTier() <= 3 ? 5 : 100)
                 .toList();
         if (candidates.isEmpty()) {
             request.setAttempt(request.getAttempt() + 1);
