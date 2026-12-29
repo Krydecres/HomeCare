@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -627,6 +628,66 @@ class BookingServiceImplTest {
         verify(outbox).record(eq("Booking"), eq(shiftId), eq("shift.completed"), payloadCaptor.capture());
         assertThat(payloadCaptor.getValue().get("caregiverId")).isEqualTo(caregiverProfileId);
         assertThat(payloadCaptor.getValue().get("caregiverAccountId")).isEqualTo(caregiverAccountId);
+    }
+
+    @Test
+    void noMatchInRecurringBookingRefundsOnlyAffectedShiftAndKeepsSeries() {
+        UUID bookingId = UUID.randomUUID();
+        UUID missedShiftId = UUID.randomUUID();
+        Booking booking = new Booking(
+                bookingId,
+                "BK-SERIES",
+                customerId,
+                recipientId,
+                serviceId,
+                BookingType.RECURRING,
+                2,
+                null,
+                "[]",
+                500_000L,
+                null,
+                "GL-QNN",
+                "Phường Quy Nhơn Nam",
+                null,
+                BookingChannel.WEB,
+                null,
+                false,
+                null,
+                customerId);
+        booking.transitionTo(BookingStatus.SEARCHING, customerId);
+        Shift missed = new Shift(
+                missedShiftId,
+                bookingId,
+                "SH-MISSED",
+                NOW.plusSeconds(86400),
+                NOW.plusSeconds(90000),
+                250_000L,
+                null,
+                customerId);
+        Shift next = new Shift(
+                UUID.randomUUID(),
+                bookingId,
+                "SH-NEXT",
+                NOW.plusSeconds(172800),
+                NOW.plusSeconds(176400),
+                250_000L,
+                null,
+                customerId);
+        when(shiftRepository.findById(missedShiftId)).thenReturn(Optional.of(missed));
+        when(bookingRepository.findById(bookingId)).thenReturn(Optional.of(booking));
+        when(shiftRepository.findByBookingIdOrderByStartAtAsc(bookingId)).thenReturn(List.of(missed, next));
+
+        service.handleDispatchNoMatch(bookingId, missedShiftId);
+        service.handleDispatchNoMatch(bookingId, missedShiftId);
+
+        assertThat(missed.getStatus()).isEqualTo(vn.homecare.booking.entity.ShiftStatus.CANCELLED);
+        assertThat(next.getStatus()).isEqualTo(vn.homecare.booking.entity.ShiftStatus.SCHEDULED);
+        assertThat(booking.getStatus()).isEqualTo(BookingStatus.SEARCHING);
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<Map<String, Object>> payload = ArgumentCaptor.forClass(Map.class);
+        verify(outbox, times(1)).record(eq("Shift"), eq(missedShiftId), eq("booking.no-match"), payload.capture());
+        assertThat(payload.getValue().get("shiftPriceVnd")).isEqualTo(250_000L);
+        assertThat(payload.getValue().get("customerAccountId")).isEqualTo(customerId);
     }
 
     @Test

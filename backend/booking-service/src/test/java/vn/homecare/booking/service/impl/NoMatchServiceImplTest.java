@@ -36,6 +36,7 @@ import vn.homecare.booking.mapper.ShiftMapperImpl;
 import vn.homecare.booking.repository.BookingRepository;
 import vn.homecare.booking.repository.BookingStatusHistoryRepository;
 import vn.homecare.booking.repository.ShiftRepository;
+import vn.homecare.booking.service.DispatchAvailabilityService;
 import vn.homecare.booking.service.WaitlistService;
 import vn.homecare.common.audit.AuditEventRecorder;
 import vn.homecare.common.exception.BusinessException;
@@ -59,6 +60,9 @@ class NoMatchServiceImplTest {
     WaitlistService waitlistService;
 
     @Mock
+    DispatchAvailabilityService dispatchAvailabilityService;
+
+    @Mock
     OutboxEventRecorder outbox;
 
     @Mock
@@ -73,6 +77,7 @@ class NoMatchServiceImplTest {
                 shiftRepository,
                 historyRepository,
                 waitlistService,
+                dispatchAvailabilityService,
                 new BookingMapperImpl(),
                 new ShiftMapperImpl(),
                 outbox,
@@ -99,6 +104,8 @@ class NoMatchServiceImplTest {
 
         when(bookingRepository.findById(bookingId)).thenReturn(Optional.of(booking));
         when(shiftRepository.findByBookingIdOrderByStartAtAsc(bookingId)).thenReturn(List.of(shift));
+        when(dispatchAvailabilityService.availableCount(eq(shift.getId()), any(), any()))
+                .thenReturn(2);
 
         NoMatchOptionsResponse options = service.getNoMatchOptions(jwt, bookingId);
         assertThat(options.alternatives()).hasSize(3);
@@ -131,6 +138,30 @@ class NoMatchServiceImplTest {
                         NOW));
         WaitlistEntryResponse waitlist = service.joinBookingWaitlist(jwt, bookingId);
         assertThat(waitlist.status()).isEqualTo("WAITING");
+    }
+
+    @Test
+    void noMatchOptionsDoNotInventAvailableCaregivers() {
+        UUID customerId = UUID.randomUUID();
+        UUID bookingId = UUID.randomUUID();
+        Booking booking = sampleBooking(bookingId, customerId, BookingStatus.NO_MATCH);
+        Shift missed = new Shift(
+                UUID.randomUUID(),
+                bookingId,
+                "SH-MISSED",
+                NOW.plus(4, ChronoUnit.HOURS),
+                NOW.plus(8, ChronoUnit.HOURS),
+                400_000L,
+                null,
+                customerId);
+        missed.cancel("SYSTEM", "NO_MATCH", null);
+        when(bookingRepository.findById(bookingId)).thenReturn(Optional.of(booking));
+        when(shiftRepository.findByBookingIdOrderByStartAtAsc(bookingId)).thenReturn(List.of(missed));
+
+        NoMatchOptionsResponse options = service.getNoMatchOptions(customerJwt(customerId), bookingId);
+
+        assertThat(options.alternatives()).isEmpty();
+        assertThat(options.canJoinWaitlist()).isTrue();
     }
 
     @Test

@@ -55,6 +55,12 @@ class NotificationUnitTest {
         assertThat(NotificationType.REPLACEMENT_UNFILLED.critical()).isTrue();
     }
 
+    @Test
+    void noMatchNotifiesCustomerByPushAndSms() {
+        assertThat(NotificationMessagingConfig.EVENTS).contains("booking.no-match");
+        assertThat(NotificationType.BOOKING_NO_MATCH.critical()).isTrue();
+    }
+
     private final MessageMaskingServiceImpl masking = new MessageMaskingServiceImpl();
 
     @Test

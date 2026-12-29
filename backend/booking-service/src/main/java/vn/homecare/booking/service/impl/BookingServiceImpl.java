@@ -625,10 +625,13 @@ public class BookingServiceImpl implements BookingService {
     public void handleDispatchNoMatch(UUID bookingId, UUID shiftId) {
         Instant now = Instant.now(clock);
         UUID resolvedBookingId = bookingId;
+        Shift unmatchedShift = null;
         if (shiftId != null) {
             Shift shift = shiftRepository.findById(shiftId).orElse(null);
             if (shift != null) {
+                if (shift.getStatus() == ShiftStatus.CANCELLED || shift.getStatus() == ShiftStatus.COMPLETED) return;
                 resolvedBookingId = shift.getBookingId();
+                unmatchedShift = shift;
                 String from = shift.getStatus().name();
                 shift.cancel("SYSTEM", "NO_MATCH", null);
                 shiftRepository.save(shift);
@@ -648,6 +651,19 @@ public class BookingServiceImpl implements BookingService {
         Booking booking = bookingRepository.findById(resolvedBookingId).orElse(null);
         if (booking == null) {
             return;
+        }
+        if (unmatchedShift != null) {
+            outbox.record(
+                    "Shift",
+                    unmatchedShift.getId(),
+                    "booking.no-match",
+                    Map.of(
+                            "bookingId", booking.getId(),
+                            "shiftId", unmatchedShift.getId(),
+                            "customerAccountId", booking.getCustomerId(),
+                            "bookingCode", booking.getBookingCode(),
+                            "shiftPriceVnd", unmatchedShift.getPriceVnd(),
+                            "startTime", unmatchedShift.getStartAt()));
         }
         boolean anyActiveShift = shiftRepository.findByBookingIdOrderByStartAtAsc(resolvedBookingId).stream()
                 .anyMatch(s -> !INACTIVE_SHIFT_STATUSES.contains(s.getStatus()));

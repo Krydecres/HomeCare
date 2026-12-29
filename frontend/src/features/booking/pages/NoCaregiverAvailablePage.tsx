@@ -1,6 +1,6 @@
 // WF-C-16 Không có nhân viên / danh sách chờ
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useParams } from 'react-router';
+import { useNavigate, useParams } from 'react-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { caregiverApi } from '@/features/caregiver-profile/api/caregiverApi';
@@ -11,6 +11,7 @@ import { HcCheckbox } from '@/shared/ui/inputs/HcCheckbox';
 import { HcErrorState } from '@/shared/ui/states/HcErrorState';
 import { HcLoading } from '@/shared/ui/states/HcLoading';
 import { AppFormatters } from '@/shared/theme/AppFormatters';
+import type { QuoteResponse } from '@/shared/api/c5Client';
 
 type AlternativeSlot = { id: string; startAt: string; endAt: string; availableCount: number };
 type NoMatchOptions = {
@@ -23,6 +24,7 @@ type NoMatchOptions = {
 export function NoCaregiverAvailablePage() {
   const { t } = useTranslation();
   const { bookingId = '' } = useParams();
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [acceptNewCaregivers, setAcceptNewCaregivers] = useState(false);
   const [relaxGenderPreference, setRelaxGenderPreference] = useState(false);
@@ -36,9 +38,13 @@ export function NoCaregiverAvailablePage() {
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['booking', bookingId, 'no-match-options'] }),
   });
   const selectSlot = useMutation({
-    mutationFn: (slotId: string) =>
-      caregiverApi.post(`/api/v1/bookings/${bookingId}/alternative-slots/${slotId}/select`, {}),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['booking', bookingId, 'no-match-options'] }),
+    mutationFn: (slot: AlternativeSlot) =>
+      caregiverApi.post<QuoteResponse>(`/api/v1/bookings/${bookingId}/rebook`, {
+        startAt: slot.startAt,
+        endAt: slot.endAt,
+        keepSameCaregiver: false,
+      }),
+    onSuccess: (quote) => navigate('/customer/bookings/quote', { state: { quote } }),
   });
   const relaxedSearch = useMutation({
     mutationFn: () =>
@@ -86,7 +92,7 @@ export function NoCaregiverAvailablePage() {
                 {AppFormatters.dateTime(slot.startAt)} ·{' '}
                 {t('caregiver.availableCaregivers', { count: slot.availableCount })}
               </span>
-              <HcSecondaryButton disabled={selectSlot.isPending} onClick={() => selectSlot.mutate(slot.id)}>
+              <HcSecondaryButton disabled={selectSlot.isPending} onClick={() => selectSlot.mutate(slot)}>
                 {t('caregiver.selectAlternative')}
               </HcSecondaryButton>
             </div>

@@ -32,6 +32,7 @@ import vn.homecare.booking.repository.BookingRepository;
 import vn.homecare.booking.repository.BookingStatusHistoryRepository;
 import vn.homecare.booking.repository.ShiftRepository;
 import vn.homecare.booking.security.BookingActor;
+import vn.homecare.booking.service.DispatchAvailabilityService;
 import vn.homecare.booking.service.NoMatchService;
 import vn.homecare.booking.service.WaitlistService;
 import vn.homecare.common.audit.AuditEventRecorder;
@@ -50,6 +51,7 @@ public class NoMatchServiceImpl implements NoMatchService {
     private final ShiftRepository shiftRepository;
     private final BookingStatusHistoryRepository historyRepository;
     private final WaitlistService waitlistService;
+    private final DispatchAvailabilityService dispatchAvailabilityService;
     private final BookingMapper bookingMapper;
     private final ShiftMapper shiftMapper;
     private final OutboxEventRecorder outbox;
@@ -61,6 +63,7 @@ public class NoMatchServiceImpl implements NoMatchService {
             ShiftRepository shiftRepository,
             BookingStatusHistoryRepository historyRepository,
             WaitlistService waitlistService,
+            DispatchAvailabilityService dispatchAvailabilityService,
             BookingMapper bookingMapper,
             ShiftMapper shiftMapper,
             OutboxEventRecorder outbox,
@@ -70,6 +73,7 @@ public class NoMatchServiceImpl implements NoMatchService {
         this.shiftRepository = shiftRepository;
         this.historyRepository = historyRepository;
         this.waitlistService = waitlistService;
+        this.dispatchAvailabilityService = dispatchAvailabilityService;
         this.bookingMapper = bookingMapper;
         this.shiftMapper = shiftMapper;
         this.outbox = outbox;
@@ -82,18 +86,27 @@ public class NoMatchServiceImpl implements NoMatchService {
     public NoMatchOptionsResponse getNoMatchOptions(Jwt jwt, UUID bookingId) {
         Booking booking = requireAccessibleBooking(jwt, bookingId);
         List<Shift> shifts = shiftRepository.findByBookingIdOrderByStartAtAsc(bookingId);
+        Shift missedShift = shifts.stream()
+                .filter(s -> "NO_MATCH".equals(s.getCancelReason()))
+                .findFirst()
+                .orElse(shifts.isEmpty() ? null : shifts.getFirst());
         Instant now = Instant.now(clock);
-        Instant baseStart = shifts.isEmpty()
-                ? now.plus(4, ChronoUnit.HOURS)
-                : shifts.getFirst().getStartAt();
-        Instant baseEnd = shifts.isEmpty()
-                ? now.plus(8, ChronoUnit.HOURS)
-                : shifts.getFirst().getEndAt();
-
-        List<AlternativeSlotResponse> alternatives = List.of(
-                buildAlternative(bookingId, baseStart, baseEnd, ALTERNATIVE_HOUR_OFFSETS.get(0), 3),
-                buildAlternative(bookingId, baseStart, baseEnd, ALTERNATIVE_HOUR_OFFSETS.get(1), 2),
-                buildAlternative(bookingId, baseStart, baseEnd, ALTERNATIVE_HOUR_OFFSETS.get(2), 4));
+        List<AlternativeSlotResponse> alternatives = missedShift == null
+                ? List.of()
+                : ALTERNATIVE_HOUR_OFFSETS.stream()
+                        .filter(hours -> missedShift
+                                .getStartAt()
+                                .plus(hours, ChronoUnit.HOURS)
+                                .isAfter(now))
+                        .map(hours -> {
+                            Instant from = missedShift.getStartAt().plus(hours, ChronoUnit.HOURS);
+                            Instant to = missedShift.getEndAt().plus(hours, ChronoUnit.HOURS);
+                            int count = dispatchAvailabilityService.availableCount(missedShift.getId(), from, to);
+                            return buildAlternative(
+                                    bookingId, missedShift.getStartAt(), missedShift.getEndAt(), hours, count);
+                        })
+                        .filter(slot -> slot.availableCount() > 0)
+                        .toList();
         boolean canJoinWaitlist =
                 booking.getStatus() != BookingStatus.CANCELLED && booking.getStatus() != BookingStatus.COMPLETED;
         String hint = "Khu vực " + booking.getWardCode() + " · Có thể chọn giờ thay thế hoặc nới tiêu chí tìm kiếm";
@@ -129,6 +142,12 @@ public class NoMatchServiceImpl implements NoMatchService {
         Instant oldEnd = primary.getEndAt();
         Instant newStart = oldStart.plus(offsetHours, ChronoUnit.HOURS);
         Instant newEnd = oldEnd.plus(offsetHours, ChronoUnit.HOURS);
+        if (dispatchAvailabilityService.availableCount(primary.getId(), newStart, newEnd) == 0) {
+            throw new BusinessException(
+                    HttpStatus.UNPROCESSABLE_CONTENT,
+                    "ALTERNATIVE_SLOT_UNAVAILABLE",
+                    "Khung giờ này hiện không còn nhân viên phù hợp.");
+        }
         UUID actorId = BookingActor.accountId(jwt);
         Instant now = Instant.now(clock);
         primary.reschedule(newStart, newEnd, primary.getPriceVnd(), null, null, actorId);

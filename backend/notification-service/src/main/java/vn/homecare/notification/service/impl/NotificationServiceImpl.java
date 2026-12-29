@@ -246,6 +246,7 @@ public class NotificationServiceImpl implements NotificationService {
                 send(customer, NotificationType.REPLACEMENT_SEARCH_STARTED, vars, bookingLink, eventId);
             case "booking.replacement-unfilled" ->
                 send(customer, NotificationType.REPLACEMENT_UNFILLED, vars, bookingLink, eventId);
+            case "booking.no-match" -> send(customer, NotificationType.BOOKING_NO_MATCH, vars, bookingLink, eventId);
             case "catalog.compensation-voucher-issued" -> {
                 vars.put("voucherCode", text(p, "code", ""));
                 vars.put(

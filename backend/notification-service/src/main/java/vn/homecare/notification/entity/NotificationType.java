@@ -10,6 +10,7 @@ public enum NotificationType {
     REPLACEMENT_SEARCH_STARTED(false, false),
     COMPENSATION_VOUCHER(false, false),
     REPLACEMENT_UNFILLED(false, true),
+    BOOKING_NO_MATCH(false, true),
     BOOKING_CANCELLED(false, false),
     SHIFT_OFFER(false, true),
     MANUAL_DISPATCH(false, false),

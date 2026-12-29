@@ -75,19 +75,26 @@ class PaymentEventListenerTest {
                     return true;
                 })
                 .when(idempotent)
-                .runOnce(any(), eq(PaymentMessagingConfig.QUEUE_DISPATCH_NO_MATCH), any());
+                .runOnce(any(), eq(PaymentMessagingConfig.QUEUE_REPLACEMENT_UNFILLED), any());
+
+        listener.onReplacementUnfilled(
+                message("booking.replacement-unfilled", Map.of("bookingId", bookingId, "shiftPriceVnd", 250_000L)));
+        verify(refunds).processAutoRefundForBooking(eq(bookingId), eq(250_000L), any());
+    }
+
+    @Test
+    void initialNoMatchRefundsOnlyTheUnfilledShift() {
+        UUID bookingId = UUID.randomUUID();
         doAnswer(invocation -> {
                     ((Runnable) invocation.getArgument(2)).run();
                     return true;
                 })
                 .when(idempotent)
-                .runOnce(any(), eq(PaymentMessagingConfig.QUEUE_REPLACEMENT_UNFILLED), any());
+                .runOnce(any(), eq(PaymentMessagingConfig.QUEUE_BOOKING_NO_MATCH), any());
 
-        listener.onDispatchNoMatch(
-                message("dispatch.no-match", Map.of("bookingId", bookingId, "replacementRequested", true)));
-        verifyNoInteractions(refunds);
-        listener.onReplacementUnfilled(
-                message("booking.replacement-unfilled", Map.of("bookingId", bookingId, "shiftPriceVnd", 250_000L)));
+        listener.onBookingNoMatch(
+                message("booking.no-match", Map.of("bookingId", bookingId, "shiftPriceVnd", 250_000L)));
+
         verify(refunds).processAutoRefundForBooking(eq(bookingId), eq(250_000L), any());
     }
 

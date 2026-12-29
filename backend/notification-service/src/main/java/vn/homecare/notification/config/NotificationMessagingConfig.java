@@ -27,6 +27,7 @@ public class NotificationMessagingConfig {
             "care-recipient.created",
             "booking.created",
             "booking.cancelled",
+            "booking.no-match",
             "dispatch.assigned",
             "shift.caregiver-cancelled",
             "shift.replacement-started",

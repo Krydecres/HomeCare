@@ -21,6 +21,9 @@ public interface DispatchRequestRepository extends JpaRepository<DispatchRequest
 
     List<DispatchRequest> findByStatusOrderByStartAtAsc(DispatchStatus status);
 
+    List<DispatchRequest> findByStatusInAndSearchDeadlineAtLessThanEqual(
+            List<DispatchStatus> statuses, java.time.Instant deadline);
+
     List<DispatchRequest> findByStatusAndNextSearchAtLessThanEqualOrderByStartAtAsc(
             DispatchStatus status, java.time.Instant now);
 }

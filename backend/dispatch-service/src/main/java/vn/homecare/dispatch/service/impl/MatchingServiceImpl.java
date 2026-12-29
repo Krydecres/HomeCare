@@ -151,6 +151,52 @@ public class MatchingServiceImpl implements MatchingService {
 
     @Override
     @Transactional(readOnly = true)
+    public int countAvailable(UUID shiftId, Instant startAt, Instant endAt) {
+        if (startAt == null || endAt == null || !endAt.isAfter(startAt)) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "INVALID_TIME_RANGE", "Khung giờ không hợp lệ.");
+        }
+        DispatchRequest request =
+                dispatchRepository.findByShiftId(shiftId).orElseThrow(() -> notFound("DISPATCH_REQUEST_NOT_FOUND"));
+        ServiceRequirementResponse requirement = catalogClient.getRequirements(request.getServiceId());
+        if (requirement == null) {
+            throw new BusinessException(
+                    HttpStatus.SERVICE_UNAVAILABLE,
+                    "SERVICE_REQUIREMENTS_UNAVAILABLE",
+                    "Chưa lấy được yêu cầu chuyên môn.");
+        }
+        if (Duration.between(startAt, endAt).getSeconds() > requirement.maxShiftHours() * 3600L) return 0;
+        List<String> skills = new java.util.ArrayList<>();
+        if (requirement.requiredSkills() != null) skills.addAll(requirement.requiredSkills());
+        skills.addAll(List.of(request.getRequiredSkills()));
+        boolean probationAllowed = requirement.probationAllowed()
+                && request.isCustomerAcceptsNewCaregivers()
+                && !request.isLivesAlone()
+                && !request.isHighDependency()
+                && !request.isUrgent();
+        CandidateSearchRequest query = new CandidateSearchRequest(
+                shiftId,
+                request.getServiceId(),
+                request.getServiceCode(),
+                startAt,
+                endAt,
+                request.getLatitude(),
+                request.getLongitude(),
+                20,
+                request.isUrgent(),
+                skills,
+                request.isRequiresMedicalLicense() || requirement.medicalLicenseRequired(),
+                probationAllowed,
+                requirement.minimumLevel(),
+                request.getPartnerOrgId(),
+                100,
+                List.of(request.getBlockedCaregiverIds()));
+        return (int) caregiverClient.search(query).stream()
+                .filter(candidate -> workLimitService.isEligible(candidate.caregiverId(), startAt, endAt))
+                .count();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public List<CandidateAssessmentResponse> assessCandidates(UUID shiftId) {
         DispatchRequest request =
                 dispatchRepository.findByShiftId(shiftId).orElseThrow(() -> notFound("DISPATCH_REQUEST_NOT_FOUND"));
@@ -227,8 +273,12 @@ public class MatchingServiceImpl implements MatchingService {
         if (request.getStatus() == DispatchStatus.ASSIGNED
                 || request.getStatus() == DispatchStatus.CANCELLED
                 || request.getStatus() == DispatchStatus.NO_MATCH) return;
+        if (request.getSearchDeadlineAt() != null
+                && !request.getSearchDeadlineAt().isAfter(Instant.now())) {
+            closeExpiredSearch(request);
+            return;
+        }
         if (request.getStatus() == DispatchStatus.MANUAL) {
-            if (!request.getSearchDeadlineAt().isAfter(Instant.now())) finishNoMatch(request);
             return;
         }
         if (request.getNextSearchAt() != null && request.getNextSearchAt().isAfter(Instant.now())) return;
@@ -297,6 +347,10 @@ public class MatchingServiceImpl implements MatchingService {
     @Transactional
     public void expireOffersAndRetrySearching() {
         Instant now = Instant.now();
+        dispatchRepository
+                .findByStatusInAndSearchDeadlineAtLessThanEqual(
+                        List.of(DispatchStatus.SEARCHING, DispatchStatus.OFFERED, DispatchStatus.MANUAL), now)
+                .forEach(this::closeExpiredSearch);
         for (var offer :
                 offerRepository.findByStatusAndExpiresAtBefore(vn.homecare.dispatch.entity.OfferStatus.SENT, now)) {
             offer.setStatus(vn.homecare.dispatch.entity.OfferStatus.EXPIRED);
@@ -305,7 +359,7 @@ public class MatchingServiceImpl implements MatchingService {
             dispatchRepository.findById(offer.getDispatchRequestId()).ifPresent(request -> {
                 boolean open = offerRepository.findByDispatchRequestIdOrderByScoreDesc(request.getId()).stream()
                         .anyMatch(item -> item.getStatus() == vn.homecare.dispatch.entity.OfferStatus.SENT);
-                if (!open && request.getStatus() != DispatchStatus.ASSIGNED) {
+                if (!open && request.getStatus() == DispatchStatus.OFFERED) {
                     workLimitService.release(request.getShiftId());
                     request.setStatus(DispatchStatus.SEARCHING);
                     request.setNextSearchAt(now);
@@ -334,6 +388,11 @@ public class MatchingServiceImpl implements MatchingService {
         if (request.getStatus() == DispatchStatus.ASSIGNED
                 || request.getStatus() == DispatchStatus.CANCELLED
                 || request.getStatus() == DispatchStatus.MANUAL) return;
+        if (request.getSearchDeadlineAt() != null
+                && !request.getSearchDeadlineAt().isAfter(Instant.now())) {
+            closeExpiredSearch(request);
+            return;
+        }
         ServiceRequirementResponse requirement;
         try {
             requirement = catalogClient.getRequirements(request.getServiceId());
@@ -467,6 +526,21 @@ public class MatchingServiceImpl implements MatchingService {
             noMatch.put("previousCaregiverId", request.getReplacementCaregiverId());
         outbox.record("DispatchRequest", request.getId(), "dispatch.no-match", noMatch);
         audit.record("DISPATCH_NO_MATCH", "DispatchRequest", request.getId(), "No eligible candidates");
+    }
+
+    private void closeExpiredSearch(DispatchRequest request) {
+        if (request.getStatus() == DispatchStatus.NO_MATCH
+                || request.getStatus() == DispatchStatus.ASSIGNED
+                || request.getStatus() == DispatchStatus.CANCELLED) return;
+        offerRepository.findByDispatchRequestIdOrderByScoreDesc(request.getId()).stream()
+                .filter(offer -> offer.getStatus() == vn.homecare.dispatch.entity.OfferStatus.SENT)
+                .forEach(offer -> {
+                    offer.setStatus(vn.homecare.dispatch.entity.OfferStatus.CANCELLED);
+                    offer.setRespondedAt(Instant.now());
+                    offerRepository.save(offer);
+                });
+        workLimitService.release(request.getShiftId());
+        finishNoMatch(request);
     }
 
     private List<CandidateResponse> search(
