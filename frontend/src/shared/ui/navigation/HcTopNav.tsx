@@ -37,7 +37,10 @@ export function HcTopNav({ role, modeLabel, items, actions }: HcTopNavProps) {
             </span>
           )}
         </div>
-        <nav aria-label={t('app.mainNavigation')} className="hidden min-w-0 flex-1 items-center gap-hc-xs overflow-x-auto md:flex">
+        <nav
+          aria-label={t('app.mainNavigation')}
+          className="hidden min-w-0 flex-1 items-center gap-hc-xs overflow-x-auto md:flex"
+        >
           {items.map((item) => (
             <NavLink key={item.to} to={item.to} end={item.end} className={linkClass}>
               {item.label}
