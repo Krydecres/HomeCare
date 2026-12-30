@@ -27,3 +27,7 @@
 - `11_Naming_Registry`: thêm NM-0472 `IdentityImageCipher`, NM-0473 `IdentityImageResponse`. Bản CSV đã cập nhật.
 - `15_Change_Log!G87:H87` CL-0090: ghi thêm ảnh CCCD/selfie được mã hóa AES-256-GCM trước khi lưu Garage, Admin xem qua API có chữ ký và phân quyền; trạng thái `Done; PR #58 merged 495304c; CI 10/10`.
 - `04_Backlog!V23:AB23` US-03-002 đã chuyển `Done` (TV4, ngày cập nhật 2026-12-30), ghi PR #58 và CI 10/10.
+
+## Chờ đưa lên Sheet (2026-12-30, CI)
+
+- `15_Change_Log`: thêm CL-0091 (nội dung ở `15_Change_Log.csv`).

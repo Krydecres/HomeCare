@@ -1,11 +1,23 @@
-# OWASP Dependency-Check & dependency vulnerability audit (US-15-005).
+# OWASP Dependency-Check for backend libraries (US-15-005).
+# Scans only when a pom.xml (or this file) changes, plus every Monday to catch newly published CVEs.
 name: owasp-dependency-check
 on:
   pull_request:
+    paths:
+      - "backend/**/pom.xml"
+      - ".github/workflows/owasp.yml"
   push:
     branches: [main]
+    paths:
+      - "backend/**/pom.xml"
+      - ".github/workflows/owasp.yml"
   schedule:
     - cron: "0 3 * * 1"
+  workflow_dispatch:
+
+concurrency:
+  group: owasp-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   owasp-backend:
@@ -17,11 +29,13 @@ jobs:
           distribution: temurin
           java-version: "25"
           cache: maven
-      - name: Cache OWASP Dependency-Check NVD data
-        uses: actions/cache@v4
+      # Caches are immutable: use a new key per run and restore the most recent one by prefix.
+      - name: Restore NVD data
+        uses: actions/cache/restore@v4
         with:
           path: ~/.m2/repository/org/owasp/dependency-check-data
-          key: ${{ runner.os }}-owasp-nvd-v2
+          key: ${{ runner.os }}-owasp-nvd-v3-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ${{ runner.os }}-owasp-nvd-v3-
       - name: OWASP Dependency-Check (Maven)
         working-directory: backend
         env:
@@ -31,8 +45,15 @@ jobs:
             sh mvnw -B -ntp org.owasp:dependency-check-maven:check -DnvdApiKey="$NVD_API_KEY" -DfailBuildOnCVSS=7
           else
             # Public NVD rate limits unauthenticated CI runners; run non-blocking until NVD_API_KEY secret is set.
-            sh mvnw -B -ntp org.owasp:dependency-check-maven:check -DnvdApiDelay=8000 -DfailBuildOnCVSS=7 || true
+            sh mvnw -B -ntp org.owasp:dependency-check-maven:check -DnvdApiDelay=8000 -DfailBuildOnCVSS=7 \
+              || echo "::warning title=OWASP scan failed::NVD_API_KEY is not set and the scan did not pass. Read the log of this step."
           fi
+      - name: Save NVD data
+        if: ${{ !cancelled() }}
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.m2/repository/org/owasp/dependency-check-data
+          key: ${{ runner.os }}-owasp-nvd-v3-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Upload OWASP Dependency-Check report
         if: always()
         uses: actions/upload-artifact@v4
@@ -40,22 +61,3 @@ jobs:
           name: owasp-dependency-check-report
           path: backend/**/target/dependency-check-report.*
           if-no-files-found: ignore
-
-  frontend-audit:
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: frontend
-    steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 10.34.9
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "24"
-          cache: pnpm
-          cache-dependency-path: frontend/pnpm-lock.yaml
-      - run: pnpm install --frozen-lockfile
-      - name: Frontend dependency audit (high/critical)
-        run: pnpm audit --audit-level=high || true
