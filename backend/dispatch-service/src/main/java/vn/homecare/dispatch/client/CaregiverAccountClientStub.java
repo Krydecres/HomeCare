@@ -11,4 +11,9 @@ public class CaregiverAccountClientStub implements CaregiverAccountClient {
     public UUID getCaregiverId(UUID accountId) {
         return accountId;
     }
+
+    @Override
+    public boolean canReceive(UUID accountId) {
+        return true;
+    }
 }

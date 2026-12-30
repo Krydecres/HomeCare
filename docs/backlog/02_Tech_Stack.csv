@@ -36,7 +36,7 @@ Quan sát,Spring Boot Actuator + Micrometer Tracing + Zipkin; Prometheus + Grafa
 Test,JUnit (theo Boot) + Mockito + AssertJ,theo Boot,Free,Unit test,Tất cả,Approved,
 Test,"Testcontainers (PostgreSQL/PostGIS, RabbitMQ, Redis, Keycloak)",bản mới nhất,Free,Integration test gần thật,Tất cả,Approved,
 Test,ArchUnit,1.x,Free,Tự động chặn code sai kiến trúc (R-02→R-07) – công cụ cưỡng chế quy tắc cho AI,Tất cả,Approved,
-Chất lượng / bảo mật,"GitHub Dependabot + CodeQL + OWASP Dependency-Check, Spotless (format)",-,Free (repo public hoặc GitHub Education),Cảnh báo thư viện có lỗ hổng,Repo,Approved,
+Chất lượng / bảo mật,"GitHub Dependabot + CodeQL, Spotless (format)",-,Free (repo public hoặc GitHub Education),Cảnh báo thư viện có lỗ hổng,Repo,Approved,
 DevOps,Docker + Docker Compose,-,Free,Mỗi thành viên chạy toàn bộ hệ thống ngay trên máy (kể cả PostgreSQL riêng),Repo,Approved,
 DevOps,GitHub Actions,-,Free,CI: build + test + ArchUnit mỗi PR,Repo,Approved,
 Client,Flutter (stable mới nhất) + Dart,stable channel,Free,"1 codebase cho Android, iOS và Web (admin/điều phối)",web-app,Deprecated,"Bỏ 24/11/2026: nhóm quyết định không làm app mobile, chuyển frontend React (OQ-036)"

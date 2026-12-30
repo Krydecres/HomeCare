@@ -1,8 +1,11 @@
 package vn.homecare.carerecord.controller;
 
+import jakarta.validation.Valid;
 import java.util.UUID;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
 import vn.homecare.carerecord.dto.request.*;
 import vn.homecare.carerecord.dto.response.*;
@@ -23,58 +26,73 @@ public class VisitEventController {
     @PutMapping("/tasks/{taskId}")
     @PreAuthorize("hasRole('CAREGIVER')")
     public ResponseEntity<TaskLogResponse> updateTaskLog(
-            @PathVariable UUID visitId, @PathVariable UUID taskId, @RequestBody UpdateTaskLogRequest request) {
+            @AuthenticationPrincipal Jwt jwt,
+            @PathVariable UUID visitId,
+            @PathVariable UUID taskId,
+            @Valid @RequestBody UpdateTaskLogRequest request) {
         UpdateTaskLogRequest adjusted = new UpdateTaskLogRequest(
                 visitId, taskId, request.result(), request.reason(), request.note(), request.doneAt());
-        return ResponseEntity.ok(visitService.updateTaskLog(visitId, adjusted));
+        return ResponseEntity.ok(visitService.updateTaskLog(jwt, visitId, adjusted));
     }
 
     @PostMapping("/vital-signs")
     @PreAuthorize("hasRole('CAREGIVER')")
     public ResponseEntity<VitalSignsResponse> recordVitalSigns(
-            @PathVariable UUID visitId, @RequestBody RecordVitalSignsRequest request) {
-        return ResponseEntity.ok(visitService.recordVitalSigns(visitId, request));
+            @AuthenticationPrincipal Jwt jwt,
+            @PathVariable UUID visitId,
+            @Valid @RequestBody RecordVitalSignsRequest request) {
+        return ResponseEntity.ok(visitService.recordVitalSigns(jwt, visitId, request));
     }
 
     @PostMapping("/medications")
     @PreAuthorize("hasRole('CAREGIVER')")
     public ResponseEntity<MedicationLogResponse> recordMedication(
-            @PathVariable UUID visitId, @RequestBody RecordMedicationRequest request) {
-        return ResponseEntity.ok(visitService.recordMedication(visitId, request));
+            @AuthenticationPrincipal Jwt jwt,
+            @PathVariable UUID visitId,
+            @Valid @RequestBody RecordMedicationRequest request) {
+        return ResponseEntity.ok(visitService.recordMedication(jwt, visitId, request));
     }
 
     @PostMapping("/photos/upload-url")
     @PreAuthorize("hasRole('CAREGIVER')")
     public ResponseEntity<PresignedUploadResponse> createPhotoUpload(
-            @PathVariable UUID visitId, @RequestBody CreatePhotoUploadRequest request) {
-        return ResponseEntity.ok(visitService.createPhotoUpload(visitId, request));
+            @AuthenticationPrincipal Jwt jwt,
+            @PathVariable UUID visitId,
+            @Valid @RequestBody CreatePhotoUploadRequest request) {
+        return ResponseEntity.ok(visitService.createPhotoUpload(jwt, visitId, request));
     }
 
     @PostMapping("/notes")
     @PreAuthorize("hasRole('CAREGIVER')")
     public ResponseEntity<CareNoteResponse> createCareNote(
-            @PathVariable UUID visitId, @RequestBody CreateCareNoteRequest request) {
-        return ResponseEntity.ok(visitService.createCareNote(visitId, request));
+            @AuthenticationPrincipal Jwt jwt,
+            @PathVariable UUID visitId,
+            @Valid @RequestBody CreateCareNoteRequest request) {
+        return ResponseEntity.ok(visitService.createCareNote(jwt, visitId, request));
     }
 
     @PostMapping("/check-out")
     @PreAuthorize("hasRole('CAREGIVER')")
     public ResponseEntity<VisitReportResponse> checkOut(
-            @PathVariable UUID visitId, @RequestBody CheckOutRequest request) {
-        return ResponseEntity.ok(visitService.checkOutReport(visitId, request));
+            @AuthenticationPrincipal Jwt jwt, @PathVariable UUID visitId, @Valid @RequestBody CheckOutRequest request) {
+        return ResponseEntity.ok(visitService.checkOutReport(jwt, visitId, request));
     }
 
     @PostMapping("/refusal")
     @PreAuthorize("hasRole('CAREGIVER')")
     public ResponseEntity<VisitResponse> refuseService(
-            @PathVariable UUID visitId, @RequestBody ServiceRefusalRequest request) {
-        return ResponseEntity.ok(visitService.refuseService(visitId, request));
+            @AuthenticationPrincipal Jwt jwt,
+            @PathVariable UUID visitId,
+            @Valid @RequestBody ServiceRefusalRequest request) {
+        return ResponseEntity.ok(visitService.refuseService(jwt, visitId, request));
     }
 
     @PostMapping("/abuse-reports")
     @PreAuthorize("hasRole('CAREGIVER')")
     public ResponseEntity<AbuseReportResponse> reportAbuse(
-            @PathVariable UUID visitId, @RequestBody AbuseReportRequest request) {
-        return ResponseEntity.ok(visitService.reportAbuse(visitId, request));
+            @AuthenticationPrincipal Jwt jwt,
+            @PathVariable UUID visitId,
+            @Valid @RequestBody AbuseReportRequest request) {
+        return ResponseEntity.ok(visitService.reportAbuse(jwt, visitId, request));
     }
 }

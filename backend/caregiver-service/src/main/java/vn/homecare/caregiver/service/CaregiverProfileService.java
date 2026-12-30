@@ -9,6 +9,7 @@ import vn.homecare.caregiver.dto.response.EkycResultResponse;
 import vn.homecare.caregiver.dto.response.ReputationResponse;
 import vn.homecare.caregiver.dto.response.VerificationDocumentResponse;
 import vn.homecare.caregiver.dto.response.VerificationStatusResponse;
+import vn.homecare.caregiver.dto.response.WorkHistoryResponse;
 
 public interface CaregiverProfileService {
     CaregiverProfileResponse getMine(UUID accountId);
@@ -17,6 +18,12 @@ public interface CaregiverProfileService {
 
     CaregiverProfileResponse updateMine(UUID accountId, UUID partnerOrgId, UpdateCaregiverProfileRequest request);
 
+    WorkHistoryResponse uploadWorkHistoryEvidence(
+            UUID accountId,
+            UUID workHistoryId,
+            String evidenceType,
+            org.springframework.web.multipart.MultipartFile file);
+
     VerificationDocumentResponse uploadDocument(
             UUID accountId,
             String docType,
@@ -24,6 +31,15 @@ public interface CaregiverProfileService {
             java.time.LocalDate issuedAt,
             java.time.LocalDate expiresAt,
             org.springframework.web.multipart.MultipartFile file);
+
+    VerificationDocumentResponse uploadDocument(
+            UUID accountId,
+            String docType,
+            String documentNumber,
+            java.time.LocalDate issuedAt,
+            java.time.LocalDate expiresAt,
+            org.springframework.web.multipart.MultipartFile file,
+            vn.homecare.caregiver.dto.request.ProfessionalDocumentDetails details);
 
     EkycResultResponse runEkyc(UUID accountId, EkycRequest request);
 

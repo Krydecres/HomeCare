@@ -129,3 +129,5 @@ resilience4j:
         base-config: default
       customer-service:
         base-config: default
+      dispatch-service:
+        base-config: default

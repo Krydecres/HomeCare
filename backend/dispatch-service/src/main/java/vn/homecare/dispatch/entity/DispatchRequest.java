@@ -31,6 +31,9 @@ public class DispatchRequest extends DispatchBaseEntity {
     @Column(name = "attempt", nullable = false)
     private int attempt;
 
+    @Column(name = "search_tier", nullable = false)
+    private int searchTier = 1;
+
     @Column(name = "urgent", nullable = false)
     private boolean urgent;
 
@@ -81,4 +84,13 @@ public class DispatchRequest extends DispatchBaseEntity {
 
     @Column(name = "selected_caregiver_id")
     private UUID selectedCaregiverId;
+
+    @Column(name = "replacement_requested", nullable = false)
+    private boolean replacementRequested;
+
+    @Column(name = "replacement_caregiver_id")
+    private UUID replacementCaregiverId;
+
+    @Column(name = "ward_code", length = 10)
+    private String wardCode;
 }

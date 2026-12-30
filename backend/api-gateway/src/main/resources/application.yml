@@ -280,6 +280,8 @@ springdoc:
   swagger-ui:
     enabled: ${SWAGGER_ENABLED:true}
     path: /swagger-ui
+    # springdoc hard-codes its own version; must match the webjar in backend/pom.xml.
+    version: "@swagger-ui.version@"
     urls:
       - name: api-gateway
         url: /v3/api-docs

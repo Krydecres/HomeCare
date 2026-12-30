@@ -1,8 +1,11 @@
 package vn.homecare.carerecord.controller;
 
+import jakarta.validation.Valid;
 import java.util.UUID;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
 import vn.homecare.carerecord.dto.request.UpdateVitalThresholdsRequest;
 import vn.homecare.carerecord.dto.response.VitalThresholdsResponse;
@@ -23,14 +26,16 @@ public class VitalThresholdsController {
     @GetMapping
     @PreAuthorize("hasAnyRole('CUSTOMER', 'ADMIN')")
     public ResponseEntity<VitalThresholdsResponse> getThresholds(
-            @PathVariable UUID id, @RequestParam String vitalType) {
-        return ResponseEntity.ok(thresholdsService.getThresholds(id, vitalType));
+            @AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestParam String vitalType) {
+        return ResponseEntity.ok(thresholdsService.getThresholds(jwt, id, vitalType));
     }
 
     @PutMapping
     @PreAuthorize("hasAnyRole('CUSTOMER', 'ADMIN')")
     public ResponseEntity<VitalThresholdsResponse> updateThresholds(
-            @PathVariable UUID id, @RequestBody UpdateVitalThresholdsRequest request) {
-        return ResponseEntity.ok(thresholdsService.updateThresholds(id, request));
+            @AuthenticationPrincipal Jwt jwt,
+            @PathVariable UUID id,
+            @Valid @RequestBody UpdateVitalThresholdsRequest request) {
+        return ResponseEntity.ok(thresholdsService.updateThresholds(jwt, id, request));
     }
 }

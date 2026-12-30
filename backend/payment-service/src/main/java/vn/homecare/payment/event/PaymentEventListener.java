@@ -94,13 +94,27 @@ public class PaymentEventListener {
         });
     }
 
-    @RabbitListener(queues = PaymentMessagingConfig.QUEUE_DISPATCH_NO_MATCH)
-    public void onDispatchNoMatch(Message message) {
+    @RabbitListener(queues = PaymentMessagingConfig.QUEUE_BOOKING_NO_MATCH)
+    public void onBookingNoMatch(Message message) {
         EventEnvelope<JsonNode> env = read(message);
-        idempotentConsumer.runOnce(env.eventId(), PaymentMessagingConfig.QUEUE_DISPATCH_NO_MATCH, () -> {
+        idempotentConsumer.runOnce(env.eventId(), PaymentMessagingConfig.QUEUE_BOOKING_NO_MATCH, () -> {
             UUID bookingId = uuidField(env.payload(), "bookingId");
-            if (bookingId != null) {
-                refundService.processAutoRefundForBooking(bookingId, Long.MAX_VALUE, "No caregiver match found");
+            long shiftPriceVnd = env.payload().path("shiftPriceVnd").asLong(0L);
+            if (bookingId != null && shiftPriceVnd > 0) {
+                refundService.processAutoRefundForBooking(bookingId, shiftPriceVnd, "No caregiver match for shift");
+            }
+        });
+    }
+
+    @RabbitListener(queues = PaymentMessagingConfig.QUEUE_REPLACEMENT_UNFILLED)
+    public void onReplacementUnfilled(Message message) {
+        EventEnvelope<JsonNode> env = read(message);
+        idempotentConsumer.runOnce(env.eventId(), PaymentMessagingConfig.QUEUE_REPLACEMENT_UNFILLED, () -> {
+            UUID bookingId = uuidField(env.payload(), "bookingId");
+            long shiftPriceVnd = env.payload().path("shiftPriceVnd").asLong(0L);
+            if (bookingId != null && shiftPriceVnd > 0) {
+                refundService.processAutoRefundForBooking(
+                        bookingId, shiftPriceVnd, "No replacement caregiver for shift");
             }
         });
     }
@@ -127,6 +141,18 @@ public class PaymentEventListener {
             UUID bookingId = uuidField(env.payload(), "bookingId");
             if (bookingId != null) {
                 earningService.holdEarningsForDispute(bookingId);
+            }
+        });
+    }
+
+    @RabbitListener(queues = PaymentMessagingConfig.QUEUE_CAREGIVER_SUSPENDED)
+    public void onCaregiverSuspended(Message message) {
+        EventEnvelope<JsonNode> env = read(message);
+        idempotentConsumer.runOnce(env.eventId(), PaymentMessagingConfig.QUEUE_CAREGIVER_SUSPENDED, () -> {
+            UUID caregiverId = uuidField(env.payload(), "caregiverId");
+            JsonNode dispute = env.payload() == null ? null : env.payload().get("paymentDispute");
+            if (caregiverId != null && dispute != null && dispute.asBoolean(false)) {
+                earningService.holdPendingEarningsForSuspendedCaregiver(caregiverId);
             }
         });
     }

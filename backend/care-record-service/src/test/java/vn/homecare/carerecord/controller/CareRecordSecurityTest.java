@@ -24,6 +24,7 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import vn.homecare.carerecord.dto.request.*;
 import vn.homecare.carerecord.service.CarePlanService;
@@ -75,7 +76,9 @@ class CareRecordSecurityTest {
         UUID shiftId = UUID.randomUUID();
         mvc.perform(post("/api/v1/shifts/{shiftId}/visit/check-in", shiftId)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"shiftId\":\"" + shiftId + "\",\"checkinMethod\":\"GPS_FACE\"}")
+                        .content(
+                                "{\"shiftId\":\"" + shiftId
+                                        + "\",\"checkinMethod\":\"GPS_FACE\",\"faceImageKey\":\"selfie-1\",\"deviceTime\":\"2026-12-24T01:00:00Z\"}")
                         .with(as("CUSTOMER")))
                 .andExpect(status().isForbidden());
     }
@@ -102,7 +105,8 @@ class CareRecordSecurityTest {
         UUID visitId = UUID.randomUUID();
         mvc.perform(post("/api/v1/visits/{visitId}/vital-signs", visitId)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"visitId\":\"" + visitId + "\",\"vitalType\":\"BP_SYS\"}")
+                        .content("{\"visitId\":\"" + visitId
+                                + "\",\"vitalType\":\"BP_SYS\",\"value\":\"120\",\"unit\":\"mmHg\"}")
                         .with(as("DISPATCHER")))
                 .andExpect(status().isForbidden());
     }
@@ -120,8 +124,8 @@ class CareRecordSecurityTest {
     /** TC-RBAC (US-15-005): valid bodies, so the 403 comes from the role check and not from request parsing. */
     static Stream<Arguments> endpointsWithDisallowedRole() {
         return Stream.of(
-                arguments(HttpMethod.GET, "/api/v1/care-recipients/{id}/care-plan", "DISPATCHER", "{}"),
-                arguments(HttpMethod.GET, "/api/v1/care-recipients/{id}/care-plan", "CAREGIVER_PENDING", "{}"),
+                arguments(HttpMethod.GET, "/api/v1/care-recipients/{id}/care-plan", "DISPATCHER", null),
+                arguments(HttpMethod.GET, "/api/v1/care-recipients/{id}/care-plan", "CAREGIVER_PENDING", null),
                 arguments(
                         HttpMethod.PUT,
                         "/api/v1/care-recipients/{id}/care-plan",
@@ -131,52 +135,83 @@ class CareRecordSecurityTest {
                         HttpMethod.POST,
                         "/api/v1/care-plans/{id}/proposals",
                         "CUSTOMER",
-                        "{\"newPlanVersion\":2,\"proposedChanges\":\"x\"}"),
+                        "{\"careRecipientId\":\"{uuid}\",\"newPlanVersion\":2,\"proposedChanges\":\"x\"}"),
                 arguments(
                         HttpMethod.POST,
                         "/api/v1/care-plans/{id}/proposals",
                         "CAREGIVER_PENDING",
-                        "{\"newPlanVersion\":2,\"proposedChanges\":\"x\"}"),
-                arguments(HttpMethod.POST, "/api/v1/shifts/{id}/visit/en-route", "CUSTOMER", "{}"),
-                arguments(HttpMethod.POST, "/api/v1/shifts/{id}/visit/locations", "CUSTOMER", "{}"),
-                arguments(HttpMethod.GET, "/api/v1/shifts/{id}/visit/locations", "CAREGIVER", "{}"),
-                arguments(HttpMethod.PUT, "/api/v1/visits/{id}/tasks/{id}", "CUSTOMER", "{}"),
-                arguments(HttpMethod.POST, "/api/v1/visits/{id}/medications", "CUSTOMER", "{}"),
-                arguments(HttpMethod.POST, "/api/v1/visits/{id}/medications", "CAREGIVER_PENDING", "{}"),
-                arguments(HttpMethod.POST, "/api/v1/visits/{id}/photos/upload-url", "CUSTOMER", "{}"),
+                        "{\"careRecipientId\":\"{uuid}\",\"newPlanVersion\":2,\"proposedChanges\":\"x\"}"),
+                arguments(
+                        HttpMethod.POST, "/api/v1/shifts/{id}/visit/en-route", "CUSTOMER", "{\"shiftId\":\"{uuid}\"}"),
+                arguments(
+                        HttpMethod.POST, "/api/v1/shifts/{id}/visit/locations", "CUSTOMER", "{\"shiftId\":\"{uuid}\"}"),
+                arguments(HttpMethod.GET, "/api/v1/shifts/{id}/visit/locations", "CAREGIVER", null),
+                arguments(
+                        HttpMethod.PUT,
+                        "/api/v1/visits/{id}/tasks/{id}",
+                        "CUSTOMER",
+                        "{\"visitId\":\"{uuid}\",\"careTaskId\":\"{uuid}\",\"result\":\"DONE\"}"),
+                arguments(
+                        HttpMethod.POST,
+                        "/api/v1/visits/{id}/medications",
+                        "CUSTOMER",
+                        "{\"visitId\":\"{uuid}\",\"medicationName\":\"Paracetamol\",\"dose\":\"500mg\",\"route\":\"ORAL\"}"),
+                arguments(
+                        HttpMethod.POST,
+                        "/api/v1/visits/{id}/medications",
+                        "CAREGIVER_PENDING",
+                        "{\"visitId\":\"{uuid}\",\"medicationName\":\"Paracetamol\",\"dose\":\"500mg\",\"route\":\"ORAL\"}"),
+                arguments(
+                        HttpMethod.POST,
+                        "/api/v1/visits/{id}/photos/upload-url",
+                        "CUSTOMER",
+                        "{\"visitId\":\"{uuid}\",\"photoKind\":\"WOUND\",\"consentRef\":\"{uuid}\"}"),
                 arguments(
                         HttpMethod.POST,
                         "/api/v1/visits/{id}/notes",
                         "DISPATCHER",
-                        "{\"content\":\"x\",\"isHandover\":false}"),
-                arguments(HttpMethod.POST, "/api/v1/visits/{id}/check-out", "CUSTOMER", "{}"),
-                arguments(HttpMethod.POST, "/api/v1/visits/{id}/refusal", "CUSTOMER", "{\"reason\":\"x\"}"),
+                        "{\"visitId\":\"{uuid}\",\"content\":\"x\",\"isHandover\":false}"),
+                arguments(HttpMethod.POST, "/api/v1/visits/{id}/check-out", "CUSTOMER", "{\"visitId\":\"{uuid}\"}"),
                 arguments(
-                        HttpMethod.POST, "/api/v1/visits/{id}/abuse-reports", "DISPATCHER", "{\"description\":\"x\"}"),
+                        HttpMethod.POST,
+                        "/api/v1/visits/{id}/refusal",
+                        "CUSTOMER",
+                        "{\"visitId\":\"{uuid}\",\"reason\":\"x\"}"),
+                arguments(
+                        HttpMethod.POST,
+                        "/api/v1/visits/{id}/abuse-reports",
+                        "DISPATCHER",
+                        "{\"visitId\":\"{uuid}\",\"description\":\"x\"}"),
                 arguments(
                         HttpMethod.GET,
                         "/api/v1/care-recipients/{id}/vital-thresholds?vitalType=BP_SYS",
                         "CAREGIVER",
-                        "{}"),
+                        null),
                 arguments(
                         HttpMethod.PUT,
                         "/api/v1/care-recipients/{id}/vital-thresholds",
                         "CAREGIVER",
-                        "{\"vitalType\":\"BP_SYS\"}"),
+                        "{\"careRecipientId\":\"{uuid}\",\"vitalType\":\"BP_SYS\"}"),
                 arguments(
                         HttpMethod.PUT,
                         "/api/v1/care-recipients/{id}/vital-thresholds",
                         "DISPATCHER",
-                        "{\"vitalType\":\"BP_SYS\"}"));
+                        "{\"careRecipientId\":\"{uuid}\",\"vitalType\":\"BP_SYS\"}"));
     }
 
     @ParameterizedTest(name = "{2} {0} {1} → 403")
     @MethodSource("endpointsWithDisallowedRole")
-    void disallowedRoleIsForbidden(HttpMethod method, String path, String role, String body) throws Exception {
-        mvc.perform(request(method, path.replace("{id}", UUID.randomUUID().toString()))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(body)
-                        .with(as(role)))
-                .andExpect(status().isForbidden());
+    void disallowedRoleIsForbidden(HttpMethod method, String path, String role, String bodyTemplate) throws Exception {
+        String body = bodyTemplate != null
+                ? bodyTemplate.replace("{uuid}", UUID.randomUUID().toString())
+                : null;
+        MockHttpServletRequestBuilder request = request(
+                        method, path.replace("{id}", UUID.randomUUID().toString()))
+                .contentType(MediaType.APPLICATION_JSON)
+                .with(as(role));
+        if (body != null) {
+            request.content(body);
+        }
+        mvc.perform(request).andExpect(status().isForbidden());
     }
 }

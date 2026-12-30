@@ -22,7 +22,7 @@ public interface AvailabilityService {
 
     List<AvailabilityExceptionResponse> getExceptions(UUID accountId);
 
-    LeaveRequestResponse requestLeave(UUID accountId, CreateLeaveRequest request);
+    LeaveRequestResponse requestLeave(UUID accountId, String accessToken, CreateLeaveRequest request);
 
     WorkAreaResponse updateWorkArea(UUID accountId, UpdateWorkAreaRequest request);
 

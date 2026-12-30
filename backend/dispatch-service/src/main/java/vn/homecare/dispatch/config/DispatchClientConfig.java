@@ -19,10 +19,13 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.support.RestClientAdapter;
 import org.springframework.web.service.invoker.HttpServiceProxyFactory;
 import vn.homecare.dispatch.client.BookingOwnershipClient;
+import vn.homecare.dispatch.client.BookingShiftClient;
 import vn.homecare.dispatch.client.CareContextClient;
 import vn.homecare.dispatch.client.CaregiverAccountClient;
 import vn.homecare.dispatch.client.CaregiverCandidateClient;
 import vn.homecare.dispatch.client.CatalogRequirementClient;
+import vn.homecare.dispatch.client.EarningEstimateClient;
+import vn.homecare.dispatch.client.PartnerApproverClient;
 
 @Configuration
 public class DispatchClientConfig {
@@ -83,6 +86,19 @@ public class DispatchClientConfig {
 
     @Bean
     @Profile("!stub")
+    public PartnerApproverClient partnerApproverClient(
+            ObjectProvider<LoadBalancerClient> loadBalancer,
+            ObjectProvider<LoadBalancerRequestFactory> requests,
+            OAuth2ClientHttpRequestInterceptor interceptor) {
+        return create(
+                loadBalancedBuilder(loadBalancer, requests),
+                interceptor,
+                "http://caregiver-service",
+                PartnerApproverClient.class);
+    }
+
+    @Bean
+    @Profile("!stub")
     public CatalogRequirementClient catalogRequirementClient(
             ObjectProvider<LoadBalancerClient> loadBalancer,
             ObjectProvider<LoadBalancerRequestFactory> requests,
@@ -131,6 +147,32 @@ public class DispatchClientConfig {
                 interceptor,
                 "http://booking-service",
                 BookingOwnershipClient.class);
+    }
+
+    @Bean
+    @Profile("!stub")
+    public BookingShiftClient bookingShiftClient(
+            ObjectProvider<LoadBalancerClient> loadBalancer,
+            ObjectProvider<LoadBalancerRequestFactory> requests,
+            OAuth2ClientHttpRequestInterceptor interceptor) {
+        return create(
+                loadBalancedBuilder(loadBalancer, requests),
+                interceptor,
+                "http://booking-service",
+                BookingShiftClient.class);
+    }
+
+    @Bean
+    @Profile("!stub")
+    public EarningEstimateClient earningEstimateClient(
+            ObjectProvider<LoadBalancerClient> loadBalancer,
+            ObjectProvider<LoadBalancerRequestFactory> requests,
+            OAuth2ClientHttpRequestInterceptor interceptor) {
+        return create(
+                loadBalancedBuilder(loadBalancer, requests),
+                interceptor,
+                "http://payment-service",
+                EarningEstimateClient.class);
     }
 
     private static <T> T create(

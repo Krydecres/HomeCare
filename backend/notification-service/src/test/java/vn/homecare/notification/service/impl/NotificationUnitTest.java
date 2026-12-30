@@ -16,6 +16,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.oauth2.jwt.Jwt;
 import vn.homecare.common.exception.BusinessException;
+import vn.homecare.notification.config.NotificationMessagingConfig;
 import vn.homecare.notification.dto.request.UpdateNotificationPreferencesRequest;
 import vn.homecare.notification.dto.response.MaskResult;
 import vn.homecare.notification.entity.DeliveryAttempt;
@@ -31,6 +32,34 @@ import vn.homecare.notification.service.WsTicketService;
 
 /** Unit tests of masking, templates, preferences, retry policy and STOMP subscription rules (Mockito only). */
 class NotificationUnitTest {
+
+    @Test
+    void documentRenewalEventIsSubscribed() {
+        assertThat(NotificationMessagingConfig.EVENTS).contains("caregiver.license-expiring");
+    }
+
+    @Test
+    void preliminaryReviewUpdatesAreSubscribed() {
+        assertThat(NotificationMessagingConfig.EVENTS).contains("caregiver.verification-updated");
+        assertThat(NotificationType.valueOf("PROFILE_REVIEW_UPDATE")).isNotNull();
+    }
+
+    @Test
+    void replacementAndVoucherEventsAreSubscribed() {
+        assertThat(NotificationMessagingConfig.EVENTS)
+                .contains(
+                        "shift.replacement-started",
+                        "booking.replacement-unfilled",
+                        "catalog.compensation-voucher-issued");
+        assertThat(NotificationType.COMPENSATION_VOUCHER.mandatory()).isFalse();
+        assertThat(NotificationType.REPLACEMENT_UNFILLED.critical()).isTrue();
+    }
+
+    @Test
+    void noMatchNotifiesCustomerByPushAndSms() {
+        assertThat(NotificationMessagingConfig.EVENTS).contains("booking.no-match");
+        assertThat(NotificationType.BOOKING_NO_MATCH.critical()).isTrue();
+    }
 
     private final MessageMaskingServiceImpl masking = new MessageMaskingServiceImpl();
 

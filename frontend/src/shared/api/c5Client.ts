@@ -156,6 +156,7 @@ export type CreateBookingPayload = {
   prescriptionValidUntil?: string;
   customerAccountId?: string;
   nightRestAvailable?: boolean;
+  acceptBackupCaregiver?: boolean;
 };
 
 export type ShiftSummary = {
@@ -168,6 +169,7 @@ export type ShiftSummary = {
   endAt: string;
   status: string;
   caregiverId?: string | null;
+  backupCaregiverId?: string | null;
   priceVnd: number;
   wardCode: string;
   holdExpiresAt?: string | null;

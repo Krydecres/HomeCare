@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router';
+import { useTranslation } from 'react-i18next';
 import { getC5ErrorMessage, type QuoteResponse } from '@/shared/api/c5Client';
 import { AppFormatters } from '@/shared/theme/AppFormatters';
 import { HcPrimaryButton } from '@/shared/ui/buttons/HcPrimaryButton';
@@ -22,6 +23,7 @@ type QuoteLocationState = {
 
 /** WF-C-06: itemized price quote review, cancellation policy agreement, and booking creation. */
 export function BookingQuotePage() {
+  const { t } = useTranslation();
   const location = useLocation();
   const navigate = useNavigate();
   const createBooking = useCreateBooking();
@@ -30,6 +32,7 @@ export function BookingQuotePage() {
   const quote = state?.quote;
 
   const [acceptedPolicy, setAcceptedPolicy] = useState(false);
+  const [acceptBackupCaregiver, setAcceptBackupCaregiver] = useState(false);
   const [notes, setNotes] = useState('');
   const [prescriptionFileKey, setPrescriptionFileKey] = useState('');
   const [prescriptionIssuedBy, setPrescriptionIssuedBy] = useState('');
@@ -70,6 +73,7 @@ export function BookingQuotePage() {
         selectedCaregiverId: state?.selectedCaregiverId ?? null,
         notes: notes.trim() || undefined,
         acceptedCancellationPolicy: acceptedPolicy,
+        acceptBackupCaregiver: quote.bookingType === 'RECURRING' && acceptBackupCaregiver,
         prescriptionFileKey: quote.requiresMedicalOrder ? prescriptionFileKey.trim() : undefined,
         prescriptionIssuedBy: quote.requiresMedicalOrder ? prescriptionIssuedBy.trim() || undefined : undefined,
         prescriptionValidUntil: quote.requiresMedicalOrder ? prescriptionValidUntil : undefined,
@@ -170,6 +174,14 @@ export function BookingQuotePage() {
           value={notes}
           onChange={(e) => setNotes(e.target.value)}
         />
+
+        {quote.bookingType === 'RECURRING' && (
+          <HcCheckbox
+            label={t('recurring.acceptBackup')}
+            checked={acceptBackupCaregiver}
+            onCheckedChange={setAcceptBackupCaregiver}
+          />
+        )}
 
         <HcCheckbox
           label="Tôi đã đọc và đồng ý với chính sách hủy ca, phí hoàn trả và điều khoản dịch vụ HomeCare."

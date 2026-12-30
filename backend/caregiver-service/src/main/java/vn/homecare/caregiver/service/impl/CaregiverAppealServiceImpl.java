@@ -15,6 +15,7 @@ import vn.homecare.caregiver.repository.CaregiverAppealRepository;
 import vn.homecare.caregiver.repository.CaregiverRepository;
 import vn.homecare.caregiver.repository.CaregiverSuspensionRepository;
 import vn.homecare.caregiver.service.CaregiverAppealService;
+import vn.homecare.caregiver.service.VerificationService;
 import vn.homecare.common.audit.AuditEventRecorder;
 import vn.homecare.common.exception.BusinessException;
 
@@ -24,16 +25,19 @@ public class CaregiverAppealServiceImpl implements CaregiverAppealService {
     private final CaregiverSuspensionRepository suspensionRepository;
     private final CaregiverAppealRepository appealRepository;
     private final AuditEventRecorder audit;
+    private final VerificationService verificationService;
 
     public CaregiverAppealServiceImpl(
             CaregiverRepository caregiverRepository,
             CaregiverSuspensionRepository suspensionRepository,
             CaregiverAppealRepository appealRepository,
-            AuditEventRecorder audit) {
+            AuditEventRecorder audit,
+            VerificationService verificationService) {
         this.caregiverRepository = caregiverRepository;
         this.suspensionRepository = suspensionRepository;
         this.appealRepository = appealRepository;
         this.audit = audit;
+        this.verificationService = verificationService;
     }
 
     @Override
@@ -102,11 +106,7 @@ public class CaregiverAppealServiceImpl implements CaregiverAppealService {
         appeal.setDecisionNote(request.note().strip());
         if (request.approved()) {
             appeal.setStatus("APPROVED");
-            caregiver.setStatus(
-                    caregiver.getPartnerOrgId() == null
-                            ? CaregiverStatus.NEEDS_MORE_INFORMATION
-                            : CaregiverStatus.AWAITING_PARTNER_APPROVAL);
-            caregiverRepository.save(caregiver);
+            verificationService.queuePartnerReapproval(caregiver.getId());
         } else {
             appeal.setStatus("REJECTED");
         }

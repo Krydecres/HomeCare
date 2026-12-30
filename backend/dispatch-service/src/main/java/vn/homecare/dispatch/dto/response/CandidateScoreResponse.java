@@ -15,4 +15,6 @@ public record CandidateScoreResponse(
         boolean probation,
         boolean verified,
         boolean licenseValid,
-        List<String> exclusionReasons) {}
+        List<String> exclusionReasons,
+        Double latitude,
+        Double longitude) {}

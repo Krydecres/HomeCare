@@ -21,4 +21,5 @@ public record CreateDispatchRequest(
         boolean customerAcceptsNewCaregivers,
         boolean livesAlone,
         boolean highDependency,
-        List<UUID> blockedCaregiverIds) {}
+        List<UUID> blockedCaregiverIds,
+        String wardCode) {}

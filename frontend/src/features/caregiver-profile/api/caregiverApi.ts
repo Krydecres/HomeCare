@@ -26,11 +26,15 @@ export type CaregiverProfile = {
   id: string;
   fullName: string;
   dateOfBirth: string;
+  gender?: string;
   caregiverType: string;
   title?: string;
+  portraitKey?: string;
   skills: string[];
+  skillSources?: Record<string, string>;
   languages?: string[];
   workHistory?: Array<{
+    id: string;
     organization: string;
     department?: string;
     position?: string;
@@ -39,9 +43,13 @@ export type CaregiverProfile = {
     referenceOneName?: string;
     referenceOnePhone?: string;
     referenceOneTitle?: string;
+    referenceOneRelation?: string;
     referenceTwoName?: string;
     referenceTwoPhone?: string;
     referenceTwoTitle?: string;
+    referenceTwoRelation?: string;
+    status?: string;
+    hasEvidence?: boolean;
   }>;
 };
 
@@ -62,6 +70,23 @@ export type ShiftOffer = {
   status: string;
   expiresAt: string;
   locationSummary?: string;
+  preview?: {
+    wardCode: string;
+    distanceKm: number | null;
+    age: number | null;
+    gender: string;
+    mobilityLevel: string;
+    infectiousPpeRequired: boolean;
+    hasIndoorCamera: boolean;
+    hasPets: boolean;
+    livesAlone: boolean;
+    grossVnd: number;
+    commissionVnd: number;
+    taxVnd: number;
+    netVnd: number;
+    incentiveVnd?: number;
+  } | null;
+  careRecipientId?: string | null;
 };
 
 export type Reputation = {

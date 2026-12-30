@@ -27,7 +27,15 @@ public class NotificationMessagingConfig {
             "care-recipient.created",
             "booking.created",
             "booking.cancelled",
+            "booking.no-match",
             "dispatch.assigned",
+            "dispatch.recurring-backup-proposed",
+            "dispatch.recurring-primary-left",
+            "shift.caregiver-cancelled",
+            "shift.replacement-started",
+            "booking.replacement-unfilled",
+            "catalog.compensation-voucher-issued",
+            "dispatch.manual-escalated",
             "offer.sent",
             "shift.started",
             "shift.completed",
@@ -41,6 +49,8 @@ public class NotificationMessagingConfig {
             "payment.refunded",
             "incident.sos-raised",
             "caregiver.verified",
+            "caregiver.verification-updated",
+            "caregiver.license-expiring",
             "caregiver.suspended");
 
     @Bean

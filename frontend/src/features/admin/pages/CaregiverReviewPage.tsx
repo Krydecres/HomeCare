@@ -1,12 +1,15 @@
 // WF-A-02 Duyệt hồ sơ nhân viên
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
+import { WorkHistoryReviewPanel, type WorkHistoryReview } from '@/features/admin/components/WorkHistoryReviewPanel';
 import { useTranslation } from 'react-i18next';
 import { caregiverApi } from '@/features/caregiver-profile/api/caregiverApi';
 import { CaregiverPageFrame, CaregiverPanel } from '@/features/caregiver-profile/components/CaregiverPageFrame';
 import { HcPrimaryButton } from '@/shared/ui/buttons/HcPrimaryButton';
 import { HcSecondaryButton } from '@/shared/ui/buttons/HcSecondaryButton';
 import { HcTextField } from '@/shared/ui/inputs/HcTextField';
+import { HcDropdown } from '@/shared/ui/inputs/HcDropdown';
+import { HcCheckbox } from '@/shared/ui/inputs/HcCheckbox';
 import { HcStatusBadge } from '@/shared/ui/display/HcStatusBadge';
 import { HcErrorState } from '@/shared/ui/states/HcErrorState';
 import { HcLoading } from '@/shared/ui/states/HcLoading';
@@ -27,9 +30,23 @@ type VerificationDetail = {
     maskedDocumentNumber?: string;
     expiresAt?: string;
     rejectReason?: string;
+    backFileUrl?: string;
+    issuingAuthority?: string;
+    scopeServiceCodes?: string[];
+    degreeSchool?: string;
+    degreeMajor?: string;
+    graduationYear?: number;
   }>;
-  checks: Array<{ checkType: string; result: string; checkedBy: string }>;
+  checks: Array<{
+    checkType: string;
+    result: string;
+    checkedBy: string;
+    checkedAt: string;
+    lookupSource?: string;
+    lookupEvidenceUrl?: string;
+  }>;
   checklist: string[];
+  workHistory: WorkHistoryReview[];
 };
 type InterviewEntry = {
   id: string;
@@ -57,6 +74,16 @@ export function CaregiverReviewPage() {
   const qc = useQueryClient();
   const [selected, setSelected] = useState<QueueItem | null>(null);
   const [reason, setReason] = useState('');
+  const [licenseLookupSource, setLicenseLookupSource] = useState('');
+  const [licenseLookupResult, setLicenseLookupResult] = useState('MATCHED');
+  const [licenseLookupEvidence, setLicenseLookupEvidence] = useState<File | null>(null);
+  const [itemReasons, setItemReasons] = useState<Record<string, string>>({});
+  const [suspendedCaregiverId, setSuspendedCaregiverId] = useState('');
+  const [suspensionReasonCode, setSuspensionReasonCode] = useState('SERIOUS_INCIDENT');
+  const [suspensionReason, setSuspensionReason] = useState('');
+  const [suspendedUntil, setSuspendedUntil] = useState('');
+  const [revokePermanently, setRevokePermanently] = useState(false);
+  const [paymentDispute, setPaymentDispute] = useState(false);
   const [interviewStart, setInterviewStart] = useState('');
   const [interviewEnd, setInterviewEnd] = useState('');
   const [meetingUrl, setMeetingUrl] = useState('');
@@ -109,10 +136,12 @@ export function CaregiverReviewPage() {
     mutationFn: ({ id, approve }: { id: string; approve: boolean }) =>
       caregiverApi.post(
         approve ? `/api/v1/admin/verifications/${id}/forward` : `/api/v1/admin/verifications/${id}/reject`,
-        approve ? undefined : { reason, itemReasons: {} },
+        approve ? undefined : { reason, itemReasons },
       ),
     onSuccess: async () => {
       setSelected(null);
+      setReason('');
+      setItemReasons({});
       await qc.invalidateQueries({ queryKey: ['admin', 'caregiver-verification'] });
     },
   });
@@ -121,16 +150,115 @@ export function CaregiverReviewPage() {
       caregiverApi.post(`/api/v1/admin/verifications/${selected!.caregiverId}/checks`, {
         checkType: type,
         result,
-        note: t('caregiver.adminCheckRecorded'),
+        note:
+          type === 'CRIMINAL_RECORD' || type === 'HEALTH_CERTIFICATE' ? undefined : t('caregiver.adminCheckRecorded'),
       }),
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: ['admin', 'caregiver-verification', selected?.caregiverId] });
+    },
+  });
+  const recordLicenseCheck = useMutation({
+    mutationFn: () => {
+      const body = new FormData();
+      body.append('source', licenseLookupSource.trim());
+      body.append('result', licenseLookupResult);
+      body.append('evidence', licenseLookupEvidence!);
+      return caregiverApi.upload(`/api/v1/admin/verifications/${selected!.caregiverId}/license-checks`, body);
+    },
+    onSuccess: async () => {
+      setLicenseLookupSource('');
+      setLicenseLookupEvidence(null);
+      await qc.invalidateQueries({ queryKey: ['admin', 'caregiver-verification', selected?.caregiverId] });
+    },
+  });
+  const suspension = useMutation({
+    mutationFn: () =>
+      caregiverApi.post(`/api/v1/admin/caregivers/${suspendedCaregiverId}/suspension`, {
+        reasonCode: suspensionReasonCode,
+        reason: suspensionReason.trim(),
+        suspendedUntil: revokePermanently ? null : new Date(suspendedUntil).toISOString(),
+        revokePermanently,
+        paymentDispute,
+      }),
+    onSuccess: () => {
+      setSuspendedCaregiverId('');
+      setSuspensionReason('');
+      setSuspendedUntil('');
+      setRevokePermanently(false);
+      setPaymentDispute(false);
     },
   });
   if (queue.isPending) return <HcLoading lines={6} />;
   if (queue.isError) return <HcErrorState onRetry={() => void queue.refetch()} />;
   return (
     <CaregiverPageFrame title={t('caregiver.adminVerificationTitle')}>
+      <CaregiverPanel title={t('caregiver.suspensionTitle')}>
+        <div className="grid gap-hc-sm md:grid-cols-2">
+          <HcTextField
+            label={t('caregiver.suspensionCaregiverId')}
+            value={suspendedCaregiverId}
+            onChange={(event) => setSuspendedCaregiverId(event.target.value)}
+          />
+          <HcDropdown
+            label={t('caregiver.suspensionReasonCode')}
+            value={suspensionReasonCode}
+            onValueChange={setSuspensionReasonCode}
+            options={[
+              'SERIOUS_INCIDENT',
+              'FRAUD',
+              'OFF_PLATFORM_PAYMENT',
+              'REPEATED_COMPLAINTS',
+              'FORGED_DOCUMENT',
+            ].map((code) => ({ value: code, label: t(`caregiver.suspensionReasons.${code}`) }))}
+          />
+          <HcTextField
+            label={t('caregiver.suspensionReason')}
+            value={suspensionReason}
+            onChange={(event) => setSuspensionReason(event.target.value)}
+            multiline
+          />
+          {!revokePermanently && (
+            <HcTextField
+              type="datetime-local"
+              label={t('caregiver.suspendedUntil')}
+              value={suspendedUntil}
+              onChange={(event) => setSuspendedUntil(event.target.value)}
+            />
+          )}
+          <HcCheckbox
+            label={t('caregiver.revokePermanently')}
+            checked={revokePermanently}
+            onCheckedChange={setRevokePermanently}
+          />
+          <HcCheckbox
+            label={t('caregiver.paymentDispute')}
+            checked={paymentDispute}
+            onCheckedChange={setPaymentDispute}
+          />
+        </div>
+        <HcPrimaryButton
+          disabled={
+            !/^[0-9a-f]{8}-[0-9a-f-]{27,}$/.test(suspendedCaregiverId) ||
+            !suspensionReason.trim() ||
+            (!revokePermanently && !suspendedUntil) ||
+            suspension.isPending
+          }
+          loading={suspension.isPending}
+          onClick={() => suspension.mutate()}
+        >
+          {t('caregiver.suspendCaregiver')}
+        </HcPrimaryButton>
+        {suspension.isError && (
+          <p role="alert" className="text-hc-body text-hc-danger">
+            {t('caregiver.suspensionError')}
+          </p>
+        )}
+        {suspension.isSuccess && (
+          <p role="status" className="text-hc-body text-hc-success">
+            {t('caregiver.suspensionSaved')}
+          </p>
+        )}
+      </CaregiverPanel>
       <CaregiverPanel title={t('caregiver.adminInterviewTitle')}>
         <div className="grid gap-hc-sm md:grid-cols-3">
           <HcTextField
@@ -230,14 +358,27 @@ export function CaregiverReviewPage() {
             <button
               key={item.caregiverId}
               type="button"
-              onClick={() => setSelected(item)}
+              onClick={() => {
+                setSelected(item);
+                setItemReasons({});
+                setReason('');
+              }}
               className="flex min-h-hc-touch flex-wrap items-center justify-between gap-hc-sm rounded-hc-sm border border-hc-border bg-hc-surface p-hc-md text-left hover:border-hc-primary"
             >
               <span className="text-hc-subtitle">{item.displayName}</span>
               <span className="text-hc-caption text-hc-text-secondary">
-                {item.caregiverType} · {item.waitingBusinessDays}
+                {item.caregiverType} · {t('caregiver.waitingBusinessDays', { count: item.waitingBusinessDays })}
               </span>
-              <HcStatusBadge label={item.status} tone="warning" />
+              <HcStatusBadge
+                label={
+                  item.waitingBusinessDays > 3
+                    ? t('caregiver.reviewOverdue')
+                    : item.status === 'LICENSE_RECHECK_DUE'
+                      ? t('caregiver.licenseRecheckDue')
+                      : item.status
+                }
+                tone={item.waitingBusinessDays > 3 ? 'danger' : 'warning'}
+              />
             </button>
           ))}
         </div>
@@ -273,19 +414,132 @@ export function CaregiverReviewPage() {
                         {t('caregiver.openSecureDocument')}
                       </a>
                     )}
+                    {document.docType === 'PRACTICE_LICENSE' && document.fileKey && (
+                      <img
+                        src={document.fileKey}
+                        alt={t('caregiver.licenseFrontImage')}
+                        className="max-w-full rounded-hc-sm"
+                      />
+                    )}
+                    {document.backFileUrl && (
+                      <a
+                        href={document.backFileUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-hc-body text-hc-primary"
+                      >
+                        {t('caregiver.licenseBackFile')}
+                      </a>
+                    )}
+                    {document.docType === 'PRACTICE_LICENSE' && document.backFileUrl && (
+                      <img
+                        src={document.backFileUrl}
+                        alt={t('caregiver.licenseBackImage')}
+                        className="max-w-full rounded-hc-sm"
+                      />
+                    )}
+                    {document.issuingAuthority && (
+                      <p className="text-hc-body">
+                        {t('caregiver.licenseIssuingAuthority')}: {document.issuingAuthority}
+                      </p>
+                    )}
+                    {document.scopeServiceCodes?.length ? (
+                      <p className="text-hc-body">
+                        {t('caregiver.licenseScopeServices')}: {document.scopeServiceCodes.join(', ')}
+                      </p>
+                    ) : null}
+                    {document.degreeSchool && (
+                      <p className="text-hc-body">
+                        {t('caregiver.degreeSchool')}: {document.degreeSchool}; {t('caregiver.degreeMajor')}:{' '}
+                        {document.degreeMajor}; {t('caregiver.graduationYear')}: {document.graduationYear}
+                      </p>
+                    )}
                     {document.rejectReason && (
                       <p className="mb-0 text-hc-caption text-hc-danger">{document.rejectReason}</p>
                     )}
                   </article>
                 ))}
               </div>
+              <section className="flex flex-col gap-hc-sm">
+                <h3 className="m-0 text-hc-subtitle">{t('caregiver.workHistoryReviewTitle')}</h3>
+                {(detail.data.workHistory ?? []).map((item) => (
+                  <WorkHistoryReviewPanel key={item.id} caregiverId={selected.caregiverId} item={item} />
+                ))}
+              </section>
               <div className="flex flex-wrap gap-hc-xs">
                 {detail.data.checklist.map((item) => (
-                  <HcStatusBadge key={item} label={item} tone="warning" />
+                  <HcStatusBadge
+                    key={item}
+                    label={item === 'LICENSE_RECHECK_DUE' ? t('caregiver.licenseRecheckDue') : item}
+                    tone="warning"
+                  />
                 ))}
               </div>
               <section className="flex flex-col gap-hc-sm" aria-label={t('caregiver.adminChecksTitle')}>
                 <h3 className="m-0 text-hc-subtitle text-hc-text-primary">{t('caregiver.adminChecksTitle')}</h3>
+                {detail.data.documents.some((document) => document.docType === 'PRACTICE_LICENSE') && (
+                  <div className="flex flex-col gap-hc-sm rounded-hc-sm border border-hc-border p-hc-md">
+                    <h4 className="m-0 text-hc-subtitle">{t('caregiver.licenseLookupTitle')}</h4>
+                    <HcTextField
+                      label={t('caregiver.licenseLookupSource')}
+                      type="url"
+                      value={licenseLookupSource}
+                      onChange={(event) => setLicenseLookupSource(event.target.value)}
+                    />
+                    <HcDropdown
+                      label={t('caregiver.licenseLookupResult')}
+                      value={licenseLookupResult}
+                      onValueChange={setLicenseLookupResult}
+                      options={['MATCHED', 'NOT_FOUND', 'MISMATCH', 'EXPIRED'].map((value) => ({
+                        value,
+                        label: t(`caregiver.licenseLookupResults.${value}`),
+                      }))}
+                    />
+                    <label className="text-hc-body">
+                      {t('caregiver.licenseLookupEvidence')}
+                      <input
+                        type="file"
+                        accept="image/png,image/jpeg"
+                        onChange={(event) => setLicenseLookupEvidence(event.target.files?.[0] ?? null)}
+                        className="block text-hc-body"
+                      />
+                    </label>
+                    <HcPrimaryButton
+                      disabled={
+                        !licenseLookupSource.startsWith('https://') ||
+                        !licenseLookupEvidence ||
+                        recordLicenseCheck.isPending
+                      }
+                      onClick={() => recordLicenseCheck.mutate()}
+                    >
+                      {t('caregiver.licenseLookupSave')}
+                    </HcPrimaryButton>
+                    {recordLicenseCheck.isError && (
+                      <p role="alert" className="text-hc-danger">
+                        {t('caregiver.adminCheckError')}
+                      </p>
+                    )}
+                    {detail.data.checks
+                      .filter((check) => check.checkType === 'PRACTICE_LICENSE')
+                      .map((check) => (
+                        <div key={`${check.checkedBy}-${check.checkedAt}`} className="text-hc-body">
+                          <span>
+                            {check.result} · {check.lookupSource} · {check.checkedAt} · {check.checkedBy}
+                          </span>
+                          {check.lookupEvidenceUrl && (
+                            <a
+                              href={check.lookupEvidenceUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="text-hc-primary"
+                            >
+                              {t('caregiver.openSecureDocument')}
+                            </a>
+                          )}
+                        </div>
+                      ))}
+                  </div>
+                )}
                 {REQUIRED_CHECKS.filter((type) => {
                   const passing = detail.data.checks.filter(
                     (check) =>
@@ -293,8 +547,8 @@ export function CaregiverReviewPage() {
                       ['PASS', 'MATCHED', 'CLEAR', 'VERIFIED', 'APPROVED'].includes(check.result),
                   );
                   return type === 'PRACTICE_LICENSE'
-                    ? new Set(passing.map((check) => check.checkedBy)).size < 2
-                    : passing.length === 0;
+                    ? false
+                    : type === 'CRIMINAL_RECORD' || type === 'HEALTH_CERTIFICATE' || passing.length === 0;
                 }).map((type) => (
                   <div
                     key={type}
@@ -329,15 +583,29 @@ export function CaregiverReviewPage() {
                 onChange={(event) => setReason(event.target.value)}
                 multiline
               />
+              {detail.data.documents.map((document) => (
+                <HcTextField
+                  key={document.docType}
+                  label={t('caregiver.itemRejectReason', { item: document.docType })}
+                  value={itemReasons[document.docType] ?? ''}
+                  onChange={(event) =>
+                    setItemReasons((current) => ({ ...current, [document.docType]: event.target.value }))
+                  }
+                  multiline
+                />
+              ))}
               <div className="flex flex-wrap justify-end gap-hc-sm">
                 <HcSecondaryButton
-                  disabled={!reason.trim() || decision.isPending}
+                  disabled={
+                    !reason.trim() || !Object.values(itemReasons).some((value) => value.trim()) || decision.isPending
+                  }
                   onClick={() => decision.mutate({ id: selected.caregiverId, approve: false })}
                 >
                   {t('caregiver.reject')}
                 </HcSecondaryButton>
                 <HcPrimaryButton
                   loading={decision.isPending}
+                  disabled={detail.data.checklist.length > 0 || decision.isPending}
                   onClick={() => decision.mutate({ id: selected.caregiverId, approve: true })}
                 >
                   {t('caregiver.approve')}

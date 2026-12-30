@@ -65,6 +65,7 @@ import vn.homecare.notification.service.WsTicketService;
             "spring.cloud.config.enabled=false",
             "spring.config.import=",
             "spring.flyway.create-schemas=true",
+            "spring.flyway.locations=filesystem:src/main/resources/db/migration",
             "spring.rabbitmq.listener.simple.auto-startup=false",
             "homecare.outbox.poll-interval=PT1H",
             "homecare.notification.jobs.retry-delay=PT1H",
@@ -127,12 +128,79 @@ class NotificationIntegrationTest {
     @Autowired
     MockMvc mvc;
 
+    @Test
+    void caregiverCancellationAlertsCustomerWithoutPrivateReason() {
+        UUID customer = UUID.randomUUID();
+        event("shift.caregiver-cancelled", """
+                {"customerAccountId":"%s","bookingId":"%s","shiftId":"%s","startAt":"2030-01-10T03:00:00Z","reason":"private reason"}
+                """.formatted(customer, UUID.randomUUID(), UUID.randomUUID()));
+        assertThat(jdbc.queryForObject(
+                        "SELECT body FROM notification.notifications WHERE account_id = ? AND notification_type = 'REPLACEMENT_SEARCH_STARTED'",
+                        String.class,
+                        customer))
+                .contains("đang tìm")
+                .doesNotContain("private reason");
+    }
+
+    @Test
+    void recurringBackupAndPrimaryDepartureNotifyOnlyBookingCustomer() {
+        UUID customer = UUID.randomUUID();
+        UUID booking = UUID.randomUUID();
+        event("dispatch.recurring-backup-proposed", """
+                {"customerAccountId":"%s","bookingId":"%s","backupCaregiverId":"%s"}
+                """.formatted(customer, booking, UUID.randomUUID()));
+        event("dispatch.recurring-primary-left", """
+                {"customerAccountId":"%s","bookingId":"%s","affectedShiftCount":2}
+                """.formatted(customer, booking));
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM notification.notifications WHERE account_id = ? AND notification_type IN ('RECURRING_BACKUP_PROPOSED', 'RECURRING_PRIMARY_LEFT')",
+                        Integer.class,
+                        customer))
+                .isEqualTo(2);
+    }
+
     private void event(String type, String payload) {
         String body = """
                 {"eventId":"%s","eventType":"%s","occurredAt":"%s","producer":"test","correlationId":null,
                  "version":1,"payload":%s}
                 """.formatted(UUID.randomUUID(), type, Instant.now(), payload);
         listener.onEvent(new Message(body.getBytes(StandardCharsets.UTF_8), new MessageProperties()));
+    }
+
+    @Test
+    void manualEscalationNotifiesDispatchersAndPartnerApprovers() throws Exception {
+        UUID dispatcher = UUID.randomUUID();
+        UUID partner = UUID.randomUUID();
+        event("account.registered", """
+                {"accountId":"%s","roles":["DISPATCHER"]}
+                """.formatted(dispatcher));
+        event("dispatch.manual-escalated", """
+                {"shiftId":"%s","partnerAccountIds":["%s"]}
+                """.formatted(UUID.randomUUID(), partner));
+
+        mvc.perform(get("/api/v1/notifications").with(as(dispatcher, "DISPATCHER")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].type").value("MANUAL_DISPATCH"))
+                .andExpect(jsonPath("$.content[0].deepLink").value("/dispatch"));
+        mvc.perform(get("/api/v1/notifications").with(as(partner, "PARTNER_ORG")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].type").value("MANUAL_DISPATCH"))
+                .andExpect(jsonPath("$.content[0].deepLink").value("/partner"));
+    }
+
+    @Test
+    @DisplayName("US-03-006: giấy tờ sắp hết hạn nhắc đúng tài khoản mà không lộ loại giấy tờ")
+    void documentRenewalReminder() throws Exception {
+        UUID caregiverAccount = UUID.randomUUID();
+        event("caregiver.license-expiring", """
+                {"caregiverId":"%s","caregiverAccountId":"%s","documentType":"HEALTH_CERTIFICATE","daysRemaining":30}
+                """.formatted(UUID.randomUUID(), caregiverAccount));
+        mvc.perform(get("/api/v1/notifications").with(as(caregiverAccount, "CAREGIVER")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].type").value("DOCUMENT_RENEWAL_DUE"))
+                .andExpect(jsonPath("$.content[0].body").value(org.hamcrest.Matchers.containsString("30 ngày")))
+                .andExpect(jsonPath("$.content[0].body")
+                        .value(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("HEALTH_CERTIFICATE"))));
     }
 
     private static RequestPostProcessor as(UUID accountId, String... roles) {

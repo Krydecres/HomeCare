@@ -6,6 +6,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
 import lombok.Getter;
@@ -66,6 +67,9 @@ public class Caregiver extends CaregiverBaseEntity {
     @Column(name = "reputation_score", nullable = false)
     private int reputationScore = 100;
 
+    @Column(name = "cancellation_blocked_until")
+    private Instant cancellationBlockedUntil;
+
     @Column(name = "partner_org_id")
     private UUID partnerOrgId;
 
@@ -78,6 +82,12 @@ public class Caregiver extends CaregiverBaseEntity {
 
     @Column(name = "cccd_hash", unique = true, length = 64)
     private String identityNumberHash;
+
+    @Column(name = "suspected_license_fraud", nullable = false)
+    private boolean suspectedLicenseFraud;
+
+    @Column(name = "license_recheck_due_at")
+    private Instant licenseRecheckDueAt;
 
     @Column(name = "gender_pronouns", length = 40)
     private String genderPronouns;

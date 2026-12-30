@@ -117,6 +117,7 @@ export function useBookingDetail(id: string | undefined) {
       return { ...detail, quoteBreakdown: detail.lines ?? detail.quoteBreakdown ?? [] };
     },
     enabled: Boolean(id),
+    refetchInterval: (query) => (query.state.data?.status === 'SEARCHING' ? 10_000 : false),
   });
 }
 

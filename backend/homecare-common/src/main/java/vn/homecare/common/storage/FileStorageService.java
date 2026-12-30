@@ -32,11 +32,30 @@ public class FileStorageService {
                 RequestBody.fromBytes(content));
     }
 
+    /** Read a private object for an authenticated service endpoint. Never return the raw S3 link for encrypted files. */
+    public byte[] get(String bucket, String key) {
+        return s3.getObjectAsBytes(
+                        GetObjectRequest.builder().bucket(bucket).key(key).build())
+                .asByteArray();
+    }
+
     /** Download link for the browser, valid for {@code validity} (presigned with the public endpoint). */
     public String presignedGetUrl(String bucket, String key, Duration validity) {
         return presigner
                 .presignGetObject(r -> r.signatureDuration(validity)
                         .getObjectRequest(GetObjectRequest.builder()
+                                .bucket(bucket)
+                                .key(key)
+                                .build()))
+                .url()
+                .toString();
+    }
+
+    /** Upload link for the browser (HTTP PUT), valid for {@code validity} (presigned with the public endpoint). */
+    public String presignedPutUrl(String bucket, String key, Duration validity) {
+        return presigner
+                .presignPutObject(r -> r.signatureDuration(validity)
+                        .putObjectRequest(PutObjectRequest.builder()
                                 .bucket(bucket)
                                 .key(key)
                                 .build()))

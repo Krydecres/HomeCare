@@ -30,6 +30,10 @@ public class VerificationDocument extends CaregiverBaseEntity {
     private String fileKey;
 
     @Convert(converter = EncryptedStringConverter.class)
+    @Column(name = "back_file_key_enc")
+    private String backFileKey;
+
+    @Convert(converter = EncryptedStringConverter.class)
     @Column(name = "doc_number_enc")
     private String documentNumber;
 
@@ -38,6 +42,21 @@ public class VerificationDocument extends CaregiverBaseEntity {
 
     @Column(name = "expires_at")
     private LocalDate expiresAt;
+
+    @Column(name = "issuing_authority", length = 160)
+    private String issuingAuthority;
+
+    @Column(name = "scope_service_codes", columnDefinition = "text")
+    private String scopeServiceCodes;
+
+    @Column(name = "degree_school", length = 160)
+    private String degreeSchool;
+
+    @Column(name = "degree_major", length = 160)
+    private String degreeMajor;
+
+    @Column(name = "graduation_year")
+    private Integer graduationYear;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false, length = 24)

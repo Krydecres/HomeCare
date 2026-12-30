@@ -14,6 +14,7 @@ import vn.homecare.booking.dto.response.QuoteResponse;
 
 /** Core booking lifecycle, expiration cleanup, and cross-service event handling (EP05). */
 public interface BookingService {
+    void handleRecurringBackupProposed(UUID bookingId, UUID backupCaregiverId, UUID backupCaregiverAccountId);
 
     BookingResponse createBooking(Jwt jwt, CreateBookingRequest request);
 
@@ -44,7 +45,21 @@ public interface BookingService {
             UUID backupCaregiverId,
             UUID backupCaregiverAccountId);
 
+    default void handleDispatchAssigned(
+            UUID shiftId,
+            UUID caregiverId,
+            UUID caregiverAccountId,
+            UUID backupCaregiverId,
+            UUID backupCaregiverAccountId,
+            long incentiveVnd) {
+        handleDispatchAssigned(shiftId, caregiverId, caregiverAccountId, backupCaregiverId, backupCaregiverAccountId);
+    }
+
     void handleDispatchNoMatch(UUID bookingId, UUID shiftId);
+
+    void handleDispatchReplacementNoMatch(UUID bookingId, UUID shiftId, UUID previousCaregiverId);
+
+    void handleDispatchReplacementNeeded(UUID shiftId, UUID previousCaregiverId, String reasonCode);
 
     void handleCareCheckedIn(UUID shiftId);
 

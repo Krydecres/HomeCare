@@ -10,4 +10,13 @@ public record WorkHistoryResponse(
         String position,
         LocalDate fromDate,
         LocalDate toDate,
-        String status) {}
+        String status,
+        boolean hasEvidence,
+        String referenceOneName,
+        String referenceOnePhone,
+        String referenceOneTitle,
+        String referenceOneRelation,
+        String referenceTwoName,
+        String referenceTwoPhone,
+        String referenceTwoTitle,
+        String referenceTwoRelation) {}

@@ -9,6 +9,7 @@ import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import vn.homecare.caregiver.dto.request.CandidateSearchRequest;
+import vn.homecare.caregiver.dto.response.CandidateAssessmentResponse;
 import vn.homecare.caregiver.dto.response.CandidateResponse;
 import vn.homecare.caregiver.entity.Caregiver;
 import vn.homecare.caregiver.entity.CaregiverLevel;
@@ -77,6 +78,8 @@ public class CandidateSearchServiceImpl implements vn.homecare.caregiver.service
         var localEnd = request.endAt().atZone(HOMECARE_ZONE).toLocalTime();
         return caregiverRepository.findAllById(eligible).stream()
                 .filter(c -> c.getStatus() == vn.homecare.caregiver.entity.CaregiverStatus.ACTIVE)
+                .filter(c -> c.getCancellationBlockedUntil() == null
+                        || !c.getCancellationBlockedUntil().isAfter(java.time.Instant.now()))
                 .filter(c -> request.blockedCaregiverIds() == null
                         || !request.blockedCaregiverIds().contains(c.getId()))
                 .filter(c -> !request.requiresMedicalLicense() || c.getCaregiverType() == CaregiverType.NURSE_MEDICAL)
@@ -86,17 +89,9 @@ public class CandidateSearchServiceImpl implements vn.homecare.caregiver.service
                 .filter(c -> request.minimumLevel() == null
                         || levelValue(c.getLevel()) >= levelValue(parseLevel(request.minimumLevel())))
                 .filter(c -> !request.requiresMedicalLicense()
-                        || documentRepository
-                                .findByCaregiverIdAndDocumentType(c.getId(), DocumentType.PRACTICE_LICENSE)
-                                .stream()
-                                .anyMatch(d -> d.getStatus() == DocumentStatus.VERIFIED
-                                        && (d.getExpiresAt() == null
-                                                || !d.getExpiresAt().isBefore(localEndDate))))
+                        || validMedicalLicense(c.getId(), request.serviceCode(), localEndDate))
                 .filter(c -> isAvailableFor(c.getId(), request.startAt(), request.endAt()))
-                .filter(c -> !leaveRepository.findByCaregiverIdOrderByFromAtDesc(c.getId()).stream()
-                        .anyMatch(l -> l.getStatus() == vn.homecare.caregiver.entity.LeaveStatus.APPROVED
-                                && l.getFromAt().isBefore(request.endAt())
-                                && l.getToAt().isAfter(request.startAt())))
+                .filter(c -> !isOnLeaveFor(c.getId(), request.startAt(), request.endAt()))
                 .filter(c -> !request.urgent()
                         || urgentRepository
                                 .findByCaregiverId(c.getId())
@@ -114,6 +109,83 @@ public class CandidateSearchServiceImpl implements vn.homecare.caregiver.service
                         .reversed()
                         .thenComparingDouble(CandidateResponse::distanceKm))
                 .limit(Math.min(Math.max(request.limit(), 1), 100))
+                .toList();
+    }
+
+    boolean isOnLeaveFor(UUID caregiverId, java.time.Instant startAt, java.time.Instant endAt) {
+        return leaveRepository.findByCaregiverIdOrderByFromAtDesc(caregiverId).stream()
+                .anyMatch(leave -> (leave.getStatus() == vn.homecare.caregiver.entity.LeaveStatus.PENDING
+                                || leave.getStatus() == vn.homecare.caregiver.entity.LeaveStatus.APPROVED)
+                        && leave.getFromAt().isBefore(endAt)
+                        && leave.getToAt().isAfter(startAt));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<CandidateAssessmentResponse> assess(CandidateSearchRequest request) {
+        if (request.startAt() == null
+                || request.endAt() == null
+                || !request.startAt().isBefore(request.endAt())
+                || Duration.between(request.startAt(), request.endAt()).getSeconds() > 12 * 60L * 60L) return List.of();
+        List<UUID> eligibleIds =
+                search(request).stream().map(CandidateResponse::caregiverId).toList();
+        var assessedIds = new java.util.LinkedHashSet<>(eligibleIds);
+        assessedIds.addAll(workAreaRepository.findNearbyCaregiverIds(request.latitude(), request.longitude()));
+        Set<String> requiredSkills = request.requiredSkills() == null
+                ? Set.of()
+                : request.requiredSkills().stream()
+                        .map(skill -> skill.toLowerCase(java.util.Locale.ROOT))
+                        .collect(java.util.stream.Collectors.toSet());
+        LocalDate localEndDate = request.endAt().atZone(HOMECARE_ZONE).toLocalDate();
+        return caregiverRepository.findAllById(assessedIds.stream().limit(100).toList()).stream()
+                .limit(100)
+                .map(caregiver -> {
+                    CandidateResponse candidate = candidate(caregiver, request, requiredSkills);
+                    if (eligibleIds.contains(caregiver.getId()))
+                        return new CandidateAssessmentResponse(candidate, List.of());
+                    var area = workAreaRepository
+                            .findByCaregiverId(caregiver.getId())
+                            .orElseThrow();
+                    List<String> reasons = new java.util.ArrayList<>();
+                    if (caregiver.getStatus() != vn.homecare.caregiver.entity.CaregiverStatus.ACTIVE)
+                        reasons.add("CAREGIVER_NOT_ACTIVE");
+                    if (caregiver.getCancellationBlockedUntil() != null
+                            && caregiver.getCancellationBlockedUntil().isAfter(java.time.Instant.now()))
+                        reasons.add("RECEIVING_BLOCKED");
+                    if (candidate.distanceKm() > Math.min(area.getMaxRadiusKm(), request.radiusKm())
+                            || java.util.Arrays.stream(area.getServiceIds()).noneMatch(request.serviceId()::equals))
+                        reasons.add("OUTSIDE_SERVICE_AREA");
+                    if (request.blockedCaregiverIds() != null
+                            && request.blockedCaregiverIds().contains(caregiver.getId()))
+                        reasons.add("CUSTOMER_BLOCKED");
+                    if (request.partnerOrgId() != null
+                            && !request.partnerOrgId().equals(caregiver.getPartnerOrgId()))
+                        reasons.add("PARTNER_MISMATCH");
+                    if (!request.probationAllowed() && caregiver.isProbation()) reasons.add("PROBATION_NOT_ALLOWED");
+                    if (request.minimumLevel() != null
+                            && levelValue(caregiver.getLevel()) < levelValue(parseLevel(request.minimumLevel())))
+                        reasons.add("LEVEL_TOO_LOW");
+                    if (request.requiresMedicalLicense()
+                            && (caregiver.getCaregiverType() != CaregiverType.NURSE_MEDICAL
+                                    || !validMedicalLicense(caregiver.getId(), request.serviceCode(), localEndDate)))
+                        reasons.add("MEDICAL_LICENSE_REQUIRED");
+                    if (candidate.matchedSkills().size() < requiredSkills.size()) reasons.add("REQUIRED_SKILL_MISSING");
+                    if (!isAvailableFor(caregiver.getId(), request.startAt(), request.endAt()))
+                        reasons.add("NOT_AVAILABLE");
+                    if (isOnLeaveFor(caregiver.getId(), request.startAt(), request.endAt())) reasons.add("ON_LEAVE");
+                    if (request.urgent()
+                            && urgentRepository
+                                    .findByCaregiverId(caregiver.getId())
+                                    .filter(urgent -> urgent.getEnabledUntil() != null
+                                            && urgent.getEnabledUntil().isAfter(java.time.Instant.now())
+                                            && urgent.getLastSeenAt() != null
+                                            && urgent.getLastSeenAt()
+                                                    .isAfter(java.time.Instant.now()
+                                                            .minus(Duration.ofMinutes(10))))
+                                    .isEmpty()) reasons.add("NOT_URGENT_AVAILABLE");
+                    if (reasons.isEmpty()) reasons.add("OTHER_HARD_FILTER");
+                    return new CandidateAssessmentResponse(candidate, List.copyOf(reasons));
+                })
                 .toList();
     }
 
@@ -175,15 +247,10 @@ public class CandidateSearchServiceImpl implements vn.homecare.caregiver.service
         double score =
                 caregiver.getRatingAverage() * 12 + caregiver.getReputationScore() * 0.2 + skillScore * 20 - distance;
         boolean licenseValid = !request.requiresMedicalLicense()
-                || documentRepository
-                        .findByCaregiverIdAndDocumentType(caregiver.getId(), DocumentType.PRACTICE_LICENSE)
-                        .stream()
-                        .anyMatch(d -> d.getStatus() == DocumentStatus.VERIFIED
-                                && (d.getExpiresAt() == null
-                                        || !d.getExpiresAt()
-                                                .isBefore(request.endAt()
-                                                        .atZone(HOMECARE_ZONE)
-                                                        .toLocalDate())));
+                || validMedicalLicense(
+                        caregiver.getId(),
+                        request.serviceCode(),
+                        request.endAt().atZone(HOMECARE_ZONE).toLocalDate());
         return new CandidateResponse(
                 caregiver.getId(),
                 caregiver.getAccountId(),
@@ -197,7 +264,20 @@ public class CandidateSearchServiceImpl implements vn.homecare.caregiver.service
                 matched,
                 caregiver.isProbation(),
                 caregiver.getStatus().name().equals("ACTIVE"),
-                licenseValid);
+                licenseValid,
+                area.getLatitude(),
+                area.getLongitude());
+    }
+
+    private boolean validMedicalLicense(UUID caregiverId, String serviceCode, LocalDate endDate) {
+        if (serviceCode == null || serviceCode.isBlank()) return false;
+        return documentRepository.findByCaregiverIdAndDocumentType(caregiverId, DocumentType.PRACTICE_LICENSE).stream()
+                .anyMatch(document -> document.getStatus() == DocumentStatus.VERIFIED
+                        && document.getExpiresAt() != null
+                        && !document.getExpiresAt().isBefore(endDate)
+                        && document.getScopeServiceCodes() != null
+                        && List.of(document.getScopeServiceCodes().split(","))
+                                .contains(serviceCode.toUpperCase(java.util.Locale.ROOT)));
     }
 
     private static double haversine(double lat1, double lon1, double lat2, double lon2) {

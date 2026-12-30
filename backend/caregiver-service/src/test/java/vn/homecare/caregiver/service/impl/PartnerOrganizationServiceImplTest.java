@@ -25,21 +25,27 @@ import vn.homecare.common.outbox.OutboxEventRecorder;
 class PartnerOrganizationServiceImplTest {
     private PartnerOrganizationRepository partnerRepository;
     private PartnerApproverRepository approverRepository;
+    private CaregiverRepository caregiverRepository;
+    private StaffAffiliationRepository affiliationRepository;
+    private AuditEventRecorder audit;
     private PartnerOrganizationServiceImpl service;
 
     @BeforeEach
     void setUp() {
         partnerRepository = mock(PartnerOrganizationRepository.class);
         approverRepository = mock(PartnerApproverRepository.class);
+        caregiverRepository = mock(CaregiverRepository.class);
+        affiliationRepository = mock(StaffAffiliationRepository.class);
+        audit = mock(AuditEventRecorder.class);
         service = new PartnerOrganizationServiceImpl(
                 partnerRepository,
                 mock(PartnerContractRepository.class),
                 approverRepository,
-                mock(CaregiverRepository.class),
-                mock(StaffAffiliationRepository.class),
+                caregiverRepository,
+                affiliationRepository,
                 mock(vn.homecare.caregiver.repository.VerificationCheckRepository.class),
                 mock(vn.homecare.caregiver.repository.CaregiverSuspensionRepository.class),
-                mock(AuditEventRecorder.class),
+                audit,
                 mock(OutboxEventRecorder.class));
     }
 
@@ -67,5 +73,45 @@ class PartnerOrganizationServiceImplTest {
                         UUID.randomUUID(), partnerId, new ChangePartnerStatusRequest("ACTIVE", "Đủ hồ sơ")));
 
         assertEquals("PARTNER_LICENSE_INVALID", error.getErrorCode());
+    }
+
+    @Test
+    void suspendingPartnerFlagsOnlyApprovalsWithinLastSevenDaysForReview() {
+        UUID partnerId = UUID.randomUUID();
+        PartnerOrganization org = new PartnerOrganization();
+        org.setId(partnerId);
+        org.setStatus(vn.homecare.caregiver.entity.PartnerOrgStatus.ACTIVE);
+        when(partnerRepository.findById(partnerId)).thenReturn(Optional.of(org));
+        when(partnerRepository.save(org)).thenReturn(org);
+
+        UUID recentCaregiverId = UUID.randomUUID();
+        vn.homecare.caregiver.entity.StaffAffiliation recent = new vn.homecare.caregiver.entity.StaffAffiliation();
+        recent.setCaregiverId(recentCaregiverId);
+        recent.setPartnerOrgId(partnerId);
+        recent.setStatus("ACTIVE");
+        recent.setApprovedAt(java.time.Instant.now().minus(java.time.Duration.ofDays(3)));
+
+        UUID oldCaregiverId = UUID.randomUUID();
+        vn.homecare.caregiver.entity.StaffAffiliation old = new vn.homecare.caregiver.entity.StaffAffiliation();
+        old.setCaregiverId(oldCaregiverId);
+        old.setPartnerOrgId(partnerId);
+        old.setStatus("ACTIVE");
+        old.setApprovedAt(java.time.Instant.now().minus(java.time.Duration.ofDays(10)));
+
+        vn.homecare.caregiver.entity.Caregiver recentCaregiver = new vn.homecare.caregiver.entity.Caregiver();
+        recentCaregiver.setId(recentCaregiverId);
+        recentCaregiver.setStatus(vn.homecare.caregiver.entity.CaregiverStatus.ACTIVE);
+
+        when(affiliationRepository.findByPartnerOrgIdAndStatusOrderByCreatedAtDesc(partnerId, "ACTIVE"))
+                .thenReturn(java.util.List.of(recent, old));
+        when(caregiverRepository.findById(recentCaregiverId)).thenReturn(Optional.of(recentCaregiver));
+
+        service.changeStatus(UUID.randomUUID(), partnerId, new ChangePartnerStatusRequest("SUSPENDED", "Nghi ngờ"));
+
+        assertEquals("PENDING", recent.getStatus());
+        assertEquals(
+                vn.homecare.caregiver.entity.CaregiverStatus.AWAITING_PARTNER_APPROVAL, recentCaregiver.getStatus());
+        assertEquals("ACTIVE", old.getStatus());
+        verify(audit).record("PARTNER_APPROVALS_FLAGGED_FOR_REVIEW", "PartnerOrganization", partnerId, "Count=1");
     }
 }

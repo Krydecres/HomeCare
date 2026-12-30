@@ -39,6 +39,11 @@ public class CaregiverSuggestionController {
         return suggestionService.select(bookingId, accountId(jwt), request.caregiverId());
     }
 
+    @GetMapping("/selected-caregiver/offer")
+    public ShiftOfferResponse selectedOffer(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID bookingId) {
+        return suggestionService.selectedOffer(bookingId, accountId(jwt));
+    }
+
     private static UUID accountId(Jwt jwt) {
         String value = jwt.getClaimAsString("accountId");
         return UUID.fromString(value == null ? jwt.getSubject() : value);

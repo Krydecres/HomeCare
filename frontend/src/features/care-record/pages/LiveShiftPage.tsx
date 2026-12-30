@@ -64,6 +64,34 @@ export function LiveShiftPage() {
   }
 
   async function checkIn() {
+    let lat: number;
+    let lng: number;
+    let faceImageKey: string | undefined;
+    try {
+      const pos = await new Promise<GeolocationPosition>((resolve, reject) => {
+        navigator.geolocation.getCurrentPosition(resolve, reject, { enableHighAccuracy: true });
+      });
+      lat = pos.coords.latitude;
+      lng = pos.coords.longitude;
+    } catch {
+      alert(t('state.locationPermissionDenied'));
+      return;
+    }
+    const selfieInput = document.getElementById('checkin-selfie') as HTMLInputElement | null;
+    const selfieFile = selfieInput?.files?.[0] ?? null;
+    if (selfieFile) {
+      try {
+        const uploadResp = await apiClient.POST('/api/v1/shifts/{shiftId}/visit/photos/upload-url' as any as any, {
+          params: { path: { shiftId: shiftIdStr } },
+          body: { visitId: shiftIdStr, photoKind: 'CHECKIN_SELFIE', consentRef: null },
+        });
+        if (!uploadResp.response.ok) throw new Error(t('state.uploadFailed'));
+        faceImageKey = (uploadResp.data as { fileKey?: string }).fileKey;
+      } catch {
+        alert(t('state.uploadFailed'));
+        return;
+      }
+    }
     try {
       const {
         data,
@@ -73,9 +101,10 @@ export function LiveShiftPage() {
         params: { path: { shiftId: shiftIdStr } },
         body: {
           shiftId: shiftIdStr,
-          lat: 0,
-          lng: 0,
+          lat,
+          lng,
           checkinMethod: 'GPS_FACE',
+          faceImageKey,
           deviceTime: new Date().toISOString(),
         },
       });
@@ -155,6 +184,10 @@ export function LiveShiftPage() {
         >
           <span className="text-hc-caption text-hc-text-secondary">{t('ui.acceptShift')}</span>
         </button>
+        <label className="hc-pressable flex flex-col items-center gap-hc-sm rounded-hc-sm border p-hc-lg bg-hc-surface text-hc-body font-semibold hover:border-hc-primary disabled:opacity-50 disabled:cursor-not-allowed">
+          <input id="checkin-selfie" type="file" accept="image/*" capture="user" className="hidden" />
+          <span className="text-hc-caption text-hc-text-secondary">{t('ui.checkinSelfie')}</span>
+        </label>
       </section>
 
       <div className="flex gap-hc-md">

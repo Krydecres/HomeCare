@@ -63,6 +63,7 @@ public class NotificationServiceImpl implements NotificationService {
     static final String INCIDENT_TOPIC = "/topic/incidents";
     private static final Set<NotificationType> EMAIL_TYPES = EnumSet.of(
             NotificationType.WELCOME,
+            NotificationType.DOCUMENT_RENEWAL_DUE,
             NotificationType.BOOKING_CREATED,
             NotificationType.PAYMENT_SUCCEEDED,
             NotificationType.PAYMENT_REFUNDED,
@@ -236,6 +237,28 @@ public class NotificationServiceImpl implements NotificationService {
                     conversations.closeAfter(shiftId, event.occurredAt());
                 }
             }
+            case "shift.caregiver-cancelled" -> {
+                Instant cancelledStart = EventFields.instant(p, "startAt");
+                if (cancelledStart != null) vars.put("shiftTime", SHIFT_TIME.format(cancelledStart));
+                send(customer, NotificationType.REPLACEMENT_SEARCH_STARTED, vars, bookingLink, eventId);
+            }
+            case "shift.replacement-started" ->
+                send(customer, NotificationType.REPLACEMENT_SEARCH_STARTED, vars, bookingLink, eventId);
+            case "booking.replacement-unfilled" ->
+                send(customer, NotificationType.REPLACEMENT_UNFILLED, vars, bookingLink, eventId);
+            case "booking.no-match" -> send(customer, NotificationType.BOOKING_NO_MATCH, vars, bookingLink, eventId);
+            case "dispatch.recurring-backup-proposed" ->
+                send(customer, NotificationType.RECURRING_BACKUP_PROPOSED, vars, bookingLink, eventId);
+            case "dispatch.recurring-primary-left" ->
+                send(customer, NotificationType.RECURRING_PRIMARY_LEFT, vars, bookingLink, eventId);
+            case "catalog.compensation-voucher-issued" -> {
+                vars.put("voucherCode", text(p, "code", ""));
+                vars.put(
+                        "voucherAmount",
+                        NumberFormat.getNumberInstance(Locale.forLanguageTag("vi-VN"))
+                                .format(p.path("amountVnd").asLong()));
+                send(customer, NotificationType.COMPENSATION_VOUCHER, vars, "/customer/bookings", eventId);
+            }
             case "dispatch.assigned" -> {
                 if (shiftId != null && customer != null && caregiver != null) {
                     conversations.open(
@@ -252,6 +275,21 @@ public class NotificationServiceImpl implements NotificationService {
                         vars,
                         offerId == null ? "/caregiver" : "/caregiver/offers/" + offerId,
                         eventId);
+            }
+            case "dispatch.manual-escalated" -> {
+                Set<UUID> dispatchers = new LinkedHashSet<>(directory.audience(List.of("DISPATCHER"), null, null));
+                p.path("partnerAccountIds").forEach(account -> {
+                    try {
+                        UUID partner = UUID.fromString(account.asString());
+                        if (!dispatchers.contains(partner)) {
+                            send(partner, NotificationType.MANUAL_DISPATCH, vars, "/partner", eventId);
+                        }
+                    } catch (IllegalArgumentException ignored) {
+                        // Ignore malformed optional recipients; dispatchers still receive the alert.
+                    }
+                });
+                dispatchers.forEach(
+                        account -> send(account, NotificationType.MANUAL_DISPATCH, vars, "/dispatch", eventId));
             }
             case "shift.started" -> send(customer, NotificationType.CAREGIVER_ON_THE_WAY, vars, bookingLink, eventId);
             case "care.checked-in" -> send(customer, NotificationType.CHECKED_IN, vars, liveLink(shiftId), eventId);
@@ -287,6 +325,19 @@ public class NotificationServiceImpl implements NotificationService {
             }
             case "caregiver.verified" ->
                 send(EventFields.caregiverAccount(p), NotificationType.PROFILE_APPROVED, vars, "/caregiver", eventId);
+            case "caregiver.verification-updated" -> {
+                vars.put("reviewStatus", text(p, "status", ""));
+                send(
+                        EventFields.caregiverAccount(p),
+                        NotificationType.PROFILE_REVIEW_UPDATE,
+                        vars,
+                        "/caregiver-setup/status",
+                        eventId);
+            }
+            case "caregiver.license-expiring" -> {
+                vars.put("daysRemaining", text(p, "daysRemaining", ""));
+                send(caregiver, NotificationType.DOCUMENT_RENEWAL_DUE, vars, "/caregiver-setup/documents", eventId);
+            }
             default -> {
                 // routing keys only used for the audience read model
             }

@@ -214,6 +214,26 @@ public class PartnerOrganizationServiceImpl implements vn.homecare.caregiver.ser
         }
         p.setStatus(next);
         PartnerOrganization saved = partnerRepository.save(p);
+        if (next == PartnerOrgStatus.SUSPENDED) {
+            Instant sevenDaysAgo = Instant.now().minus(java.time.Duration.ofDays(7));
+            var recent = affiliationRepository.findByPartnerOrgIdAndStatusOrderByCreatedAtDesc(id, "ACTIVE").stream()
+                    .filter(a -> a.getApprovedAt() != null && !a.getApprovedAt().isBefore(sevenDaysAgo))
+                    .toList();
+            for (var affiliation : recent) {
+                affiliation.setStatus("PENDING");
+                affiliation.setApprovedAt(null);
+                affiliation.setApprovedBy(null);
+                affiliationRepository.save(affiliation);
+                caregiverRepository.findById(affiliation.getCaregiverId()).ifPresent(caregiver -> {
+                    caregiver.setStatus(CaregiverStatus.AWAITING_PARTNER_APPROVAL);
+                    caregiverRepository.save(caregiver);
+                });
+            }
+            if (!recent.isEmpty()) {
+                audit.record(
+                        "PARTNER_APPROVALS_FLAGGED_FOR_REVIEW", "PartnerOrganization", id, "Count=" + recent.size());
+            }
+        }
         audit.record("PARTNER_ORG_STATUS_CHANGED", "PartnerOrganization", id, next + ":" + request.reason());
         return toResponse(saved);
     }
@@ -223,6 +243,21 @@ public class PartnerOrganizationServiceImpl implements vn.homecare.caregiver.ser
     public Map<String, Object> internalStatus(UUID id) {
         PartnerOrganization p = requirePartner(id);
         return Map.of("id", p.getId(), "status", p.getStatus().name());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<UUID> approverAccountIds(UUID partnerOrgId) {
+        if (partnerRepository
+                .findById(partnerOrgId)
+                .map(PartnerOrganization::getStatus)
+                .filter(status -> status == PartnerOrgStatus.ACTIVE)
+                .isEmpty()) return List.of();
+        return approverRepository.findByPartnerOrgIdAndActiveTrue(partnerOrgId).stream()
+                .map(PartnerApprover::getAccountId)
+                .filter(java.util.Objects::nonNull)
+                .distinct()
+                .toList();
     }
 
     @Override

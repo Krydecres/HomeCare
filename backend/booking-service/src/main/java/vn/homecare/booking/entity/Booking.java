@@ -73,6 +73,13 @@ public class Booking extends BaseEntity {
     @Column(name = "selected_caregiver_id")
     private UUID selectedCaregiverId;
 
+    @Column(name = "accept_backup_caregiver", nullable = false)
+    private boolean acceptBackupCaregiver;
+
+    public void setAcceptBackupCaregiver(boolean acceptBackupCaregiver) {
+        this.acceptBackupCaregiver = acceptBackupCaregiver;
+    }
+
     @Column(name = "requires_medical_order", nullable = false)
     private boolean requiresMedicalOrder;
 

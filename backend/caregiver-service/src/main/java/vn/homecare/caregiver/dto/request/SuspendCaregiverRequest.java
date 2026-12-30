@@ -4,4 +4,8 @@ import jakarta.validation.constraints.NotBlank;
 import java.time.Instant;
 
 public record SuspendCaregiverRequest(
-        @NotBlank String reasonCode, @NotBlank String reason, Instant suspendedUntil, boolean revokePermanently) {}
+        @NotBlank String reasonCode,
+        @NotBlank String reason,
+        Instant suspendedUntil,
+        boolean revokePermanently,
+        boolean paymentDispute) {}

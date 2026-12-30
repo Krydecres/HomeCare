@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
@@ -17,6 +17,207 @@ const server = setupServer(
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
 afterEach(() => server.resetHandlers());
 afterAll(() => server.close());
+
+describe('CaregiverReviewPage (WF-A-02)', () => {
+  it('records medical license lookup evidence and labels quarterly recheck', async () => {
+    server.use(
+      http.get('*/api/v1/admin/interviews', () => HttpResponse.json([])),
+      http.get('*/api/v1/admin/verifications', () =>
+        HttpResponse.json([
+          {
+            caregiverId: 'cg-medical',
+            displayName: 'Nguyễn Thị C',
+            caregiverType: 'NURSE_MEDICAL',
+            status: 'LICENSE_RECHECK_DUE',
+            waitingBusinessDays: 1,
+          },
+        ]),
+      ),
+      http.get('*/api/v1/admin/verifications/cg-medical', () =>
+        HttpResponse.json({
+          profile: {},
+          documents: [{ docType: 'PRACTICE_LICENSE', status: 'VERIFIED' }],
+          checks: [],
+          checklist: ['LICENSE_RECHECK_DUE'],
+          workHistory: [],
+        }),
+      ),
+    );
+    const user = userEvent.setup();
+    renderRoute('/admin/caregiver-review');
+    await user.click(await screen.findByRole('button', { name: /Nguyễn Thị C/ }, { timeout: 10000 }));
+    expect(screen.getAllByText('Đến hạn kiểm tra lại giấy phép hành nghề')).toHaveLength(2);
+    await user.type(screen.getByLabelText('URL nguồn tra cứu của Sở/Bộ Y tế'), 'https://so-y-te.example/lookup');
+    await user.upload(
+      screen.getByLabelText('Ảnh chụp màn hình tra cứu (PNG/JPEG, tối đa 10 MB)'),
+      new File(['image'], 'lookup.png', { type: 'image/png' }),
+    );
+    expect(screen.getByRole('button', { name: 'Lưu kết quả đối chiếu' })).toBeEnabled();
+  });
+
+  it('does not let admin verify work experience without private evidence', async () => {
+    server.use(
+      http.get('*/api/v1/admin/interviews', () => HttpResponse.json([])),
+      http.get('*/api/v1/admin/verifications', () =>
+        HttpResponse.json([
+          {
+            caregiverId: 'cg-2',
+            displayName: 'Nguyễn Thị B',
+            caregiverType: 'CAREGIVER',
+            status: 'PENDING_VERIFICATION',
+            waitingBusinessDays: 1,
+          },
+        ]),
+      ),
+      http.get('*/api/v1/admin/verifications/cg-2', () =>
+        HttpResponse.json({
+          profile: {},
+          documents: [],
+          checks: [],
+          checklist: ['EXPERIENCE'],
+          workHistory: [
+            {
+              id: 'wh-1',
+              organization: 'Bệnh viện A',
+              fromDate: '2020-01-01',
+              status: 'SELF_REPORTED',
+              referenceOneName: 'Người A',
+              referenceTwoName: 'Người B',
+            },
+          ],
+        }),
+      ),
+    );
+    const user = userEvent.setup();
+    renderRoute('/admin/caregiver-review');
+    await user.click(await screen.findByRole('button', { name: /Nguyễn Thị B/ }));
+    expect(await screen.findByText(/Bệnh viện A · 2020-01-01/)).toBeInTheDocument();
+    await user.click(screen.getByRole('combobox', { name: 'Kết quả xác minh nơi công tác' }));
+    await user.click(screen.getByRole('option', { name: 'Đã xác minh' }));
+    expect(screen.getByRole('button', { name: 'Lưu kết quả xác minh' })).toBeDisabled();
+  });
+
+  it('shows business-day wait and requires an item reason before returning a profile', async () => {
+    let rejection: Record<string, unknown> | undefined;
+    server.use(
+      http.get('*/api/v1/admin/interviews', () => HttpResponse.json([])),
+      http.get('*/api/v1/admin/verifications', () =>
+        HttpResponse.json([
+          {
+            caregiverId: 'cg-2',
+            displayName: 'Nguyễn Thị B',
+            caregiverType: 'HOME_CARE',
+            status: 'PENDING_VERIFICATION',
+            waitingBusinessDays: 4,
+          },
+        ]),
+      ),
+      http.get('*/api/v1/admin/verifications/cg-2', () =>
+        HttpResponse.json({
+          profile: {},
+          documents: [{ docType: 'IDENTITY_FRONT', status: 'PENDING' }],
+          checks: [],
+          checklist: ['IDENTITY_FRONT'],
+        }),
+      ),
+      http.post('*/api/v1/admin/verifications/cg-2/reject', async ({ request }) => {
+        rejection = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json({});
+      }),
+    );
+    const user = userEvent.setup();
+    renderRoute('/admin/caregiver-review');
+    await user.click(await screen.findByRole('button', { name: /Nguyễn Thị B/ }));
+    expect(screen.getByText('Quá hạn kiểm tra')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Chuyển duyệt' })).toBeDisabled();
+    await user.type(screen.getByLabelText('Lý do từ chối'), 'Cần bổ sung');
+    const reject = screen.getByRole('button', { name: 'Từ chối' });
+    expect(reject).toBeDisabled();
+    await user.type(screen.getByLabelText('Lý do cần bổ sung: IDENTITY_FRONT'), 'Ảnh chưa rõ');
+    await user.click(reject);
+    await waitFor(() =>
+      expect(rejection).toMatchObject({
+        reason: 'Cần bổ sung',
+        itemReasons: { IDENTITY_FRONT: 'Ảnh chưa rõ' },
+      }),
+    );
+  });
+
+  it('sends a permanent revocation with a required reason and no expiry', async () => {
+    const caregiverId = '11110000-0000-7000-8000-000000000004';
+    let body: Record<string, unknown> | undefined;
+    server.use(
+      http.get('*/api/v1/admin/interviews', () => HttpResponse.json([])),
+      http.get('*/api/v1/admin/verifications', () => HttpResponse.json([])),
+      http.post(`*/api/v1/admin/caregivers/${caregiverId}/suspension`, async ({ request }) => {
+        body = (await request.json()) as Record<string, unknown>;
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const user = userEvent.setup();
+    renderRoute('/admin/caregiver-review');
+    await user.type(await screen.findByLabelText('Mã hồ sơ nhân viên'), caregiverId);
+    await user.type(screen.getByLabelText('Lý do chi tiết'), 'Sự cố nghiêm trọng đã được xác minh');
+    await user.click(screen.getByRole('checkbox', { name: 'Thu hồi vĩnh viễn' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Có tranh chấp, giữ thu nhập đang chờ' }));
+    await user.click(screen.getByRole('button', { name: 'Xác nhận quyết định' }));
+    await waitFor(() =>
+      expect(body).toMatchObject({
+        reasonCode: 'SERIOUS_INCIDENT',
+        reason: 'Sự cố nghiêm trọng đã được xác minh',
+        suspendedUntil: null,
+        revokePermanently: true,
+        paymentDispute: true,
+      }),
+    );
+  });
+
+  it('allows rechecking a criminal record without sending sensitive free text', async () => {
+    let checkBody: Record<string, unknown> | undefined;
+    server.use(
+      http.get('*/api/v1/admin/interviews', () => HttpResponse.json([])),
+      http.get('*/api/v1/admin/verifications', () =>
+        HttpResponse.json([
+          {
+            caregiverId: 'cg-1',
+            displayName: 'Nguyễn Văn A',
+            caregiverType: 'CAREGIVER',
+            status: 'PENDING_VERIFICATION',
+            waitingBusinessDays: 1,
+          },
+        ]),
+      ),
+      http.get('*/api/v1/admin/verifications/cg-1', () =>
+        HttpResponse.json({
+          profile: {},
+          documents: [],
+          checks: [{ checkType: 'CRIMINAL_RECORD', result: 'PASS', checkedBy: 'admin-2' }],
+          checklist: [],
+        }),
+      ),
+      http.post('*/api/v1/admin/verifications/cg-1/checks', async ({ request }) => {
+        checkBody = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json({ id: 'check-2', ...checkBody });
+      }),
+    );
+    const user = userEvent.setup();
+    renderRoute('/admin/caregiver-review');
+    await user.click(await screen.findByRole('button', { name: /Nguyễn Văn A/ }));
+    const row = (await screen.findByText('CRIMINAL_RECORD')).closest('div');
+    expect(row).not.toBeNull();
+    const fail = within(row as HTMLElement).getByRole('button', { name: 'Không đạt' });
+    expect(fail).toBeEnabled();
+    await user.type(screen.getByLabelText('Lý do từ chối'), 'Có án tích liên quan bạo lực');
+    await user.click(fail);
+    await waitFor(() =>
+      expect(checkBody).toMatchObject({
+        checkType: 'CRIMINAL_RECORD',
+        result: 'FAIL',
+      }),
+    );
+    expect(checkBody).not.toHaveProperty('note');
+  });
+});
 
 describe('AdminDashboardPage (WF-A-01)', () => {
   it('TC-US-13-001-5: hiện KPI từ read model, lọc theo phường gửi lên API', async () => {

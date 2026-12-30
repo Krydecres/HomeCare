@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -334,6 +335,52 @@ class BookingServiceImplTest {
     }
 
     @Test
+    void recurringBackupIsVisibleOnlyAfterCustomerConsent() {
+        UUID bookingId = UUID.randomUUID();
+        UUID backupId = UUID.randomUUID();
+        UUID backupAccountId = UUID.randomUUID();
+        Booking booking = new Booking(
+                bookingId,
+                "BK-000012",
+                customerId,
+                recipientId,
+                serviceId,
+                BookingType.RECURRING,
+                1,
+                quoteId,
+                "[]",
+                300_000L,
+                null,
+                "21550",
+                "Phường Quy Nhơn Nam",
+                null,
+                vn.homecare.booking.entity.BookingChannel.WEB,
+                null,
+                false,
+                NOW.plusSeconds(600),
+                customerId);
+        Shift shift = new Shift(
+                UUID.randomUUID(),
+                bookingId,
+                "SH-000012",
+                NOW.plus(5, ChronoUnit.HOURS),
+                NOW.plus(7, ChronoUnit.HOURS),
+                300_000L,
+                null,
+                customerId);
+        when(bookingRepository.findById(bookingId)).thenReturn(Optional.of(booking));
+        when(shiftRepository.findByBookingIdOrderByStartAtAsc(bookingId)).thenReturn(List.of(shift));
+
+        service.handleRecurringBackupProposed(bookingId, backupId, backupAccountId);
+        assertThat(shift.getBackupCaregiverId()).isNull();
+
+        booking.setAcceptBackupCaregiver(true);
+        service.handleRecurringBackupProposed(bookingId, backupId, backupAccountId);
+        assertThat(shift.getBackupCaregiverId()).isEqualTo(backupId);
+        assertThat(shift.getBackupCaregiverAccountId()).isEqualTo(backupAccountId);
+    }
+
+    @Test
     @DisplayName("US-05-001: DISPATCHER đặt hộ không truyền customerAccountId → lấy từ careContext")
     void dispatcherAssistedBookingUsesContextCustomerIdWhenOmitted() {
         UUID dispatcherId = UUID.randomUUID();
@@ -443,10 +490,14 @@ class BookingServiceImplTest {
 
         BookingResponse res = service.createBooking(
                 customerJwt,
-                new CreateBookingRequest(quoteId, null, "Lịch T2-T4-T6", true, false, null, null, null, null));
+                new CreateBookingRequest(
+                        quoteId, null, "Lịch T2-T4-T6", true, false, null, null, null, null, null, true));
 
         assertThat(res.shifts()).hasSize(3);
         assertThat(res.rrule()).isEqualTo("FREQ=WEEKLY;BYDAY=MO,WE,FR");
+        ArgumentCaptor<Booking> recurringBooking = ArgumentCaptor.forClass(Booking.class);
+        verify(bookingRepository).save(recurringBooking.capture());
+        assertThat(recurringBooking.getValue().isAcceptBackupCaregiver()).isTrue();
         assertThat(res.shifts().stream().mapToLong(s -> s.priceVnd()).sum()).isEqualTo(1_000_000L);
         verify(recurrenceRuleRepository).save(any(RecurrenceRule.class));
     }
@@ -610,10 +661,11 @@ class BookingServiceImplTest {
         when(bookingRepository.findById(bookingId)).thenReturn(Optional.of(booking));
         when(shiftRepository.findByBookingIdOrderByStartAtAsc(bookingId)).thenReturn(List.of(shift));
 
-        service.handleDispatchAssigned(shiftId, caregiverProfileId, caregiverAccountId, null, null);
+        service.handleDispatchAssigned(shiftId, caregiverProfileId, caregiverAccountId, null, null, 50_000L);
 
         assertThat(shift.getCaregiverId()).isEqualTo(caregiverProfileId);
         assertThat(shift.getCaregiverAccountId()).isEqualTo(caregiverAccountId);
+        assertThat(shift.getIncentiveVnd()).isEqualTo(50_000L);
         assertThat(shift.isAssignedToAccount(caregiverAccountId)).isTrue();
         assertThat(shift.isAssignedToAccount(caregiverProfileId)).isFalse();
         assertThat(shift.isAssignedToAccount(UUID.randomUUID())).isFalse();
@@ -626,6 +678,167 @@ class BookingServiceImplTest {
         verify(outbox).record(eq("Booking"), eq(shiftId), eq("shift.completed"), payloadCaptor.capture());
         assertThat(payloadCaptor.getValue().get("caregiverId")).isEqualTo(caregiverProfileId);
         assertThat(payloadCaptor.getValue().get("caregiverAccountId")).isEqualTo(caregiverAccountId);
+    }
+
+    @Test
+    void noMatchInRecurringBookingRefundsOnlyAffectedShiftAndKeepsSeries() {
+        UUID bookingId = UUID.randomUUID();
+        UUID missedShiftId = UUID.randomUUID();
+        Booking booking = new Booking(
+                bookingId,
+                "BK-SERIES",
+                customerId,
+                recipientId,
+                serviceId,
+                BookingType.RECURRING,
+                2,
+                null,
+                "[]",
+                500_000L,
+                null,
+                "GL-QNN",
+                "Phường Quy Nhơn Nam",
+                null,
+                BookingChannel.WEB,
+                null,
+                false,
+                null,
+                customerId);
+        booking.transitionTo(BookingStatus.SEARCHING, customerId);
+        Shift missed = new Shift(
+                missedShiftId,
+                bookingId,
+                "SH-MISSED",
+                NOW.plusSeconds(86400),
+                NOW.plusSeconds(90000),
+                250_000L,
+                null,
+                customerId);
+        Shift next = new Shift(
+                UUID.randomUUID(),
+                bookingId,
+                "SH-NEXT",
+                NOW.plusSeconds(172800),
+                NOW.plusSeconds(176400),
+                250_000L,
+                null,
+                customerId);
+        when(shiftRepository.findById(missedShiftId)).thenReturn(Optional.of(missed));
+        when(bookingRepository.findById(bookingId)).thenReturn(Optional.of(booking));
+        when(shiftRepository.findByBookingIdOrderByStartAtAsc(bookingId)).thenReturn(List.of(missed, next));
+
+        service.handleDispatchNoMatch(bookingId, missedShiftId);
+        service.handleDispatchNoMatch(bookingId, missedShiftId);
+
+        assertThat(missed.getStatus()).isEqualTo(vn.homecare.booking.entity.ShiftStatus.CANCELLED);
+        assertThat(next.getStatus()).isEqualTo(vn.homecare.booking.entity.ShiftStatus.SCHEDULED);
+        assertThat(booking.getStatus()).isEqualTo(BookingStatus.SEARCHING);
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<Map<String, Object>> payload = ArgumentCaptor.forClass(Map.class);
+        verify(outbox, times(1)).record(eq("Shift"), eq(missedShiftId), eq("booking.no-match"), payload.capture());
+        assertThat(payload.getValue().get("shiftPriceVnd")).isEqualTo(250_000L);
+        assertThat(payload.getValue().get("customerAccountId")).isEqualTo(customerId);
+    }
+
+    @Test
+    void replacementMarksOldShiftAndIgnoresLateEventAfterReassignment() {
+        UUID bookingId = UUID.randomUUID();
+        UUID shiftId = UUID.randomUUID();
+        UUID oldCaregiver = UUID.randomUUID();
+        UUID newCaregiver = UUID.randomUUID();
+        Booking booking = new Booking(
+                bookingId,
+                "BK-REPLACE",
+                customerId,
+                recipientId,
+                serviceId,
+                BookingType.ONE_TIME,
+                1,
+                null,
+                "[]",
+                500_000L,
+                null,
+                "GL-QNN",
+                "Phường Quy Nhơn Nam",
+                null,
+                BookingChannel.WEB,
+                null,
+                false,
+                null,
+                customerId);
+        booking.transitionTo(BookingStatus.SEARCHING, customerId);
+        booking.transitionTo(BookingStatus.CONFIRMED, null);
+        Shift shift = new Shift(
+                shiftId,
+                bookingId,
+                "SH-REPLACE",
+                NOW.plusSeconds(86400),
+                NOW.plusSeconds(90000),
+                500_000L,
+                null,
+                customerId);
+        shift.assignCaregiver(oldCaregiver, null, null);
+        when(shiftRepository.findById(shiftId)).thenReturn(Optional.of(shift));
+        when(bookingRepository.findById(bookingId)).thenReturn(Optional.of(booking));
+
+        service.handleDispatchReplacementNeeded(shiftId, oldCaregiver, "CAREGIVER_SUSPENDED");
+        assertThat(shift.getStatus()).isEqualTo(vn.homecare.booking.entity.ShiftStatus.REPLACED);
+        assertThat(shift.getCaregiverId()).isNull();
+        assertThat(booking.getStatus()).isEqualTo(BookingStatus.SEARCHING);
+        verify(outbox).record(eq("Shift"), eq(shiftId), eq("shift.replacement-started"), any());
+
+        shift.assignCaregiver(newCaregiver, null, null);
+        service.handleDispatchReplacementNeeded(shiftId, oldCaregiver, "CAREGIVER_SUSPENDED");
+        assertThat(shift.getCaregiverId()).isEqualTo(newCaregiver);
+    }
+
+    @Test
+    void unfilledReplacementEmitsVoucherEventForAffectedShiftPrice() {
+        UUID bookingId = UUID.randomUUID();
+        UUID shiftId = UUID.randomUUID();
+        UUID oldCaregiver = UUID.randomUUID();
+        Booking booking = new Booking(
+                bookingId,
+                "BK-UNFILLED",
+                customerId,
+                recipientId,
+                serviceId,
+                BookingType.ONE_TIME,
+                1,
+                null,
+                "[]",
+                800_000L,
+                null,
+                "GL-QNN",
+                "Phường Quy Nhơn Nam",
+                null,
+                BookingChannel.WEB,
+                null,
+                false,
+                null,
+                customerId);
+        booking.transitionTo(BookingStatus.SEARCHING, customerId);
+        Shift shift = new Shift(
+                shiftId,
+                bookingId,
+                "SH-UNFILLED",
+                NOW.plusSeconds(86400),
+                NOW.plusSeconds(90000),
+                800_000L,
+                null,
+                customerId);
+        shift.assignCaregiver(oldCaregiver, null, null);
+        when(shiftRepository.findById(shiftId)).thenReturn(Optional.of(shift));
+        when(bookingRepository.findById(bookingId)).thenReturn(Optional.of(booking));
+
+        service.handleDispatchReplacementNoMatch(bookingId, shiftId, oldCaregiver);
+
+        assertThat(shift.getStatus()).isEqualTo(vn.homecare.booking.entity.ShiftStatus.REPLACED);
+        ArgumentCaptor<Map<String, Object>> payload = ArgumentCaptor.forClass(Map.class);
+        verify(outbox).record(eq("Shift"), eq(shiftId), eq("booking.replacement-unfilled"), payload.capture());
+        assertThat(payload.getValue())
+                .containsEntry("shiftPriceVnd", 800_000L)
+                .containsEntry("customerAccountId", customerId);
     }
 
     private Quote validQuote(Instant start, Instant end, Instant expiresAt, boolean medicalOrder) {

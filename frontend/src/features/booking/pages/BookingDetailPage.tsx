@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { useNavigate, useParams } from 'react-router';
+import { useTranslation } from 'react-i18next';
 import { getC5ErrorMessage } from '@/shared/api/c5Client';
 import { bookingStatusMeta, shiftStatusMeta } from '@/shared/lib/statusMeta';
 import { AppFormatters } from '@/shared/theme/AppFormatters';
@@ -15,6 +16,7 @@ import { HcPageHeader } from '@/shared/ui/navigation/HcPageHeader';
 import { HcErrorState } from '@/shared/ui/states/HcErrorState';
 import { HcLoading } from '@/shared/ui/states/HcLoading';
 import { useCreateTip } from '@/features/payment/api/usePaymentApi';
+import { CustomerCaregiverSelection } from '@/features/dispatch/components/CustomerCaregiverSelection';
 import {
   useAttachPrescription,
   useBookingDetail,
@@ -25,6 +27,7 @@ import {
 
 /** WF-C-08 detail: full booking breakdown, shifts, audit timeline, prescriptions, tips, waitlist & rebook. */
 export function BookingDetailPage() {
+  const { t } = useTranslation();
   const { id } = useParams();
   const navigate = useNavigate();
 
@@ -147,20 +150,32 @@ export function BookingDetailPage() {
         </h2>
         <div className="grid grid-cols-1 gap-hc-md md:grid-cols-2">
           {booking.shifts.map((shift) => (
-            <ShiftCard
-              key={shift.id}
-              shiftCode={shift.shiftCode}
-              serviceName="Ca chăm sóc HomeCare"
-              recipientName={booking.careRecipientId}
-              locationLabel={booking.locationSnapshot}
-              startAt={shift.startAt}
-              endAt={shift.endAt}
-              status={(shift.status as keyof typeof shiftStatusMeta) ?? 'SCHEDULED'}
-              caregiverName={shift.caregiverId ?? undefined}
-            />
+            <div key={shift.id} className="flex flex-col gap-hc-sm">
+              <ShiftCard
+                shiftCode={shift.shiftCode}
+                serviceName="Ca chăm sóc HomeCare"
+                recipientName={booking.careRecipientId}
+                locationLabel={booking.locationSnapshot}
+                startAt={shift.startAt}
+                endAt={shift.endAt}
+                status={(shift.status as keyof typeof shiftStatusMeta) ?? 'SCHEDULED'}
+                caregiverName={shift.caregiverId ?? undefined}
+              />
+              {shift.backupCaregiverId && (
+                <HcSecondaryButton
+                  onClick={() => navigate(`/customer/caregivers/${shift.backupCaregiverId}?bookingId=${booking.id}`)}
+                >
+                  {t('recurring.viewBackup')}
+                </HcSecondaryButton>
+              )}
+            </div>
           ))}
         </div>
       </section>
+
+      {booking.status === 'CONFIRMED' && booking.shifts.some((shift) => !shift.caregiverId) && (
+        <CustomerCaregiverSelection bookingId={booking.id} />
+      )}
 
       <div className="grid grid-cols-1 gap-hc-lg lg:grid-cols-2">
         <section className="flex flex-col gap-hc-md rounded-hc-sm border border-hc-border bg-hc-surface p-hc-md shadow-hc-card">
