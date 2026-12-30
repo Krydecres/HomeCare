@@ -47,6 +47,9 @@
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <spring-cloud.version>2025.1.5</spring-cloud.version>
         <springdoc.version>3.1.1</springdoc.version>
+        <!-- Security overrides; remove once springdoc / Spring Boot manage these versions or newer. -->
+        <swagger-ui.version>5.36.0</swagger-ui.version>
+        <kotlin.version>2.4.21</kotlin.version>
         <mapstruct.version>1.6.3</mapstruct.version>
         <lombok-mapstruct-binding.version>0.2.0</lombok-mapstruct-binding.version>
         <archunit.version>1.5.1</archunit.version>
@@ -88,6 +91,11 @@
                 <groupId>org.springdoc</groupId>
                 <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
                 <version>${springdoc.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.webjars</groupId>
+                <artifactId>swagger-ui</artifactId>
+                <version>${swagger-ui.version}</version>
             </dependency>
             <dependency>
                 <groupId>org.mapstruct</groupId>
