@@ -75,7 +75,9 @@ export type CareServiceOption = {
   id: string;
   name: string;
   category: 'CARE' | 'MEDICAL' | 'HOSPITAL_SITTING';
+  /** Starting price per `priceUnit` (per hour when absent). */
   hourlyRateVnd: number;
+  priceUnit?: CreateQuotePayload['priceUnit'];
   minDurationHours: number;
   requiresPrescription: boolean;
 };

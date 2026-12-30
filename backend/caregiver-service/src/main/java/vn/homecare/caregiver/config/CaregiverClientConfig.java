@@ -1,6 +1,9 @@
 package vn.homecare.caregiver.config;
 
-import org.springframework.cloud.client.loadbalancer.LoadBalanced;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.cloud.client.loadbalancer.LoadBalancerClient;
+import org.springframework.cloud.client.loadbalancer.LoadBalancerInterceptor;
+import org.springframework.cloud.client.loadbalancer.LoadBalancerRequestFactory;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
@@ -31,28 +34,37 @@ public class CaregiverClientConfig {
         return manager;
     }
 
-    @Bean
-    @LoadBalanced
-    public RestClient.Builder caregiverLoadBalancedRestClientBuilder() {
+    /**
+     * Load balancing is attached to each client only. A global {@code @LoadBalanced RestClient.Builder} bean is also
+     * picked up by the Eureka client, which then cannot resolve discovery-server and never registers this service.
+     */
+    private static RestClient.Builder loadBalancedBuilder(
+            ObjectProvider<LoadBalancerClient> loadBalancer, ObjectProvider<LoadBalancerRequestFactory> requests) {
         var httpClient = java.net.http.HttpClient.newBuilder()
                 .connectTimeout(java.time.Duration.ofSeconds(2))
                 .build();
         var requestFactory = new JdkClientHttpRequestFactory(httpClient);
         requestFactory.setReadTimeout(java.time.Duration.ofSeconds(3));
-        return RestClient.builder().requestFactory(requestFactory);
+        RestClient.Builder builder = RestClient.builder().requestFactory(requestFactory);
+        LoadBalancerClient client = loadBalancer.getIfAvailable();
+        LoadBalancerRequestFactory factory = requests.getIfAvailable();
+        if (client != null && factory != null) {
+            builder.requestInterceptor(new LoadBalancerInterceptor(client, factory));
+        }
+        return builder;
     }
 
     @Bean
     @Profile("!stub")
     public IdentityRoleClient identityRoleClient(
-            RestClient.Builder caregiverLoadBalancedRestClientBuilder,
+            ObjectProvider<LoadBalancerClient> loadBalancer,
+            ObjectProvider<LoadBalancerRequestFactory> requests,
             AuthorizedClientServiceOAuth2AuthorizedClientManager manager) {
         OAuth2ClientHttpRequestInterceptor interceptor = new OAuth2ClientHttpRequestInterceptor(manager);
         interceptor.setClientRegistrationIdResolver(request -> "caregiver-service");
         interceptor.setPrincipalResolver(request -> new AnonymousAuthenticationToken(
                 "caregiver-service", "caregiver-service", AuthorityUtils.createAuthorityList("ROLE_SYSTEM")));
-        RestClient client = caregiverLoadBalancedRestClientBuilder
-                .clone()
+        RestClient client = loadBalancedBuilder(loadBalancer, requests)
                 .baseUrl("http://identity-service")
                 .requestInterceptor(interceptor)
                 .build();
@@ -64,14 +76,14 @@ public class CaregiverClientConfig {
     @Bean
     @Profile("!stub")
     public BookingProfileAccessClient bookingProfileAccessClient(
-            RestClient.Builder caregiverLoadBalancedRestClientBuilder,
+            ObjectProvider<LoadBalancerClient> loadBalancer,
+            ObjectProvider<LoadBalancerRequestFactory> requests,
             AuthorizedClientServiceOAuth2AuthorizedClientManager manager) {
         OAuth2ClientHttpRequestInterceptor interceptor = new OAuth2ClientHttpRequestInterceptor(manager);
         interceptor.setClientRegistrationIdResolver(request -> "caregiver-service");
         interceptor.setPrincipalResolver(request -> new AnonymousAuthenticationToken(
                 "caregiver-service", "caregiver-service", AuthorityUtils.createAuthorityList("ROLE_SYSTEM")));
-        RestClient client = caregiverLoadBalancedRestClientBuilder
-                .clone()
+        RestClient client = loadBalancedBuilder(loadBalancer, requests)
                 .baseUrl("http://booking-service")
                 .requestInterceptor(interceptor)
                 .build();
@@ -83,14 +95,14 @@ public class CaregiverClientConfig {
     @Bean
     @Profile("!stub")
     public CatalogRequirementClient catalogRequirementClient(
-            RestClient.Builder caregiverLoadBalancedRestClientBuilder,
+            ObjectProvider<LoadBalancerClient> loadBalancer,
+            ObjectProvider<LoadBalancerRequestFactory> requests,
             AuthorizedClientServiceOAuth2AuthorizedClientManager manager) {
         OAuth2ClientHttpRequestInterceptor interceptor = new OAuth2ClientHttpRequestInterceptor(manager);
         interceptor.setClientRegistrationIdResolver(request -> "caregiver-service");
         interceptor.setPrincipalResolver(request -> new AnonymousAuthenticationToken(
                 "caregiver-service", "caregiver-service", AuthorityUtils.createAuthorityList("ROLE_SYSTEM")));
-        RestClient client = caregiverLoadBalancedRestClientBuilder
-                .clone()
+        RestClient client = loadBalancedBuilder(loadBalancer, requests)
                 .baseUrl("http://catalog-service")
                 .requestInterceptor(interceptor)
                 .build();

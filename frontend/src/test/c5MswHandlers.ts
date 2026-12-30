@@ -374,8 +374,30 @@ export function createC5MswHandlers() {
 
   return [
     // R-37 sibling service mocks
-    http.get('/api/v1/care-recipients', () => HttpResponse.json(c5SeedData.recipients)),
-    http.get('/api/v1/care-services', () => HttpResponse.json(c5SeedData.services)),
+    // Same shape as API-SV05-003 / API-SV07-001 (the pages map them to their own options)
+    http.get('/api/v1/care-recipients', () =>
+      HttpResponse.json(
+        c5SeedData.recipients.map((r) => ({
+          id: r.id,
+          fullName: r.fullName,
+          primaryWardCode: r.wardCode,
+          readyForBooking: r.hasEmergencyContact && r.consentSigned,
+        })),
+      ),
+    ),
+    http.get('/api/v1/services', () =>
+      HttpResponse.json(
+        c5SeedData.services.map((s) => ({
+          id: s.id,
+          name: s.name,
+          requiresMedical: s.category === 'MEDICAL',
+          requiresPrescription: s.requiresPrescription,
+          minDurationHours: s.minDurationHours,
+          startingPriceVnd: s.hourlyRateVnd,
+          startingPriceUnit: 'HOUR',
+        })),
+      ),
+    ),
     http.get('/api/v1/caregivers/suggested', () => HttpResponse.json(c5SeedData.caregivers)),
     http.get('/api/v1/customers/lookup', ({ request }) => {
       const phone = new URL(request.url).searchParams.get('phone') ?? '';

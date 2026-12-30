@@ -45,6 +45,7 @@ import org.springframework.security.web.servlet.util.matcher.PathPatternRequestM
 import vn.homecare.common.security.KeycloakRoleConverter;
 import vn.homecare.gateway.security.KeycloakLogoutHandler;
 import vn.homecare.gateway.security.PostLoginSessionHandler;
+import vn.homecare.gateway.security.SingleFlightAuthorizedClientManager;
 
 /**
  * Security of the api-gateway acting as BFF (US-15-003, US-01-002, R-08, R-35). Security PR – TV1 must review.
@@ -173,7 +174,7 @@ public class GatewaySecurityConfig {
         DefaultOAuth2AuthorizedClientManager manager =
                 new DefaultOAuth2AuthorizedClientManager(clientRegistrationRepository, authorizedClientRepository);
         manager.setAuthorizedClientProvider(provider);
-        return manager;
+        return new SingleFlightAuthorizedClientManager(manager);
     }
 
     private static DefaultOAuth2AuthorizationRequestResolver pkceResolver(ClientRegistrationRepository repository) {

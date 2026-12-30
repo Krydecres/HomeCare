@@ -37,6 +37,16 @@ function toIsoUtc(localDatetime: string): string {
   return Number.isNaN(parsed.getTime()) ? new Date('2026-12-20T01:00:00Z').toISOString() : parsed.toISOString();
 }
 
+const PRICE_UNIT_LABELS = { HOUR: 'giờ', SHIFT_12H: 'ca 12 giờ', SHIFT_24H: 'ca 24 giờ', DAY: 'ngày' } as const;
+
+/** Default slot: `days` from today at `hour`, in the format of <input type="datetime-local">. */
+function localSlot(days: number, hour: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() + days);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(hour)}:00`;
+}
+
 /** WF-C-05: 3-step booking creation wizard leading to live price quote. */
 export function BookingWizardPage() {
   const navigate = useNavigate();
@@ -46,12 +56,12 @@ export function BookingWizardPage() {
   const createQuote = useCreateQuote();
 
   const [step, setStep] = useState(0);
-  const [recipientId, setRecipientId] = useState('rec-lan-01');
-  const [serviceId, setServiceId] = useState('svc-elderly-01');
+  const [recipientId, setRecipientId] = useState('');
+  const [serviceId, setServiceId] = useState('');
   const [bookingType, setBookingType] = useState<BookingTypeValue>('ONE_TIME');
-  const [startLocal, setStartLocal] = useState('2026-12-20T08:00');
-  const [endLocal, setEndLocal] = useState('2026-12-20T12:00');
-  const [untilDate, setUntilDate] = useState('2027-01-10');
+  const [startLocal, setStartLocal] = useState(() => localSlot(2, 8));
+  const [endLocal, setEndLocal] = useState(() => localSlot(2, 12));
+  const [untilDate, setUntilDate] = useState(() => localSlot(23, 0).slice(0, 10));
   const [nightRestAvailable, setNightRestAvailable] = useState(false);
   const [promotionCode, setPromotionCode] = useState('');
   const [selectedCaregiverId, setSelectedCaregiverId] = useState<string>('');
@@ -114,6 +124,7 @@ export function BookingWizardPage() {
       bookingType,
       startAt: toIsoUtc(startLocal),
       endAt: toIsoUtc(endLocal),
+      priceUnit: activeService.priceUnit,
       promotionCode: promotionCode.trim() || undefined,
       selectedCaregiverId: selectedCaregiverId || undefined,
       recurrenceDays: bookingType === 'RECURRING' ? ['MO', 'WE', 'FR'] : undefined,
@@ -175,7 +186,7 @@ export function BookingWizardPage() {
             <HcDropdown
               label="Người được chăm sóc"
               required
-              value={recipientId}
+              value={activeRecipient?.id ?? ''}
               onValueChange={setRecipientId}
               options={recipients.map((r) => ({
                 value: r.id,
@@ -218,11 +229,11 @@ export function BookingWizardPage() {
             <HcDropdown
               label="Dịch vụ chăm sóc"
               required
-              value={serviceId}
+              value={activeService?.id ?? ''}
               onValueChange={setServiceId}
               options={services.map((s) => ({
                 value: s.id,
-                label: `${s.name} (${AppFormatters.money(s.hourlyRateVnd)}/giờ)`,
+                label: `${s.name} (${AppFormatters.money(s.hourlyRateVnd)}/${PRICE_UNIT_LABELS[s.priceUnit ?? 'HOUR']})`,
                 description: s.requiresPrescription ? 'Yêu cầu tải đơn/y lệnh bác sĩ' : 'Không yêu cầu y lệnh',
               }))}
             />

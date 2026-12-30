@@ -16,7 +16,7 @@ type HcTopNavProps = {
 };
 
 const linkClass = ({ isActive }: { isActive: boolean }) =>
-  `flex min-h-hc-touch items-center gap-hc-xs rounded-hc-sm px-hc-ms text-hc-body ${
+  `flex min-h-hc-touch shrink-0 items-center gap-hc-xs whitespace-nowrap rounded-hc-sm px-hc-ms text-hc-body ${
     isActive ? 'font-semibold text-hc-primary' : 'text-hc-text-secondary hover:text-hc-text-primary'
   }`;
 
@@ -28,7 +28,7 @@ export function HcTopNav({ role, modeLabel, items, actions }: HcTopNavProps) {
         data-role={role}
         className="sticky top-0 z-20 flex h-hc-topbar items-center gap-hc-lg border-b border-hc-border bg-hc-surface px-hc-md md:px-hc-xl"
       >
-        <div className="flex items-center gap-hc-sm">
+        <div className="flex shrink-0 items-center gap-hc-sm">
           <HcIcon name="home_health" className="text-hc-primary" />
           <span className="text-hc-title text-hc-primary">{t('app.name')}</span>
           {modeLabel && (
@@ -37,14 +37,14 @@ export function HcTopNav({ role, modeLabel, items, actions }: HcTopNavProps) {
             </span>
           )}
         </div>
-        <nav aria-label={t('app.mainNavigation')} className="hidden flex-1 items-center gap-hc-xs md:flex">
+        <nav aria-label={t('app.mainNavigation')} className="hidden min-w-0 flex-1 items-center gap-hc-xs overflow-x-auto md:flex">
           {items.map((item) => (
             <NavLink key={item.to} to={item.to} end={item.end} className={linkClass}>
               {item.label}
             </NavLink>
           ))}
         </nav>
-        <div className="ml-auto flex items-center gap-hc-sm">{actions}</div>
+        <div className="ml-auto flex shrink-0 items-center gap-hc-sm">{actions}</div>
       </header>
 
       {/* < md: bottom bar, 4 items */}

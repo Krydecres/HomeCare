@@ -1,6 +1,9 @@
 package vn.homecare.dispatch.config;
 
-import org.springframework.cloud.client.loadbalancer.LoadBalanced;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.cloud.client.loadbalancer.LoadBalancerClient;
+import org.springframework.cloud.client.loadbalancer.LoadBalancerInterceptor;
+import org.springframework.cloud.client.loadbalancer.LoadBalancerRequestFactory;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
@@ -34,15 +37,24 @@ public class DispatchClientConfig {
         return manager;
     }
 
-    @Bean
-    @LoadBalanced
-    public RestClient.Builder dispatchLoadBalancedRestClientBuilder() {
+    /**
+     * Load balancing is attached to each client only. A global {@code @LoadBalanced RestClient.Builder} bean is also
+     * picked up by the Eureka client, which then cannot resolve discovery-server and never registers this service.
+     */
+    private static RestClient.Builder loadBalancedBuilder(
+            ObjectProvider<LoadBalancerClient> loadBalancer, ObjectProvider<LoadBalancerRequestFactory> requests) {
         var httpClient = java.net.http.HttpClient.newBuilder()
                 .connectTimeout(java.time.Duration.ofSeconds(2))
                 .build();
         var requestFactory = new JdkClientHttpRequestFactory(httpClient);
         requestFactory.setReadTimeout(java.time.Duration.ofSeconds(3));
-        return RestClient.builder().requestFactory(requestFactory);
+        RestClient.Builder builder = RestClient.builder().requestFactory(requestFactory);
+        LoadBalancerClient client = loadBalancer.getIfAvailable();
+        LoadBalancerRequestFactory factory = requests.getIfAvailable();
+        if (client != null && factory != null) {
+            builder.requestInterceptor(new LoadBalancerInterceptor(client, factory));
+        }
+        return builder;
     }
 
     @Bean
@@ -59,42 +71,71 @@ public class DispatchClientConfig {
     @Bean
     @Profile("!stub")
     public CaregiverCandidateClient caregiverCandidateClient(
-            RestClient.Builder builder, OAuth2ClientHttpRequestInterceptor interceptor) {
-        return create(builder, interceptor, "http://caregiver-service", CaregiverCandidateClient.class);
+            ObjectProvider<LoadBalancerClient> loadBalancer,
+            ObjectProvider<LoadBalancerRequestFactory> requests,
+            OAuth2ClientHttpRequestInterceptor interceptor) {
+        return create(
+                loadBalancedBuilder(loadBalancer, requests),
+                interceptor,
+                "http://caregiver-service",
+                CaregiverCandidateClient.class);
     }
 
     @Bean
     @Profile("!stub")
     public CatalogRequirementClient catalogRequirementClient(
-            RestClient.Builder builder, OAuth2ClientHttpRequestInterceptor interceptor) {
-        return create(builder, interceptor, "http://catalog-service", CatalogRequirementClient.class);
+            ObjectProvider<LoadBalancerClient> loadBalancer,
+            ObjectProvider<LoadBalancerRequestFactory> requests,
+            OAuth2ClientHttpRequestInterceptor interceptor) {
+        return create(
+                loadBalancedBuilder(loadBalancer, requests),
+                interceptor,
+                "http://catalog-service",
+                CatalogRequirementClient.class);
     }
 
     @Bean
     @Profile("!stub")
     public CareContextClient careContextClient(
-            RestClient.Builder builder, OAuth2ClientHttpRequestInterceptor interceptor) {
-        return create(builder, interceptor, "http://customer-service", CareContextClient.class);
+            ObjectProvider<LoadBalancerClient> loadBalancer,
+            ObjectProvider<LoadBalancerRequestFactory> requests,
+            OAuth2ClientHttpRequestInterceptor interceptor) {
+        return create(
+                loadBalancedBuilder(loadBalancer, requests),
+                interceptor,
+                "http://customer-service",
+                CareContextClient.class);
     }
 
     @Bean
     @Profile("!stub")
     public CaregiverAccountClient caregiverAccountClient(
-            RestClient.Builder builder, OAuth2ClientHttpRequestInterceptor interceptor) {
-        return create(builder, interceptor, "http://caregiver-service", CaregiverAccountClient.class);
+            ObjectProvider<LoadBalancerClient> loadBalancer,
+            ObjectProvider<LoadBalancerRequestFactory> requests,
+            OAuth2ClientHttpRequestInterceptor interceptor) {
+        return create(
+                loadBalancedBuilder(loadBalancer, requests),
+                interceptor,
+                "http://caregiver-service",
+                CaregiverAccountClient.class);
     }
 
     @Bean
     @Profile("!stub")
     public BookingOwnershipClient bookingOwnershipClient(
-            RestClient.Builder builder, OAuth2ClientHttpRequestInterceptor interceptor) {
-        return create(builder, interceptor, "http://booking-service", BookingOwnershipClient.class);
+            ObjectProvider<LoadBalancerClient> loadBalancer,
+            ObjectProvider<LoadBalancerRequestFactory> requests,
+            OAuth2ClientHttpRequestInterceptor interceptor) {
+        return create(
+                loadBalancedBuilder(loadBalancer, requests),
+                interceptor,
+                "http://booking-service",
+                BookingOwnershipClient.class);
     }
 
     private static <T> T create(
             RestClient.Builder builder, OAuth2ClientHttpRequestInterceptor interceptor, String url, Class<T> type) {
-        RestClient client =
-                builder.clone().baseUrl(url).requestInterceptor(interceptor).build();
+        RestClient client = builder.baseUrl(url).requestInterceptor(interceptor).build();
         return HttpServiceProxyFactory.builderFor(RestClientAdapter.create(client))
                 .build()
                 .createClient(type);

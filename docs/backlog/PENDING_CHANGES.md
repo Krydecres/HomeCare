@@ -11,4 +11,5 @@
 
 ## Chờ đưa lên Sheet (2026-12-24)
 
-- `15_Change_Log`: thêm CL-0072, CL-0073 (nội dung ở `15_Change_Log.csv`).
+- `15_Change_Log`: thêm CL-0072, CL-0073, CL-0074, CL-0075, CL-0076 (nội dung ở `15_Change_Log.csv`).
+- `11_Naming_Registry`: thêm NM-0424.

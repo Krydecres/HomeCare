@@ -7,7 +7,11 @@
 # on the internal Docker network through api-gateway (US-15-003). Secrets come from infra/.env (never committed).
 name: homecare
 
+# Local only: without a cap every JVM may take 75% of Docker's memory and 15 of them freeze an 8 GB engine.
+x-java-opts: &java-opts "-Xmx256m -XX:+UseSerialGC"
+
 x-service-env: &service-env
+  JAVA_TOOL_OPTIONS: *java-opts
   CONFIG_SERVER_URL: http://config-server:8888
   EUREKA_URL: http://discovery-server:8761/eureka
   DB_URL: jdbc:postgresql://postgres:5432/homecare
@@ -181,6 +185,7 @@ services:
     build: { context: ../backend, args: { MODULE: discovery-server } }
     restart: unless-stopped
     environment:
+      JAVA_TOOL_OPTIONS: *java-opts
       LOGGING_STRUCTURED_FORMAT_CONSOLE: ecs
     ports: ["127.0.0.1:8761:8761"]
 
@@ -189,6 +194,7 @@ services:
     build: { context: ../backend, args: { MODULE: config-server } }
     restart: unless-stopped
     environment:
+      JAVA_TOOL_OPTIONS: *java-opts
       CONFIG_NATIVE_LOCATION: file:/config-repo
       LOGGING_STRUCTURED_FORMAT_CONSOLE: ecs
     volumes:

@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { components } from '@/shared/api/schema';
 import {
   c5Request,
   type BookingDetail,
@@ -16,6 +17,37 @@ import {
   type WaitlistEntryResponse,
 } from '@/shared/api/c5Client';
 
+type CareRecipientSummary = components['schemas']['CareRecipientSummaryResponse'];
+type CareServiceSummary = components['schemas']['CareServiceSummaryResponse'];
+
+/** API-SV05-003 → option of the booking pages. `readyForBooking` = emergency contact and consent are complete. */
+function toRecipientOption(r: CareRecipientSummary): CareRecipientOption {
+  const ready = Boolean(r.readyForBooking);
+  return {
+    id: r.id ?? '',
+    fullName: r.fullName ?? '',
+    ageGroup: 'ELDERLY',
+    wardCode: r.primaryWardCode ?? '',
+    wardName: r.primaryWardCode ?? '',
+    locationType: 'HOME',
+    hasEmergencyContact: ready,
+    consentSigned: ready,
+  };
+}
+
+/** API-SV07-001 → option of the booking pages. */
+function toServiceOption(s: CareServiceSummary): CareServiceOption {
+  return {
+    id: s.id ?? '',
+    name: s.name ?? '',
+    category: s.requiresMedical ? 'MEDICAL' : 'CARE',
+    hourlyRateVnd: s.startingPriceVnd ?? 0,
+    priceUnit: (s.startingPriceUnit ?? 'HOUR') as CareServiceOption['priceUnit'],
+    minDurationHours: s.minDurationHours ?? 0,
+    requiresPrescription: Boolean(s.requiresPrescription),
+  };
+}
+
 export const bookingQueryKeys = {
   recipients: ['c5', 'care-recipients'] as const,
   services: ['c5', 'care-services'] as const,
@@ -28,14 +60,14 @@ export const bookingQueryKeys = {
 export function useCareRecipients() {
   return useQuery({
     queryKey: bookingQueryKeys.recipients,
-    queryFn: () => c5Request<CareRecipientOption[]>('/api/v1/care-recipients'),
+    queryFn: async () => (await c5Request<CareRecipientSummary[]>('/api/v1/care-recipients')).map(toRecipientOption),
   });
 }
 
 export function useCareServices() {
   return useQuery({
     queryKey: bookingQueryKeys.services,
-    queryFn: () => c5Request<CareServiceOption[]>('/api/v1/care-services'),
+    queryFn: async () => (await c5Request<CareServiceSummary[]>('/api/v1/services')).map(toServiceOption),
   });
 }
 
@@ -58,14 +90,32 @@ export function useCustomerLookup() {
 export function useBookings(tab: 'UPCOMING' | 'PAST' | 'CANCELLED' | 'ALL') {
   return useQuery({
     queryKey: bookingQueryKeys.list(tab),
-    queryFn: () => c5Request<PageResponse<BookingSummary>>(`/api/v1/bookings?tab=${encodeURIComponent(tab)}`),
+    queryFn: async () => {
+      // API-SV08-003 names these fields firstShiftStartAt / lastShiftEndAt.
+      const page = await c5Request<
+        PageResponse<BookingSummary & { firstShiftStartAt?: string; lastShiftEndAt?: string }>
+      >(`/api/v1/bookings?tab=${encodeURIComponent(tab)}`);
+      return {
+        ...page,
+        content: page.content.map((b) => ({
+          ...b,
+          firstStartAt: b.firstShiftStartAt ?? b.firstStartAt,
+          lastEndAt: b.lastShiftEndAt ?? b.lastEndAt,
+        })),
+      };
+    },
   });
 }
 
 export function useBookingDetail(id: string | undefined) {
   return useQuery({
     queryKey: bookingQueryKeys.detail(id ?? ''),
-    queryFn: () => c5Request<BookingDetail>(`/api/v1/bookings/${encodeURIComponent(id!)}`),
+    queryFn: async () => {
+      const detail = await c5Request<BookingDetail & { lines?: BookingDetail['quoteBreakdown'] }>(
+        `/api/v1/bookings/${encodeURIComponent(id!)}`,
+      );
+      return { ...detail, quoteBreakdown: detail.lines ?? detail.quoteBreakdown ?? [] };
+    },
     enabled: Boolean(id),
   });
 }

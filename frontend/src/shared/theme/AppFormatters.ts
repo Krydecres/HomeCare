@@ -20,9 +20,15 @@ const timeFormat = new Intl.DateTimeFormat('vi-VN', {
 const moneyFormat = new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND', maximumFractionDigits: 0 });
 const distanceFormat = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 1 });
 
+/** A missing or invalid date shows "—" instead of crashing the whole page. */
+function formatDate(format: Intl.DateTimeFormat, value: string | Date): string {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? '—' : format.format(date);
+}
+
 export const AppFormatters = {
-  date: (value: string | Date): string => dateFormat.format(new Date(value)),
-  time: (value: string | Date): string => timeFormat.format(new Date(value)),
+  date: (value: string | Date): string => formatDate(dateFormat, value),
+  time: (value: string | Date): string => formatDate(timeFormat, value),
   dateTime: (value: string | Date): string => `${AppFormatters.time(value)} ${AppFormatters.date(value)}`,
   /** Money is always an integer amount of VND (R-18). */
   money: (vnd: number): string => moneyFormat.format(vnd).replace(/\s/g, ' '),
