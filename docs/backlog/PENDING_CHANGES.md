@@ -30,4 +30,5 @@
 
 ## Chờ đưa lên Sheet (2026-12-30, CI)
 
-- `15_Change_Log`: thêm CL-0091 (nội dung ở `15_Change_Log.csv`).
+- `15_Change_Log`: thêm CL-0091, CL-0092, CL-0093 (nội dung ở `15_Change_Log.csv`).
+- `02_Tech_Stack` (dòng Chất lượng / bảo mật) và `04_Backlog` US-15-005 (AC, Class/Method chính, Test): bỏ OWASP Dependency-Check.
