@@ -93,6 +93,7 @@
     "offlineSnapshotAt": "Dữ liệu lúc {{time}}",
     "offlineRetry": "Thử đồng bộ lại",
     "locationPermissionDenied": "Vui lòng cấp quyền vị trí để check-in.",
+    "locationRequired": "Cần có vị trí hiện tại để check-in.",
     "uploadFailed": "Không tải được ảnh lên server, vui lòng thử lại."
   },
   "ui": {
