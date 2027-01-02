@@ -64,8 +64,8 @@ export function LiveShiftPage() {
   }
 
   async function checkIn() {
-    let lat: number;
-    let lng: number;
+    let lat: number | null;
+    let lng: number | null;
     let faceImageKey: string | undefined;
     try {
       const pos = await new Promise<GeolocationPosition>((resolve, reject) => {
@@ -91,6 +91,10 @@ export function LiveShiftPage() {
         alert(t('state.uploadFailed'));
         return;
       }
+    }
+    if (lat == null || lng == null) {
+      alert(t('state.locationRequired'));
+      return;
     }
     try {
       const {
