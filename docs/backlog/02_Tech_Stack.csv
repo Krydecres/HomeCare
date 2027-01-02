@@ -2,7 +2,7 @@ Hạng mục,Công nghệ,Phiên bản (chốt ngày 22/11/2026),Chi phí,Lý do
 Ngôn ngữ,Java,25 (LTS),Free,"LTS mới nhất, nhận bản vá bảo mật dài hạn; virtual threads cho Spring MVC",Tất cả service,Approved,
 Framework,Spring Boot,4.1.3 (ghi khi khởi tạo repo 24/11/2026),Free,Spring Boot 3.5 đã hết hỗ trợ OSS 30/06/2026 → không dùng. 4.1 là dòng GA được Spring Cloud hỗ trợ. Nâng lên 4.2 khi Spring Cloud 2026.0 GA (tạo OQ trước),Tất cả service,Approved,
 Framework,Spring Cloud,2025.1.5 (Oakwood) – ghi 24/11/2026,Free,Release train tương thích Spring Boot 4.1,"Gateway, Eureka, Config, LoadBalancer, CircuitBreaker",Approved,
-Build,"Maven (multi-module, có parent POM quản lý version chung)",Maven Wrapper 3.9.x,Free,"Phổ biến, AI sinh code Maven ít lỗi hơn, dễ quản lý BOM",Repo backend,Approved,
+Build,"Maven (multi-module, có parent POM quản lý version chung)",Maven Wrapper 3.10.x,Free,"Phổ biến, AI sinh code Maven ít lỗi hơn, dễ quản lý BOM",Repo backend,Approved,
 Web,Spring MVC (spring-boot-starter-web) + Bean Validation,theo Boot,Free,Yêu cầu đề bài; kết hợp virtual threads,Tất cả service nghiệp vụ,Approved,
 Bảo mật,Spring Security + OAuth2 Resource Server (JWT),theo Boot,Free,"Mỗi service tự xác thực JWT, phân quyền @PreAuthorize theo 13_RBAC",Tất cả service,Approved,
 Bảo mật,"Keycloak (Identity Provider, OIDC)","26.8.2 (quay.io/keycloak/keycloak, ghi 24/11/2026)",Free,"Đã chốt cả (a) JWT + (b) Keycloak: Keycloak cấp JWT, đăng nhập OTP/Google, MFA cho admin, khóa tài khoản; identity-service bọc Keycloak Admin API",infra + identity-service,Approved,
